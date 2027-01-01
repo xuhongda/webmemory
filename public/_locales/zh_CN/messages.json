@@ -16,5 +16,35 @@
   },
   "notificationPageUpdate": {
     "message": "页面更新"
+  },
+  "contextMenuTrackPage": {
+    "message": "跟踪此网页"
+  },
+  "notificationTrackStarted": {
+    "message": "已加入跟踪"
+  },
+  "notificationTrackResumed": {
+    "message": "已恢复跟踪"
+  },
+  "notificationTrackAlready": {
+    "message": "已在跟踪列表"
+  },
+  "notificationTrackFailed": {
+    "message": "无法跟踪此页面"
+  },
+  "notificationTrackStartedBody": {
+    "message": "已加入跟踪，发现重要变化时会通知你。"
+  },
+  "notificationTrackResumedBody": {
+    "message": "已恢复跟踪，将按计划检查更新。"
+  },
+  "notificationTrackAlreadyBody": {
+    "message": "该网页已在跟踪列表中，可在管理页查看或取消。"
+  },
+  "notificationTrackPermissionBody": {
+    "message": "未授予网站访问权限；授权后会继续检查更新。"
+  },
+  "notificationTrackFailedBody": {
+    "message": "未能将此网页加入跟踪。"
   }
 }

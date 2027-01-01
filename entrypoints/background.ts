@@ -11,14 +11,18 @@ import { historyService } from '../services/historyService';
 import { insightService } from '../services/insightService';
 import { trackingService } from '../services/trackingService';
 import { discoveryService } from '../services/discoveryService';
+import {
+  TRACK_PAGE_MENU_ID,
+  handleTrackPageMenuClick,
+  setupTrackPageContextMenu,
+} from '../services/contextMenuTracking';
 import { notifyDataChanged } from '../utils/events';
-import { sendTrackedUpdateNotification } from '../utils/notifications';
+import { NOTIFICATION_URLS_KEY, sendTrackedUpdateNotification } from '../utils/notifications';
 import type { ExtensionMessage } from '../types';
 
 const SYNC_ALARM = 'webmemory-history-sync';
 const ATTENTION_ALARM = 'webmemory-attention-heartbeat';
 const DISCOVERY_ALARM = 'webmemory-discovery-sync';
-const NOTIFICATION_URLS_KEY = 'webmemoryNotificationUrls';
 
 export function openManagerPage(route = ''): Promise<chrome.tabs.Tab> {
   const baseUrl = chrome.runtime.getURL('manager.html');
@@ -112,7 +116,10 @@ export default defineBackground(() => {
     if (alarm.name === DISCOVERY_ALARM) {
       void trackingService
         .checkDuePages(5, sendUpdateNotification)
-        .then(() => discoveryService.runScheduledRefresh())
+        .then((outcomes) => {
+          if (outcomes.length > 0) notifyDataChanged('tracking');
+          return discoveryService.runScheduledRefresh();
+        })
         .catch((error) => console.error('[WebMemory] Discovery/tracking tick failed:', error));
       return;
     }
@@ -132,6 +139,7 @@ export default defineBackground(() => {
 
   chrome.runtime.onInstalled.addListener(() => {
     attentionTracker.setupIdle();
+    setupTrackPageContextMenu();
     void chrome.alarms.create(SYNC_ALARM, { periodInMinutes: 1 });
     void chrome.alarms.create(ATTENTION_ALARM, { periodInMinutes: 0.5 });
     void chrome.alarms.create(DISCOVERY_ALARM, { periodInMinutes: 15 });
@@ -140,10 +148,16 @@ export default defineBackground(() => {
 
   chrome.runtime.onStartup.addListener(() => {
     attentionTracker.setupIdle();
+    setupTrackPageContextMenu();
     void chrome.alarms.create(SYNC_ALARM, { periodInMinutes: 1 });
     void chrome.alarms.create(ATTENTION_ALARM, { periodInMinutes: 0.5 });
     void chrome.alarms.create(DISCOVERY_ALARM, { periodInMinutes: 15 });
     void runSync('incremental').catch(() => undefined);
+  });
+
+  chrome.contextMenus?.onClicked?.addListener((info, tab) => {
+    if (String(info.menuItemId) !== TRACK_PAGE_MENU_ID) return;
+    void handleTrackPageMenuClick(info, tab);
   });
 
   void Promise.resolve(chrome.alarms.create(ATTENTION_ALARM, { periodInMinutes: 0.5 })).catch(() => undefined);

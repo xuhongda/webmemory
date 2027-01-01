@@ -5,14 +5,32 @@ import { assertSafePublicHttpUrl, isSafePublicHttpUrl } from '../utils/urlSafety
 const DEFAULT_TIMEOUT_MS = 12_000;
 const DEFAULT_MAX_BYTES = 2_500_000;
 
-export async function fetchTextResource(
-  url: string,
-  options: { timeoutMs?: number; maxBytes?: number; accept?: string } = {},
-): Promise<string> {
+interface ConditionalFetchOptions {
+  timeoutMs?: number;
+  maxBytes?: number;
+  accept?: string;
+  etag?: string;
+  lastModified?: string;
+}
+
+interface TextFetchOutcome {
+  status: number;
+  notModified: boolean;
+  text: string;
+  etag?: string;
+  lastModified?: string;
+}
+
+async function requestTextResource(url: string, options: ConditionalFetchOptions = {}): Promise<TextFetchOutcome> {
   assertSafePublicHttpUrl(url);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  const headers: Record<string, string> = {
+    Accept: options.accept ?? 'application/rss+xml, application/atom+xml, text/xml, text/html;q=0.9, */*;q=0.5',
+  };
+  if (options.etag) headers['If-None-Match'] = options.etag;
+  if (options.lastModified) headers['If-Modified-Since'] = options.lastModified;
 
   try {
     const response = await fetch(url, {
@@ -20,46 +38,69 @@ export async function fetchTextResource(
       credentials: 'omit',
       redirect: 'follow',
       signal: controller.signal,
-      headers: {
-        Accept: options.accept ?? 'application/rss+xml, application/atom+xml, text/xml, text/html;q=0.9, */*;q=0.5',
-      },
+      headers,
     });
     // MV3 下 redirect:'manual' 返回 opaqueredirect 无法读取 Location，因此对最终地址做校验，
     // 中间跳转仍可能存在指向内网的探测风险（残余风险已在文档说明）。
     if (response.url && !isSafePublicHttpUrl(response.url)) {
       throw new Error('出于安全考虑，仅支持访问公网网页地址，已拦截本地或内网地址。');
     }
+
+    const responseEtag = response.headers?.get?.('etag')?.trim().slice(0, 256) || '';
+    const responseLastModified = response.headers?.get?.('last-modified')?.trim().slice(0, 128) || '';
+    if (response.status === 304) {
+      return {
+        status: 304,
+        notModified: true,
+        text: '',
+        ...(responseEtag || options.etag ? { etag: responseEtag || options.etag } : {}),
+        ...(responseLastModified || options.lastModified ? { lastModified: responseLastModified || options.lastModified } : {}),
+      };
+    }
     if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
 
+    let text = '';
     if (!response.body || typeof response.body.getReader !== 'function') {
-      const text = await response.text();
-      return text.slice(0, maxBytes);
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let received = 0;
-    let result = '';
-    try {
-      while (received < maxBytes) {
-        const { done, value } = await reader.read();
-        if (done || !value) break;
-        const remaining = maxBytes - received;
-        const chunk = value.byteLength > remaining ? value.subarray(0, remaining) : value;
-        result += decoder.decode(chunk, { stream: true });
-        received += chunk.byteLength;
+      text = (await response.text()).slice(0, maxBytes);
+    } else {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let received = 0;
+      try {
+        while (received < maxBytes) {
+          const { done, value } = await reader.read();
+          if (done || !value) break;
+          const remaining = maxBytes - received;
+          const chunk = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+          text += decoder.decode(chunk, { stream: true });
+          received += chunk.byteLength;
+        }
+        text += decoder.decode();
+      } finally {
+        await reader.cancel().catch(() => undefined);
       }
-      result += decoder.decode();
-    } finally {
-      await reader.cancel().catch(() => undefined);
     }
-    return result;
+    return {
+      status: response.status,
+      notModified: false,
+      text,
+      ...(responseEtag ? { etag: responseEtag } : {}),
+      ...(responseLastModified ? { lastModified: responseLastModified } : {}),
+    };
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') throw new Error(`请求超时（>${Math.round((options.timeoutMs ?? DEFAULT_TIMEOUT_MS) / 1000)}s）`);
     throw err instanceof Error ? err : new Error(String(err));
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function fetchTextResource(
+  url: string,
+  options: { timeoutMs?: number; maxBytes?: number; accept?: string } = {},
+): Promise<string> {
+  const result = await requestTextResource(url, options);
+  return result.text;
 }
 
 export interface FetchedFeed {
@@ -141,13 +182,39 @@ export async function discoverAndVerifyFeeds(siteOrFeedUrl: string): Promise<Fet
 export interface PageSnapshot {
   title: string;
   text: string;
+  notModified?: boolean;
+  etag?: string;
+  lastModified?: string;
 }
 
-export async function crawlPageSnapshot(url: string): Promise<PageSnapshot> {
-  const html = await fetchTextResource(url, { accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5' });
-  const text = extractReadableText(html);
+export async function crawlPageSnapshot(
+  url: string,
+  options: { etag?: string; lastModified?: string } = {},
+): Promise<PageSnapshot> {
+  const conditional = Boolean(options.etag || options.lastModified);
+  const result = await requestTextResource(url, {
+    accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5',
+    ...(options.etag ? { etag: options.etag } : {}),
+    ...(options.lastModified ? { lastModified: options.lastModified } : {}),
+  });
+  if (result.notModified) {
+    if (!conditional) throw new Error('HTTP 304 Not Modified');
+    return {
+      title: '',
+      text: '',
+      notModified: true,
+      ...(result.etag ? { etag: result.etag } : {}),
+      ...(result.lastModified ? { lastModified: result.lastModified } : {}),
+    };
+  }
+  const text = extractReadableText(result.text);
   if (!text || text.length < 20) throw new Error('未能从页面提取到有效正文文本。');
-  return { title: extractPageTitle(html), text };
+  return {
+    title: extractPageTitle(result.text),
+    text,
+    ...(result.etag ? { etag: result.etag } : {}),
+    ...(result.lastModified ? { lastModified: result.lastModified } : {}),
+  };
 }
 
 export interface WebSearchOutcome {

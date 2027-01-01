@@ -20,16 +20,12 @@ export interface SettingRecord<T = unknown> {
 }
 
 export interface AppSettings {
-  recordingEnabled: boolean;
-  attentionTrackingEnabled: boolean;
   excludedDomains: string[];
   initialImportCompleted: boolean;
   lastSyncTime: number;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  recordingEnabled: true,
-  attentionTrackingEnabled: true,
   excludedDomains: [],
   initialImportCompleted: false,
   lastSyncTime: 0,
@@ -370,10 +366,19 @@ export interface TrackedPageRecord {
   lastContentText: string;
   lastStatus: 'never' | 'ok' | 'error';
   lastError?: string;
+  httpEtag?: string;
+  httpLastModified?: string;
   lastChangeAt?: number;
   changeCount: number;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface QuickTrackResult {
+  page: TrackedPageRecord;
+  created: boolean;
+  resumed: boolean;
+  alreadyTracked: boolean;
 }
 
 export interface PageSnapshotRecord {

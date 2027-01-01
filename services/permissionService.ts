@@ -29,19 +29,25 @@ export async function requestCrawlPermissions(): Promise<boolean> {
       };
       const checkGranted = () => {
         try {
-          chrome.permissions.contains({ origins: CRAWL_ORIGINS }, (granted) => {
+          const result = chrome.permissions.contains({ origins: CRAWL_ORIGINS }, (granted) => {
             if (granted) finish(true);
-          });
+          }) as unknown;
+          if (result && typeof (result as Promise<boolean>).then === 'function') {
+            (result as Promise<boolean>).then((granted) => { if (granted) finish(true); }, () => undefined);
+          }
         } catch {
           // 忽略单次查询异常，等待下一次轮询
         }
       };
       // 同步用户手势内立即调用 request，避免前置 await 跨 IPC 任务导致手势失效。
       try {
-        chrome.permissions.request({ origins: CRAWL_ORIGINS }, (granted) => {
+        const result = chrome.permissions.request({ origins: CRAWL_ORIGINS }, (granted) => {
           const err = chrome.runtime?.lastError;
-          if (granted && !err) finish(true);
-        });
+          if (!err) finish(Boolean(granted));
+        }) as unknown;
+        if (result && typeof (result as Promise<boolean>).then === 'function') {
+          (result as Promise<boolean>).then((granted) => finish(Boolean(granted)), () => finish(false));
+        }
       } catch {
         // 若 request 抛异常仍可通过轮询确认是否已授予
       }

@@ -1,5 +1,6 @@
 import type {
   PageUpdateRecord,
+  QuickTrackResult,
   TrackedPageRecord,
   TrackCheckOutcome,
   TrackingOverview,
@@ -12,9 +13,17 @@ import { canonicalizeUrl } from '../analysis/canonical';
 import { analyzeContentChange, hashText, normalizeContentForHash } from '../analysis/contentParser';
 import { crawlPageSnapshot } from '../collectors/webCrawler';
 import { hasCrawlPermissions } from './permissionService';
-import { UPDATE_NOTIFICATIONS_KEY } from './discoverConfig';
+import {
+  DEFAULT_FOLLOWING_INTERVAL_MINUTES,
+  FOLLOWING_INTERVAL_KEY,
+  UPDATE_NOTIFICATIONS_KEY,
+} from './discoverConfig';
 import { getDomainFromUrl } from '../utils/url';
 import { assertSafePublicHttpUrl } from '../utils/urlSafety';
+
+function clampInterval(minutes: number): number {
+  return Math.max(5, Math.min(10_080, Math.round(minutes)));
+}
 
 export type TrackChangeNotifier = (page: TrackedPageRecord, update: PageUpdateRecord) => Promise<void> | void;
 
@@ -45,10 +54,10 @@ export class TrackingService {
       throw new Error('需要先授权网站抓取权限，才能定期检查页面更新。');
     }
     const url = canonicalizeUrl(trimmed);
-    const boundedInterval = Math.max(5, Math.min(10_080, Math.round(intervalMinutes)));
+    const boundedInterval = clampInterval(intervalMinutes);
     const now = Date.now();
 
-    let snapshot: { title: string; text: string } | null = null;
+    let snapshot: Awaited<ReturnType<typeof crawlPageSnapshot>> | null = null;
     let errorMessage = '';
     try {
       snapshot = await crawlPageSnapshot(url);
@@ -71,6 +80,8 @@ export class TrackingService {
       lastContentText: text,
       lastStatus: snapshot ? 'ok' : 'error',
       lastError: errorMessage,
+      httpEtag: snapshot?.etag || '',
+      httpLastModified: snapshot?.lastModified || '',
       changeCount: 0,
     });
     if (saved.id !== undefined && text) {
@@ -87,6 +98,31 @@ export class TrackingService {
     return saved;
   }
 
+  async trackPageQuickly(input: { url: string; title?: string; intervalMinutes?: number }): Promise<QuickTrackResult> {
+    const trimmed = input.url.trim();
+    assertSafePublicHttpUrl(trimmed);
+    const url = canonicalizeUrl(trimmed);
+    const configured =
+      input.intervalMinutes ??
+      (await this.settingsRepository.getValue<number>(FOLLOWING_INTERVAL_KEY, DEFAULT_FOLLOWING_INTERVAL_MINUTES));
+    const boundedInterval = clampInterval(Number.isFinite(configured) ? configured : DEFAULT_FOLLOWING_INTERVAL_MINUTES);
+    const title = (input.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) || url;
+    return this.repository.quickTrackPage({
+      url,
+      title,
+      domain: getDomainFromUrl(url),
+      intervalMinutes: boundedInterval,
+    });
+  }
+
+  async markPermissionRequired(id: number): Promise<void> {
+    const page = await this.repository.getTrackedPage(id);
+    if (!page) return;
+    await this.repository.updateTrackedPage(id, {
+      lastError: '尚未授予网站访问权限，授权后将自动检查更新。',
+    });
+  }
+
   async setEnabled(id: number, enabled: boolean): Promise<void> {
     const patch: Partial<Omit<TrackedPageRecord, 'id' | 'createdAt'>> = { enabled };
     if (enabled) patch.nextCheckAt = Date.now() + 60_000;
@@ -94,7 +130,7 @@ export class TrackingService {
   }
 
   async setInterval(id: number, intervalMinutes: number): Promise<void> {
-    const bounded = Math.max(5, Math.min(10_080, Math.round(intervalMinutes)));
+    const bounded = clampInterval(intervalMinutes);
     await this.repository.updateTrackedPage(id, {
       intervalMinutes: bounded,
       nextCheckAt: Date.now() + bounded * 60_000,
@@ -116,17 +152,87 @@ export class TrackingService {
   }
 
   private async doCheckTrackedPage(id: number, notifier?: TrackChangeNotifier): Promise<TrackCheckOutcome> {
-    const page = await this.repository.getTrackedPage(id);
-    if (!page) return { pageId: id, url: '', status: 'error', error: '跟踪记录不存在' };
-    const now = Date.now();
+    const initial = await this.repository.getTrackedPage(id);
+    if (!initial) return { pageId: id, url: '', status: 'error', error: '跟踪记录不存在' };
+    if (!(await hasCrawlPermissions())) {
+      return { pageId: id, url: initial.url, status: 'error', error: '需要先授权网站抓取权限，才能检查页面更新。' };
+    }
 
+    let snapshot: Awaited<ReturnType<typeof crawlPageSnapshot>>;
     try {
-      const snapshot = await crawlPageSnapshot(page.url);
-      const normalizedHash = await hashText(normalizeContentForHash(snapshot.text));
-      const nextCheckAt = now + page.intervalMinutes * 60_000;
-      const nextTitle = snapshot.title || page.title;
+      snapshot = await crawlPageSnapshot(initial.url, {
+        ...(initial.httpEtag ? { etag: initial.httpEtag } : {}),
+        ...(initial.httpLastModified ? { lastModified: initial.httpLastModified } : {}),
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const failedAt = Date.now();
+      const current = await this.repository.getTrackedPage(id);
+      if (!current) return { pageId: id, url: initial.url, status: 'error', error: '跟踪记录已取消' };
+      await this.repository.updateTrackedPage(id, {
+        lastCheckedAt: failedAt,
+        nextCheckAt: failedAt + Math.min(current.intervalMinutes, 60) * 60_000,
+        lastStatus: 'error',
+        lastError: message,
+      });
+      return { pageId: id, url: initial.url, status: 'error', error: message };
+    }
 
-      if (!page.lastContentHash) {
+    const current = await this.repository.getTrackedPage(id);
+    if (!current) return { pageId: id, url: initial.url, status: 'error', error: '跟踪记录已取消' };
+    const page = current;
+    const now = Date.now();
+    const nextCheckAt = now + page.intervalMinutes * 60_000;
+    const httpEtag = snapshot.etag || '';
+    const httpLastModified = snapshot.lastModified || '';
+    const validators = { httpEtag, httpLastModified };
+
+    if (snapshot.notModified) {
+      await this.repository.updateTrackedPage(id, {
+        lastCheckedAt: now,
+        nextCheckAt,
+        lastStatus: 'ok',
+        lastError: '',
+        ...validators,
+      });
+      return { pageId: id, url: page.url, status: 'unchanged' };
+    }
+
+    const normalizedHash = await hashText(normalizeContentForHash(snapshot.text));
+    const nextTitle = snapshot.title || page.title;
+
+    if (!page.lastContentHash) {
+      await this.repository.updateTrackedPage(id, {
+        title: nextTitle,
+        lastContentHash: normalizedHash,
+        lastContentText: snapshot.text,
+        lastCheckedAt: now,
+        nextCheckAt,
+        lastStatus: 'ok',
+        lastError: '',
+        ...validators,
+      });
+      const existingSnapshot = await this.repository.getLatestPageSnapshot(id);
+      if (!existingSnapshot && (await this.repository.getTrackedPage(id))) {
+        await this.repository.addPageSnapshot({
+          trackedPageId: id,
+          url: page.url,
+          title: nextTitle,
+          contentHash: normalizedHash,
+          text: snapshot.text,
+          capturedAt: now,
+        });
+        await this.repository.prunePageSnapshots(id, 4);
+      }
+      return { pageId: id, url: page.url, status: 'unchanged' };
+    }
+
+    if (normalizedHash !== page.lastContentHash) {
+      const titleChanged = Boolean(snapshot.title && page.title && snapshot.title !== page.title);
+      const analysis = analyzeContentChange(page.lastContentText, snapshot.text, { titleChanged });
+
+      if (!analysis.meaningful) {
+        // 动态时间/计数等噪声变化不生成更新记录，只静默刷新基准。
         await this.repository.updateTrackedPage(id, {
           title: nextTitle,
           lastContentHash: normalizedHash,
@@ -135,108 +241,72 @@ export class TrackingService {
           nextCheckAt,
           lastStatus: 'ok',
           lastError: '',
+          ...validators,
         });
-        if (id !== undefined) {
-          const existingSnapshot = await this.repository.getLatestPageSnapshot(id);
-          if (!existingSnapshot) {
-            await this.repository.addPageSnapshot({
-              trackedPageId: id,
-              url: page.url,
-              title: nextTitle,
-              contentHash: normalizedHash,
-              text: snapshot.text,
-              capturedAt: now,
-            });
-            await this.repository.prunePageSnapshots(id, 4);
-          }
-        }
         return { pageId: id, url: page.url, status: 'unchanged' };
       }
 
-      if (normalizedHash !== page.lastContentHash) {
-        const titleChanged = Boolean(snapshot.title && page.title && snapshot.title !== page.title);
-        const analysis = analyzeContentChange(page.lastContentText, snapshot.text, { titleChanged });
-
-        if (!analysis.meaningful) {
-          // 动态时间/计数等噪声变化不生成更新记录，只静默刷新基准。
-          await this.repository.updateTrackedPage(id, {
-            title: nextTitle,
-            lastContentHash: normalizedHash,
-            lastContentText: snapshot.text,
-            lastCheckedAt: now,
-            nextCheckAt,
-            lastStatus: 'ok',
-            lastError: '',
-          });
-          return { pageId: id, url: page.url, status: 'unchanged' };
-        }
-
-        const updatedPage: TrackedPageRecord = {
-          ...page,
-          title: nextTitle,
-          lastContentHash: normalizedHash,
-          lastContentText: snapshot.text,
-          lastCheckedAt: now,
-          nextCheckAt,
-          lastStatus: 'ok',
-          lastError: '',
-          lastChangeAt: now,
-          changeCount: page.changeCount + 1,
-          updatedAt: now,
-        };
-        const beforeSnapshot = await this.repository.getLatestPageSnapshot(id);
-        const eventRecord = await this.repository.savePageUpdateAndTrackedPage(
-          updatedPage,
-          {
-            trackedPageId: id,
-            url: page.url,
-            title: updatedPage.title,
-            summary: analysis.summary,
-            changedAt: now,
-            read: false,
-            important: analysis.important,
-            ...(beforeSnapshot?.id !== undefined ? { beforeSnapshotId: beforeSnapshot.id } : {}),
-          },
-          {
-            url: page.url,
-            title: updatedPage.title,
-            contentHash: normalizedHash,
-            text: snapshot.text,
-            capturedAt: now,
-          },
-        );
-
-        const notificationsEnabled = await this.settingsRepository.getValue<boolean>(UPDATE_NOTIFICATIONS_KEY, true);
-        const shouldNotify = analysis.important && notificationsEnabled;
-        if (shouldNotify) await notifier?.(updatedPage, eventRecord);
-        return {
-          pageId: id,
-          url: page.url,
-          status: 'changed',
-          summary: analysis.summary,
-          important: analysis.important,
-          notified: shouldNotify,
-        };
-      }
-
-      await this.repository.updateTrackedPage(id, {
+      const updatedPage: TrackedPageRecord = {
+        ...page,
         title: nextTitle,
+        lastContentHash: normalizedHash,
+        lastContentText: snapshot.text,
         lastCheckedAt: now,
         nextCheckAt,
         lastStatus: 'ok',
         lastError: '',
-      });
-      return { pageId: id, url: page.url, status: 'unchanged' };
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      await this.repository.updateTrackedPage(id, {
-        lastCheckedAt: now,
-        nextCheckAt: now + Math.min(page.intervalMinutes, 60) * 60_000,
-        lastStatus: 'error',
-        lastError: message,
-      });
-      return { pageId: id, url: page.url, status: 'error', error: message };
+        lastChangeAt: now,
+        changeCount: page.changeCount + 1,
+        updatedAt: now,
+        ...validators,
+      };
+      const beforeSnapshot = await this.repository.getLatestPageSnapshot(id);
+      const eventRecord = await this.repository.savePageUpdateAndTrackedPage(
+        updatedPage,
+        {
+          trackedPageId: id,
+          url: page.url,
+          title: updatedPage.title,
+          summary: analysis.summary,
+          changedAt: now,
+          read: false,
+          important: analysis.important,
+          ...(beforeSnapshot?.id !== undefined ? { beforeSnapshotId: beforeSnapshot.id } : {}),
+        },
+        {
+          url: page.url,
+          title: updatedPage.title,
+          contentHash: normalizedHash,
+          text: snapshot.text,
+          capturedAt: now,
+        },
+      );
+      if (!eventRecord) {
+        return { pageId: id, url: page.url, status: 'error', error: '跟踪记录已取消' };
+      }
+
+      const notificationsEnabled = await this.settingsRepository.getValue<boolean>(UPDATE_NOTIFICATIONS_KEY, true);
+      const shouldNotify = analysis.important && notificationsEnabled;
+      if (shouldNotify) await notifier?.(updatedPage, eventRecord);
+      return {
+        pageId: id,
+        url: page.url,
+        status: 'changed',
+        summary: analysis.summary,
+        important: analysis.important,
+        notified: shouldNotify,
+      };
     }
+
+    await this.repository.updateTrackedPage(id, {
+      title: nextTitle,
+      lastCheckedAt: now,
+      nextCheckAt,
+      lastStatus: 'ok',
+      lastError: '',
+      ...validators,
+    });
+    return { pageId: id, url: page.url, status: 'unchanged' };
   }
 
   async getUpdateDiff(update: PageUpdateRecord): Promise<UpdateDiff> {
@@ -252,6 +322,7 @@ export class TrackingService {
   }
 
   async checkDuePages(limit = 5, notifier?: TrackChangeNotifier): Promise<TrackCheckOutcome[]> {
+    if (!(await hasCrawlPermissions())) return [];
     const due = await this.repository.getDueTrackedPages(Date.now(), limit);
     const outcomes: TrackCheckOutcome[] = [];
     for (let i = 0; i < due.length; i += 5) {

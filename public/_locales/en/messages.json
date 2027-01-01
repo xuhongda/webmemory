@@ -16,5 +16,35 @@
   },
   "notificationPageUpdate": {
     "message": "Page update"
+  },
+  "contextMenuTrackPage": {
+    "message": "Track this page"
+  },
+  "notificationTrackStarted": {
+    "message": "Tracking started"
+  },
+  "notificationTrackResumed": {
+    "message": "Tracking resumed"
+  },
+  "notificationTrackAlready": {
+    "message": "Already tracked"
+  },
+  "notificationTrackFailed": {
+    "message": "Unable to track page"
+  },
+  "notificationTrackStartedBody": {
+    "message": "Added to tracking. You'll be notified of important changes."
+  },
+  "notificationTrackResumedBody": {
+    "message": "Tracking resumed. Updates will be checked on schedule."
+  },
+  "notificationTrackAlreadyBody": {
+    "message": "This page is already in your tracking list. View or remove it in WebMemory."
+  },
+  "notificationTrackPermissionBody": {
+    "message": "Website access permission is not granted; checks will resume after you grant access."
+  },
+  "notificationTrackFailedBody": {
+    "message": "This page could not be added to tracking."
   }
 }
