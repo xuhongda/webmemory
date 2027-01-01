@@ -11,6 +11,7 @@ import { formatInterval } from '../utils/trackPage';
 import { t } from '../i18n';
 import DiscoverySection from '../components/DiscoverySection.vue';
 import FollowingSection from '../components/FollowingSection.vue';
+import DiscoverInterests from '../components/DiscoverInterests.vue';
 import DiscoverPreferences from '../components/DiscoverPreferences.vue';
 
 type DiscoverTab = 'discover' | 'following' | 'sources';
@@ -27,7 +28,6 @@ function normalizeTab(value: unknown): DiscoverTab {
 const activeTab = ref<DiscoverTab>(normalizeTab(route.query.tab));
 const hasPermission = ref(false);
 const enabledSetting = ref(false);
-const recCount = ref(0);
 const unreadCount = ref(0);
 const followingDefaultInterval = ref(360);
 const discoveryRefreshKey = ref(0);
@@ -43,7 +43,6 @@ async function loadSummary() {
     ]);
     hasPermission.value = overview.hasPermission;
     enabledSetting.value = overview.enabled;
-    recCount.value = overview.recommendations.length;
     feedsList.value = overview.feeds;
     unreadCount.value = following.unreadCount || overview.stats.unreadUpdates;
     followingDefaultInterval.value = overview.followingDefaultInterval;
@@ -69,10 +68,9 @@ async function enablePermissionAndDiscover() {
     }
     hasPermission.value = true;
     if (!enabledSetting.value) await discoveryService.setEnabled(true);
+    // 抓取与首轮内容由推荐区自己接管（带进度提示），这里不再让用户等一个静默的请求。
     pushToast('info', t('disc.permSuccess'), 4500);
-    await discoveryService.refreshFeedsAndScore(12, { discoverSources: true }).catch(() => undefined);
     await loadSummary();
-    discoveryRefreshKey.value += 1;
   } finally {
     enablingPermission.value = false;
   }
@@ -163,11 +161,6 @@ onMounted(loadSummary);
         @click="switchTab('discover')"
       >
         {{ t('disc.tabRecommend') }}
-        <span
-          v-if="recCount > 0"
-          class="rounded-full px-1.5 py-0.5 text-[11px] leading-none"
-          :class="activeTab === 'discover' ? 'bg-[#EBF3FE] text-[#2F5CB0]' : 'bg-[#E2E8F0] text-[#475569]'"
-        >{{ recCount }}</span>
       </button>
       <button
         role="tab"
@@ -194,14 +187,16 @@ onMounted(loadSummary);
       </button>
     </div>
 
-    <DiscoverySection
-      v-if="activeTab === 'discover'"
-      :has-permission="hasPermission"
-      :refresh-key="discoveryRefreshKey"
-      @changed="handleDiscoveryChanged"
-      @tracked="handleDiscoveryChanged"
-      @open-following="switchTab('following')"
-    />
+    <div v-if="activeTab === 'discover'" class="space-y-5">
+      <DiscoverInterests @changed="handlePreferencesChanged" />
+      <DiscoverySection
+        :has-permission="hasPermission"
+        :refresh-key="discoveryRefreshKey"
+        @changed="handleDiscoveryChanged"
+        @tracked="handleDiscoveryChanged"
+        @open-following="switchTab('following')"
+      />
+    </div>
 
     <FollowingSection
       v-else-if="activeTab === 'following'"

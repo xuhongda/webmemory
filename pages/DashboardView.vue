@@ -34,7 +34,6 @@ const selectedBundle = ref<TopicBundle | null>(null);
 
 const importRangeOptions = [7, 30, 90, 365, null] as const;
 
-const externalRecCount = ref(0);
 const followingCount = ref(0);
 
 const greeting = computed(() => {
@@ -146,12 +145,8 @@ async function load(forceRebuild = false) {
   }
 
   try {
-    const [recCount, followingOverview] = await Promise.all([
-      discoveryService.getRecommendationCount(),
-      followingService.getOverview(1),
-    ]);
+    const followingOverview = await followingService.getOverview(1);
     if (current !== requestId) return;
-    externalRecCount.value = recCount;
     followingCount.value = followingOverview.items.filter((item) => item.enabled).length;
   } catch {
     // 轻量摘要计数失败不影响核心简报。
@@ -353,7 +348,7 @@ onUnmounted(() => {
       <footer class="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-[#DCE8FC] bg-[#F4F8FE] px-5 py-4" data-discovery-entry>
         <div>
           <p class="text-[14px] font-medium text-[#1E293B]">{{ t('dash.footerTitle') }}</p>
-          <p class="mt-0.5 text-[12px] text-[#64748B]">{{ t('dash.footerStats', { rec: externalRecCount, follow: followingCount }) }}</p>
+          <p class="mt-0.5 text-[12px] text-[#64748B]">{{ t('dash.footerStats', { follow: followingCount }) }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
           <RouterLink :to="{ path: '/discover', query: { tab: 'following' } }" class="btn-secondary" data-link="open-following">{{ t('dash.followingUpdates') }}</RouterLink>

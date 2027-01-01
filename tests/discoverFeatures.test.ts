@@ -264,6 +264,36 @@ describe('Discovery preferences, favorites and overview data', () => {
     expect((await discovery.getPreferences()).viewMode).toBe('list');
   });
 
+  it('treats crawl permission as the only switch instead of asking users to toggle features', async () => {
+    const db = makeDb();
+    const discovery = new DiscoveryService(db);
+
+    // 没有抓取权限：发现功能不启用，也不会偷偷写入设置。
+    crawlAllowed = false;
+    expect((await discovery.getOverview()).enabled).toBe(false);
+
+    // 有抓取授权且从未写过 discoveryEnabled（界面上已没有这个开关）：功能直接视为开启。
+    crawlAllowed = true;
+    expect((await discovery.getOverview()).enabled).toBe(true);
+    await expect(discovery.runScheduledRefresh()).resolves.toBeTypeOf('boolean');
+  });
+
+  it('bootstraps first-run content automatically without a manual refresh, throttled by cooldown', async () => {
+    const db = makeDb();
+    const discovery = new DiscoveryService(db);
+
+    crawlAllowed = false;
+    expect((await discovery.bootstrapIfEmpty()).ran).toBe(false);
+
+    crawlAllowed = true;
+    const first = await discovery.bootstrapIfEmpty();
+    expect(first.ran).toBe(true);
+
+    // 冷却期内再次进入页面不应重复打网络
+    const second = await discovery.bootstrapIfEmpty();
+    expect(second.ran).toBe(false);
+  });
+
   it('persists favorites and keeps them when clearing recommendation cache', async () => {
     const db = makeDb();
     const discovery = new DiscoveryService(db);

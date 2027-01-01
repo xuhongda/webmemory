@@ -384,10 +384,12 @@ try {
   await managerPage.getByRole('tab', { name: /推荐内容/ }).click();
   await managerPage.getByText('Alpha Memory 本地检索深度解析').first().waitFor({ state: 'visible', timeout: 30_000 });
   assert.equal(await managerPage.getByText('完全无关的烘焙点心制作流程').count(), 0, '无关内容不应进入推荐结果');
-  for (const statKey of ['today', 'featured', 'fresh', 'updates']) {
-    await managerPage.locator(`[data-discovery-stat="${statKey}"]`).waitFor({ state: 'visible', timeout: 10_000 });
-  }
+  assert.equal(await managerPage.locator('[data-discovery-stat]').count(), 0, '列表头部不应再报数量指标');
   await managerPage.locator('[data-discovery-summary]').waitFor({ state: 'visible', timeout: 10_000 });
+  assert.equal(await managerPage.locator('[data-discovery-meta]').count(), 0, '来源说明默认应收起');
+  await managerPage.locator('[data-action="toggle-feed-meta"]').click();
+  await managerPage.locator('[data-discovery-sources]').waitFor({ state: 'visible', timeout: 10_000 });
+  await managerPage.locator('[data-action="toggle-feed-meta"]').click();
   const alphaCard = managerPage.locator('[data-recommendation-card]').filter({ hasText: 'Alpha Memory 本地检索深度解析' }).first();
   const favoriteBtn = alphaCard.locator('[data-action="toggle-favorite"]');
   assert.equal(await favoriteBtn.getAttribute('data-favorite'), 'false', '推荐卡片初始应未收藏');
@@ -406,17 +408,26 @@ try {
   );
   console.log(`[E2E:${browserLabel}] ✓ RSS discovery scored relevant items, stats/favorites/view preference persisted`);
 
+  // 兴趣编辑必须位于推荐流最上方（原先埋在「订阅来源」里，用户找不到）。
+  const interestsBlock = managerPage.locator('[data-discover-interests]');
+  await interestsBlock.waitFor({ state: 'visible', timeout: 15_000 });
+  const interestsBox = await interestsBlock.boundingBox();
+  const summaryBox = await managerPage.locator('[data-discovery-summary]').first().boundingBox();
+  assert.ok(interestsBox && summaryBox && interestsBox.y < summaryBox.y, '兴趣编辑应排在推荐列表上方');
+  await interestsBlock.locator('input').fill('向量数据库');
+  await interestsBlock.locator('[data-action="add-custom-interest"]').click();
+  await managerPage.locator('[data-custom-interest]').filter({ hasText: '向量数据库' }).waitFor({ state: 'visible', timeout: 10_000 });
+  console.log(`[E2E:${browserLabel}] ✓ Interest editor sits above the feed and accepts new topics`);
+
   await managerPage.getByRole('tab', { name: /订阅来源/ }).click();
-  const notifySwitch = managerPage.locator('[data-setting="updateNotificationsEnabled"]');
-  await notifySwitch.waitFor({ state: 'visible', timeout: 15_000 });
-  assert.equal(await notifySwitch.getAttribute('aria-checked'), 'true', '重要更新通知默认开启');
-  await notifySwitch.click();
-  await waitForCondition(async () => (await notifySwitch.getAttribute('aria-checked')) === 'false', '关闭重要更新通知');
-  await notifySwitch.click();
-  await waitForCondition(async () => (await notifySwitch.getAttribute('aria-checked')) === 'true', '开启重要更新通知');
+  assert.equal(
+    await managerPage.locator('[role="switch"][data-setting]').count(),
+    0,
+    '偏好设置不应再提供推荐/自动发现/通知开关',
+  );
   await managerPage.locator('[data-action="toggle-advanced-preferences"]').click();
   await managerPage.locator('[data-action="clear-recommendation-cache"]').waitFor({ state: 'visible', timeout: 10_000 });
-  console.log(`[E2E:${browserLabel}] ✓ Discover preferences switches and collapsed advanced settings verified`);
+  console.log(`[E2E:${browserLabel}] ✓ Discover preferences carry no feature switches, advanced settings still collapsed by default`);
 
   await managerPage.getByRole('tab', { name: /^关注/ }).click();
   await followInput.waitFor({ state: 'visible', timeout: 10_000 });

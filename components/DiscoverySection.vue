@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { RefreshCw, ChevronDown, Search, Columns2, Rows3, Compass } from 'lucide-vue-next';
+import { RefreshCw, ChevronDown, Search, Columns2, Rows3, Info } from 'lucide-vue-next';
 import type {
   DiscoverCategoryId,
   DiscoverDisplayItem,
@@ -17,6 +17,7 @@ import { discoveryService } from '../services/discoveryService';
 import { requestCrawlPermissions } from '../services/permissionService';
 import { openOriginalUrl, pushToast, refreshTick } from '../app/state';
 import { getRecommendedSearchEngine, getSearchEngineLabel } from '../utils/searchEngines';
+import { DEFAULT_DISCOVERY_SOURCES } from '../services/discoverConfig';
 import { trackPageInteractively } from '../utils/trackPage';
 import { DISCOVER_CATEGORIES, classifyContentCategory } from '../analysis/categories';
 import { decodeHtmlEntities } from '../analysis/contentParser';
@@ -37,8 +38,8 @@ const overview = ref<DiscoveryOverview | null>(null);
 const loading = ref(true);
 const refreshing = ref(false);
 const showSearchPanel = ref(false);
-const showInterestDetail = ref(false);
-const interestBusy = ref(false);
+/** 来源说明默认收起：标题已经说明“按你关心的挑好了”，细节只在用户主动点开时出现。 */
+const showFeedMeta = ref(false);
 
 const searchSelected = ref<string[]>([]);
 const searchEngine = ref<SearchEngineId>(getRecommendedSearchEngine());
@@ -175,8 +176,48 @@ const summaryText = computed(() => {
     if (current.stats.totalStored === 0) return t('discover.summaryEmpty');
     return t('discover.summaryFilteredEmpty');
   }
-  return t('discover.summaryCount', { n: items.value.length });
+  return t('discover.summaryReady');
 });
+
+/** 站点名只留最认得出来的那半截，英文长标题退回到域名，避免把 RSS 副标题整条搬上来。 */
+function shortenSourceTitle(raw: string, domain: string): string {
+  const head = (raw.split(/\s+[-—–|｜·]+\s+|：|:/)[0] ?? raw).replace(/\s+/g, ' ').trim();
+  const looksEnglish = /^[\x20-\x7F]+$/.test(head);
+  if (looksEnglish && head.length > 12 && domain) return domain.replace(/^www\./, '');
+  return head.length > 14 ? `${head.slice(0, 14)}…` : head;
+}
+
+/** 用“来自哪几个站”代替“给了多少条”，可信又不制造清库存的压力。顺序跟着列表走，跟第一屏对得上。 */
+const sourceLine = computed(() => {
+  const current = overview.value;
+  if (!current) return '';
+  const domainByTitle = new Map<string, string>();
+  for (const feed of current.feeds) {
+    if (feed.title) domainByTitle.set(feed.title, feed.domain || '');
+  }
+  const names: string[] = [];
+  for (const item of current.recommendations) {
+    const raw = (item.sourceTitle || item.sourceDomain || '').trim();
+    if (!raw) continue;
+    const title = shortenSourceTitle(raw, domainByTitle.get(raw) ?? item.sourceDomain ?? '');
+    if (title && !names.includes(title)) names.push(title);
+    if (names.length >= 4) break;
+  }
+  if (names.length === 0) {
+    for (const feed of current.feeds) {
+      if (!feed.enabled) continue;
+      const title = shortenSourceTitle((feed.title || '').trim(), (feed.domain || '').trim());
+      if (title && !names.includes(title)) names.push(title);
+    }
+    if (names.length === 0) return '';
+  }
+  const head = names.slice(0, 3).join('、');
+  return names.length > 3
+    ? t('discover.sourcesLineMore', { names: head })
+    : t('discover.sourcesLine', { names: head });
+});
+
+const hasFreshToday = computed(() => (overview.value?.stats.freshCount ?? 0) > 0);
 
 type FeedEntry = { key: string; item?: DisplayItem; platform?: PlatformExploration };
 
@@ -256,11 +297,50 @@ function onOpen(entry: FeedEntry) {
   openOriginalUrl(displayItemOf(entry).url);
 }
 
-const interestSummaryText = computed(() => {
-  const list = overview.value?.topInterests ?? [];
-  if (!list.length) return '';
-  const preview = list.slice(0, 3).map((item) => item.title).join('、');
-  return t('discover.interestPrefix', { list: preview });
+const bootstrapping = ref(false);
+const bootstrapSummary = ref<{ ran: boolean; feedsChecked: number; saved: number; feedCount: number } | null>(null);
+
+/** 库里一条推荐都没有时自动补内容：先按常看站点找源（一个都没有就内置兜底），再抓一轮。 */
+async function runBootstrap(options: { ignoreCooldown?: boolean } = {}) {
+  if (bootstrapping.value || refreshing.value) return;
+  if (!props.hasPermission) return;
+  if (overview.value && overview.value.stats.totalStored > 0) return;
+  bootstrapping.value = true;
+  try {
+    const result = await discoveryService.bootstrapIfEmpty(options);
+    if (!result.ran) return;
+    bootstrapSummary.value = result;
+    await load();
+    emit('changed');
+  } catch {
+    // 失败信息由空状态与「刷新发现」给出，不弹重复报错
+  } finally {
+    bootstrapping.value = false;
+  }
+}
+
+watch(
+  () => props.hasPermission,
+  (granted) => {
+    if (granted) void runBootstrap({ ignoreCooldown: true });
+  },
+);
+
+const builtinDomainSet = new Set(
+  DEFAULT_DISCOVERY_SOURCES.map((source) => {
+    try {
+      return new URL(source.url).hostname;
+    } catch {
+      return '';
+    }
+  }),
+);
+
+/** 只在“首次兜底的内置来源”时才提醒：这时候内容还代表不了你的兴趣。 */
+const builtinOnlyFeeds = computed(() => {
+  const feeds = overview.value?.feeds ?? [];
+  if (!feeds.length) return false;
+  return feeds.every((feed) => builtinDomainSet.has(feed.domain));
 });
 
 const emptyMessage = computed(() => {
@@ -272,7 +352,10 @@ const emptyMessage = computed(() => {
   }
   if (!props.hasPermission) return t('discover.emptyNoPerm');
   if (overview.value && overview.value.feeds.length === 0) {
-    return t('discover.emptyNoFeeds');
+    return bootstrapSummary.value?.ran ? t('discover.emptyNoFeedsAfterTry') : t('discover.emptyNoFeeds');
+  }
+  if (bootstrapSummary.value?.ran && bootstrapSummary.value.saved === 0) {
+    return t('discover.emptyNoItemsAfterTry');
   }
   return t('discover.emptyDefault');
 });
@@ -399,31 +482,6 @@ async function vote(item: DisplayItem, value: 'up' | 'down') {
   }
 }
 
-async function toggleInterestBlock(item: { key: string; title: string }) {
-  if (!overview.value || interestBusy.value) return;
-  interestBusy.value = true;
-  try {
-    if (item.key.startsWith('custom_')) {
-      await discoveryService.updatePreferences({
-        customInterests: overview.value.customInterests.filter((c) => c !== item.title),
-      });
-    } else {
-      const blocked = overview.value.blockedTopicKeys.includes(item.key);
-      await discoveryService.updatePreferences({
-        blockedTopicKeys: blocked
-          ? overview.value.blockedTopicKeys.filter((k) => k !== item.key)
-          : [...overview.value.blockedTopicKeys, item.key],
-      });
-    }
-    await load();
-    emit('changed');
-  } catch (err) {
-    pushToast('error', err instanceof Error ? err.message : String(err));
-  } finally {
-    interestBusy.value = false;
-  }
-}
-
 async function toggleFavorite(item: DisplayItem) {
   if (favoriteBusy.value.includes(item.externalId)) return;
   favoriteBusy.value.push(item.externalId);
@@ -499,15 +557,8 @@ onMounted(async () => {
   window.addEventListener('resize', onFeedScroll);
   fillViewport();
   await load();
-  const current = overview.value;
-  if (props.hasPermission && current && current.feeds.length > 0 && current.stats.totalStored === 0) {
-    try {
-      await discoveryService.refreshFeedsAndScore(6, { discoverSources: false, force: false });
-      await load();
-    } catch {
-      // 保留手动刷新入口
-    }
-  }
+  // 第一次进来（或刚授权）：不用点“刷新发现”，直接自动补一轮内容，并给出进度反馈。
+  await runBootstrap();
 });
 
 onUnmounted(() => {
@@ -522,16 +573,29 @@ defineExpose({ reload: load });
   <section class="space-y-5" :aria-label="t('discover.aria')">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
-        <p class="text-[17px] font-semibold tracking-[-0.01em] text-[#0F172A]" data-discovery-summary>{{ summaryText }}</p>
-        <p v-if="overview" class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[#94A3B8]">
-          <span>{{ t('discover.statToday') }} <strong class="font-semibold tabular-nums text-[#475569]" data-discovery-stat="today">{{ overview.stats.discoveredToday }}</strong></span>
-          <span class="text-[#DDE5EE]">·</span>
-          <span>{{ t('discover.statFeatured') }} <strong class="font-semibold tabular-nums text-[#475569]" data-discovery-stat="featured">{{ overview.stats.featuredCount }}</strong></span>
-          <span class="text-[#DDE5EE]">·</span>
-          <span>{{ t('discover.statFresh') }} <strong class="font-semibold tabular-nums text-[#475569]" data-discovery-stat="fresh">{{ overview.stats.freshCount }}</strong></span>
-          <span class="text-[#DDE5EE]">·</span>
-          <span>{{ t('discover.statUnread') }} <strong class="font-semibold tabular-nums text-[#475569]" data-discovery-stat="updates">{{ overview.stats.unreadUpdates }}</strong></span>
-        </p>
+        <div class="flex items-center gap-1.5">
+          <p class="text-[17px] font-semibold tracking-[-0.01em] text-[#0F172A]" data-discovery-summary>{{ summaryText }}</p>
+          <button
+            v-if="overview && summaryText === t('discover.summaryReady')"
+            type="button"
+            class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#B6C2D2] transition-colors hover:bg-white hover:text-[#64748B]"
+            :title="t('discover.metaToggle')"
+            :aria-label="t('discover.metaToggle')"
+            :aria-expanded="showFeedMeta"
+            data-action="toggle-feed-meta"
+            @click="showFeedMeta = !showFeedMeta"
+          >
+            <Info class="h-3.5 w-3.5" :stroke-width="2" />
+          </button>
+        </div>
+        <div v-if="showFeedMeta && overview" class="mt-1.5 max-w-[560px] space-y-1 text-[12px] leading-[1.7] text-[#94A3B8]" data-discovery-meta>
+          <p class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span v-if="sourceLine" data-discovery-sources>{{ sourceLine }}</span>
+            <span v-if="sourceLine && hasFreshToday" class="text-[#DDE5EE]">·</span>
+            <span v-if="hasFreshToday" data-discovery-fresh>{{ t('discover.freshLine') }}</span>
+          </p>
+          <p v-if="builtinOnlyFeeds" data-discovery-builtin-hint>{{ t('discover.builtinOnlyHint') }}</p>
+        </div>
       </div>
       <div v-if="hasPermission" class="flex items-center gap-2">
         <button
@@ -555,41 +619,8 @@ defineExpose({ reload: load });
       class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#F1F6FE] px-3.5 py-2.5"
       data-update-hint
     >
-      <span class="min-w-0 flex-1 truncate text-[12.5px] text-[#41567A]">{{ t('discover.unreadHint', { n: overview.stats.unreadUpdates, title: overview.latestUnreadUpdate.title }) }}</span>
+      <span class="min-w-0 flex-1 truncate text-[12.5px] text-[#41567A]">{{ t('discover.unreadHint', { title: overview.latestUnreadUpdate.title }) }}</span>
       <button class="shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#2F5CB0] transition-colors hover:bg-white" @click="emit('openFollowing')">{{ t('discover.view') }}</button>
-    </div>
-
-    <div v-if="overview?.topInterests?.length" class="flex flex-wrap items-center justify-between gap-2">
-      <p class="flex min-w-0 flex-1 items-center gap-1.5 text-[12px] text-[#94A3B8]">
-        <Compass class="h-3.5 w-3.5 shrink-0 text-[#3B6EC9]" :stroke-width="1.75" />
-        <span class="truncate">{{ interestSummaryText }}</span>
-      </p>
-      <button
-        class="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[12px] font-medium text-[#3B6EC9] transition-colors hover:bg-white"
-        :aria-expanded="showInterestDetail"
-        data-action="toggle-interest-confidence"
-        @click="showInterestDetail = !showInterestDetail"
-      >
-        {{ showInterestDetail ? t('discover.collapse') : t('discover.adjustInterests') }}
-        <ChevronDown class="h-3 w-3 transition-transform" :class="{ 'rotate-180': showInterestDetail }" />
-      </button>
-    </div>
-    <div v-if="showInterestDetail && overview?.topInterests?.length" class="rounded-[18px] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-900/[0.04]">
-      <p class="pb-1 text-[12px] text-[#94A3B8]">{{ t('discover.interestDetailHint') }}</p>
-      <div class="divide-y divide-[#F1F5F9]">
-        <div v-for="topic in overview.topInterests" :key="topic.key" class="flex flex-wrap items-center justify-between gap-3 py-2" :title="topic.evidence">
-          <div class="min-w-0">
-            <span class="text-[13px] font-medium text-[#1E293B]">{{ topic.title }}</span>
-            <span class="ml-2 text-[11.5px] text-[#94A3B8]">{{ topic.evidence }}</span>
-          </div>
-          <button
-            class="shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#64748B] transition-colors hover:bg-[#F4F7FB] hover:text-[#1E293B] disabled:opacity-50"
-            :disabled="interestBusy"
-            :aria-label="t('discover.reduceInterestAria', { title: topic.title })"
-            @click="toggleInterestBlock(topic)"
-          >{{ t('discover.reduce') }}</button>
-        </div>
-      </div>
     </div>
 
     <div v-if="showSearchPanel" class="rounded-[18px] bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.04]" role="region" :aria-label="t('discover.searchPanelAria')">
@@ -646,7 +677,6 @@ defineExpose({ reload: load });
           @click="activeCategory = chip.id"
         >
           {{ chip.label }}
-          <span class="text-[11px]" :class="activeCategory === chip.id ? 'text-white/85' : 'text-[#64748B]'">{{ chip.count }}</span>
         </button>
       </div>
       <div class="flex flex-wrap items-center gap-3">
@@ -727,7 +757,17 @@ defineExpose({ reload: load });
       </p>
     </div>
 
-    <div v-if="!loading && !items.length" class="rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center text-[14px] leading-[1.8] text-[#64748B]">
+    <div
+      v-if="bootstrapping && !loading && !items.length"
+      class="flex flex-col items-center rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center"
+      data-discovery-bootstrap
+    >
+      <RefreshCw class="h-5 w-5 animate-spin text-[#3B6EC9]" :stroke-width="1.9" />
+      <p class="mt-3 text-[14px] font-medium text-[#1E293B]">{{ t('discover.bootstrapTitle') }}</p>
+      <p class="mt-1.5 max-w-md text-[12.5px] leading-[1.8] text-[#94A3B8]">{{ t('discover.bootstrapDesc') }}</p>
+    </div>
+
+    <div v-else-if="!loading && !items.length" class="rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center text-[14px] leading-[1.8] text-[#64748B]">
       <p class="mx-auto max-w-md">{{ emptyMessage }}</p>
       <div class="mt-5 flex flex-wrap justify-center gap-3">
         <button v-if="activeCategory !== 'all'" class="btn-secondary" @click="activeCategory = 'all'">{{ t('discover.viewAll') }}</button>

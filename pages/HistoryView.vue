@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { Trash2, FilterX, ChevronLeft, ChevronRight, Calendar, Download, List, Layers, RefreshCw } from 'lucide-vue-next';
+import { Trash2, FilterX, ChevronLeft, ChevronRight, Download, List, Layers, RefreshCw } from 'lucide-vue-next';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import type { HistoryRecord, TopicBundle } from '../types';
 import { historyService } from '../services/historyService';
 import { insightService } from '../services/insightService';
-import { parseDateInputEnd, parseDateInputStart } from '../utils/date';
 import { openOriginalUrl, pushToast, refreshData, refreshTick } from '../app/state';
 import { t } from '../i18n';
 import HistoryList from '../components/HistoryList.vue';
@@ -92,8 +91,6 @@ const total = ref(0);
 const page = ref(1);
 const pageSize = ref(50);
 const domainFilter = ref('');
-const startDate = ref('');
-const endDate = ref('');
 const sortBy = ref<'lastVisitTime' | 'visitCount'>('lastVisitTime');
 const loading = ref(true);
 const error = ref('');
@@ -110,7 +107,8 @@ const allPageSelected = computed(() => {
   const ids = records.value.map((item) => item.id).filter((id): id is number => id !== undefined);
   return ids.length > 0 && ids.every((id) => selectedIds.value.includes(id));
 });
-const hasFilters = computed(() => Boolean(domainFilter.value || startDate.value || endDate.value));
+const hasActiveFilters = computed(() => Boolean(domainFilter.value));
+const canResetFilters = computed(() => Boolean(domainFilter.value) || sortBy.value !== 'lastVisitTime');
 
 async function loadDomains() {
   try {
@@ -127,11 +125,9 @@ async function load() {
   try {
     const [result, statsResult] = await Promise.all([
       historyService.list({
-      offset: (page.value - 1) * pageSize.value,
-      limit: pageSize.value,
-      domain: domainFilter.value || undefined,
-      startTime: parseDateInputStart(startDate.value),
-      endTime: parseDateInputEnd(endDate.value),
+        offset: (page.value - 1) * pageSize.value,
+        limit: pageSize.value,
+        domain: domainFilter.value || undefined,
         sortBy: sortBy.value,
         sortDirection: 'desc',
       }),
@@ -175,8 +171,6 @@ function toggleAllPage() {
 
 function resetFilters() {
   domainFilter.value = '';
-  startDate.value = '';
-  endDate.value = '';
   sortBy.value = 'lastVisitTime';
   page.value = 1;
   void load();
@@ -225,8 +219,6 @@ async function confirmDeleteMatching() {
   try {
     const count = await historyService.deleteByQuery({
       domain: domainFilter.value || undefined,
-      startTime: parseDateInputStart(startDate.value),
-      endTime: parseDateInputEnd(endDate.value),
     });
     deleteMatchingOpen.value = false;
     selectedIds.value = [];
@@ -239,7 +231,7 @@ async function confirmDeleteMatching() {
   }
 }
 
-watch([domainFilter, startDate, endDate, sortBy, pageSize], () => {
+watch([domainFilter, sortBy, pageSize], () => {
   page.value = 1;
   void load();
 });
@@ -350,21 +342,13 @@ onUnmounted(() => {
           </select>
         </label>
         <label class="flex flex-col gap-1.5 text-xs font-medium text-slate-600">
-          <span class="flex items-center gap-1"><Calendar class="h-3.5 w-3.5" />{{ t('hist.startDate') }}</span>
-          <input v-model="startDate" type="date" class="input" :max="endDate || undefined" />
-        </label>
-        <label class="flex flex-col gap-1.5 text-xs font-medium text-slate-600">
-          <span class="flex items-center gap-1"><Calendar class="h-3.5 w-3.5" />{{ t('hist.endDate') }}</span>
-          <input v-model="endDate" type="date" class="input" :min="startDate || undefined" />
-        </label>
-        <label class="flex flex-col gap-1.5 text-xs font-medium text-slate-600">
           {{ t('hist.sortLabel') }}
           <select v-model="sortBy" class="input">
             <option value="lastVisitTime">{{ t('hist.sortLastVisit') }}</option>
             <option value="visitCount">{{ t('hist.sortVisitCount') }}</option>
           </select>
         </label>
-        <button class="btn-secondary" :disabled="!hasFilters" @click="resetFilters">
+        <button class="btn-secondary" :disabled="!canResetFilters" @click="resetFilters">
           <FilterX class="h-4 w-4" />
           {{ t('hist.reset') }}
         </button>
@@ -382,8 +366,8 @@ onUnmounted(() => {
         <div class="flex items-center gap-2">
           <button
             class="btn-danger-ghost"
-            :disabled="!hasFilters || total === 0"
-            :title="hasFilters ? undefined : t('hist.deleteMatchingHint')"
+            :disabled="!hasActiveFilters || total === 0"
+            :title="hasActiveFilters ? undefined : t('hist.deleteMatchingHint')"
             @click="deleteMatchingOpen = true"
           >
             <Trash2 class="h-4 w-4" />
@@ -406,7 +390,7 @@ onUnmounted(() => {
         :records="records"
         selectable
         :selected-ids="selectedIds"
-        :empty-text="loading ? t('hist.loadingRecords') : hasFilters ? t('hist.emptyFiltered') : t('hist.emptyAll')"
+        :empty-text="loading ? t('hist.loadingRecords') : hasActiveFilters ? t('hist.emptyFiltered') : t('hist.emptyAll')"
         @toggle="toggleOne"
         @toggle-group="toggleGroup"
         @delete="singleDeleteTarget = $event"
