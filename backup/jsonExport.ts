@@ -1,4 +1,4 @@
-import type { ExportPayload, HistoryRecord, InsightsBackup } from '../types';
+import type { DiscoverBackup, ExportPayload, HistoryRecord, InsightsBackup } from '../types';
 import { DATABASE_SCHEMA_VERSION } from '../database/db';
 
 export interface JsonExportArtifact {
@@ -11,6 +11,7 @@ export async function buildJsonExportBlob(
   onProgress?: (percent: number, message: string) => void,
   now = new Date(),
   insights?: InsightsBackup,
+  discover?: DiscoverBackup,
 ): Promise<JsonExportArtifact> {
   onProgress?.(5, '正在准备导出元数据…');
   const meta = {
@@ -24,7 +25,8 @@ export async function buildJsonExportBlob(
 
   onProgress?.(15, `正在序列化 ${records.length} 条记录…`);
   const insightsPart = insights ? `,"insights":${JSON.stringify(insights)}` : '';
-  const parts: string[] = [`${JSON.stringify(meta).slice(0, -1)}${insightsPart},"records":[`];
+  const discoverPart = discover ? `,"discover":${JSON.stringify(discover)}` : '';
+  const parts: string[] = [`${JSON.stringify(meta).slice(0, -1)}${insightsPart}${discoverPart},"records":[`];
   const chunkSize = 500;
   for (let start = 0; start < records.length; start += chunkSize) {
     const slice = records.slice(start, start + chunkSize);
@@ -39,6 +41,11 @@ export async function buildJsonExportBlob(
   onProgress?.(85, 'JSON 数据生成完成');
   return {
     blob: new Blob(parts, { type: 'application/json;charset=utf-8' }),
-    payloadInfo: { ...meta, ...(insights ? { insights } : {}), records },
+    payloadInfo: {
+      ...meta,
+      ...(insights ? { insights } : {}),
+      ...(discover ? { discover } : {}),
+      records,
+    },
   };
 }

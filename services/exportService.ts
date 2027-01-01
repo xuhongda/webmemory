@@ -1,6 +1,7 @@
 import type { ExportProgress, HistoryRecord } from '../types';
 import { historyService, type HistoryService } from './historyService';
 import { insightService, type InsightService } from './insightService';
+import { DiscoveryRepository } from '../database/discoveryRepository';
 import { buildJsonExportBlob } from '../backup/jsonExport';
 import { chooseSaveTarget, getExportFileName, writeToSaveTarget, type SaveTarget } from '../backup/fileSave';
 import { buildZipBackupBlob } from '../backup/zipBackup';
@@ -14,10 +15,15 @@ export interface ExportOutcome {
 }
 
 export class ExportService {
+  private readonly discoverRepository: DiscoveryRepository;
+
   constructor(
     private readonly service: HistoryService = historyService,
     private readonly insights: InsightService = insightService,
-  ) {}
+    discoverRepository?: DiscoveryRepository,
+  ) {
+    this.discoverRepository = discoverRepository ?? new DiscoveryRepository(database);
+  }
 
   async chooseTarget(format: 'json' | 'zip'): Promise<SaveTarget> {
     const fileName = getExportFileName(format);
@@ -41,10 +47,13 @@ export class ExportService {
     try {
       onProgress?.({ phase: 'preparing', percent: 3, message: '正在读取本地记录…' });
       const records = await this.collectRecords(onProgress);
-      const insights = await this.insights.exportBackup();
+      const [insights, discover] = await Promise.all([
+        this.insights.exportBackup(),
+        this.discoverRepository.exportDiscoverBackup(),
+      ]);
       const artifact = await buildJsonExportBlob(records, (percent, message) => {
         onProgress?.({ phase: 'querying', percent, message });
-      }, undefined, insights);
+      }, undefined, insights, discover);
       onProgress?.({ phase: 'saving', percent: 92, message: '正在写入目标位置…' });
       const saved = await writeToSaveTarget(target, artifact.blob, fileName);
       onProgress?.({ phase: 'done', percent: 100, message: `已导出 ${saved.fileName}` });
@@ -61,12 +70,32 @@ export class ExportService {
       onProgress?.({ phase: 'preparing', percent: 2, message: '正在读取本地记录…' });
       const records = await this.collectRecords(onProgress);
       onProgress?.({ phase: 'packaging', percent: 42, message: '正在生成 ZIP 完整备份…' });
-      const [settingsRecordCount, topics, topicPages, digests, insights] = await Promise.all([
+      const [
+        settingsRecordCount,
+        topics,
+        topicPages,
+        digests,
+        feeds,
+        recommendations,
+        trackedPages,
+        pageUpdates,
+        favorites,
+        pageSnapshots,
+        insights,
+        discover,
+      ] = await Promise.all([
         database.settings.count(),
         database.topics.count(),
         database.topicPages.count(),
         database.digests.count(),
+        database.feeds.count(),
+        database.recommendations.count(),
+        database.trackedPages.count(),
+        database.pageUpdates.count(),
+        database.favorites.count(),
+        database.pageSnapshots.count(),
         this.insights.exportBackup(),
+        this.discoverRepository.exportDiscoverBackup(),
       ]);
       const artifact = await buildZipBackupBlob(
         {
@@ -74,7 +103,8 @@ export class ExportService {
           settingsRecordCount,
           fileName,
           insights,
-          derivedTableCounts: { topics, topicPages, digests },
+          discover,
+          derivedTableCounts: { topics, topicPages, digests, feeds, recommendations, trackedPages, pageUpdates, favorites, pageSnapshots },
         },
         (percent, message) => onProgress?.({ phase: 'packaging', percent: 42 + Math.round((percent / 100) * 50), message }),
       );

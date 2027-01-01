@@ -1,5 +1,5 @@
 import { ZipWriter, BlobWriter, TextReader, configure } from '@zip.js/zip.js';
-import type { DatabaseBackupInfo, BackupManifest, HistoryRecord, InsightsBackup } from '../types';
+import type { DatabaseBackupInfo, BackupManifest, DiscoverBackup, HistoryRecord, InsightsBackup } from '../types';
 import { DATABASE_NAME, DATABASE_SCHEMA_VERSION, DEXIE_LIBRARY_VERSION } from '../database/db';
 import { buildJsonExportBlob } from './jsonExport';
 import { sha256Hex } from './checksum';
@@ -7,13 +7,26 @@ import { sha256Hex } from './checksum';
 // Avoid blob-worker creation inside extension pages with strict MV3 CSP.
 configure({ useWebWorkers: false });
 
+export interface DerivedTableCounts {
+  topics?: number;
+  topicPages?: number;
+  digests?: number;
+  feeds?: number;
+  recommendations?: number;
+  trackedPages?: number;
+  pageUpdates?: number;
+  favorites?: number;
+  pageSnapshots?: number;
+}
+
 export interface ZipBackupInput {
   records: HistoryRecord[];
   settingsRecordCount: number;
   fileName: string;
   now?: Date;
   insights?: InsightsBackup;
-  derivedTableCounts?: { topics: number; topicPages: number; digests: number };
+  discover?: DiscoverBackup;
+  derivedTableCounts?: DerivedTableCounts;
 }
 
 export async function buildZipBackupBlob(
@@ -29,6 +42,7 @@ export async function buildZipBackupBlob(
     },
     now,
     input.insights,
+    input.discover,
   );
 
   const jsonText = await jsonArtifact.blob.text();
@@ -62,6 +76,12 @@ export async function buildZipBackupBlob(
       topics: { count: input.derivedTableCounts?.topics ?? 0 },
       topicPages: { count: input.derivedTableCounts?.topicPages ?? 0 },
       digests: { count: input.derivedTableCounts?.digests ?? 0 },
+      feeds: { count: input.derivedTableCounts?.feeds ?? 0 },
+      recommendations: { count: input.derivedTableCounts?.recommendations ?? 0 },
+      trackedPages: { count: input.derivedTableCounts?.trackedPages ?? 0 },
+      pageUpdates: { count: input.derivedTableCounts?.pageUpdates ?? 0 },
+      favorites: { count: input.derivedTableCounts?.favorites ?? 0 },
+      pageSnapshots: { count: input.derivedTableCounts?.pageSnapshots ?? 0 },
     },
     exportedAt: now.toISOString(),
     checksumAlgorithm: 'SHA-256',

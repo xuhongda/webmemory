@@ -1,24 +1,161 @@
 import { ZipReader, BlobReader, TextWriter } from '@zip.js/zip.js';
 import type {
   BackupManifest,
+  DiscoverBackup,
   ExportPayload,
+  FavoriteRecord,
+  FeedRecord,
   FeedbackValue,
   HistoryInput,
   ImportPreview,
   InsightsBackup,
+  TrackedPageRecord,
   ValidatedImport,
 } from '../types';
 import { DATABASE_SCHEMA_VERSION } from '../database/db';
 import { mergeDwellFields, normalizeHistoryInput } from '../database/historyRepository';
 import { sha256Hex } from './checksum';
+import { isSafePublicHttpUrl } from '../utils/urlSafety';
+import { getDomainFromUrl } from '../utils/url';
 
 export const MAX_IMPORT_FILE_BYTES = 512 * 1024 * 1024;
 export const MAX_IMPORT_RECORDS = 2_000_000;
+export const MAX_DISCOVER_FAVORITES = 5_000;
+export const MAX_DISCOVER_FEEDS = 1_000;
+export const MAX_DISCOVER_TRACKED_PAGES = 2_000;
 const SUPPORTED_FORMAT_VERSION = 1;
 const SAFE_JSON_ENTRY_NAME = /^[A-Za-z0-9_.-]+\.json$/;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function boundedText(value: unknown, maxLength: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+function finiteNonNegative(value: unknown, fallback = 0): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+function finitePositive(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+function clampDiscoverInterval(value: unknown, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(5, Math.min(10_080, Math.round(value)));
+}
+
+function parseDiscoverFavorites(raw: unknown): FavoriteRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const result: FavoriteRecord[] = [];
+  const seen = new Set<string>();
+  for (const item of raw.slice(0, MAX_DISCOVER_FAVORITES)) {
+    if (!isPlainObject(item)) continue;
+    const url = boundedText(item.url, 2000);
+    if (!url || !isSafePublicHttpUrl(url)) continue;
+    const externalId = boundedText(item.externalId, 128);
+    if (!externalId || seen.has(externalId)) continue;
+    seen.add(externalId);
+    const domain = getDomainFromUrl(url) || boundedText(item.sourceDomain, 200);
+    const matchedTopicTitle = boundedText(item.matchedTopicTitle, 120);
+    result.push({
+      externalId,
+      url,
+      title: boundedText(item.title, 300) || url,
+      summary: boundedText(item.summary, 1000),
+      sourceTitle: boundedText(item.sourceTitle, 200) || domain,
+      sourceDomain: boundedText(item.sourceDomain, 200) || domain,
+      publishedAt: finiteNonNegative(item.publishedAt),
+      sourceType: item.sourceType === 'search' ? 'search' : 'rss',
+      ...(matchedTopicTitle ? { matchedTopicTitle } : {}),
+      savedAt: finitePositive(item.savedAt, Date.now()),
+    });
+  }
+  return result;
+}
+
+function parseDiscoverFeeds(raw: unknown): FeedRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const result: FeedRecord[] = [];
+  const seen = new Set<string>();
+  for (const item of raw.slice(0, MAX_DISCOVER_FEEDS)) {
+    if (!isPlainObject(item)) continue;
+    const url = boundedText(item.url, 2000);
+    if (!url || !isSafePublicHttpUrl(url) || seen.has(url)) continue;
+    seen.add(url);
+    const domain = getDomainFromUrl(url) || boundedText(item.domain, 200);
+    const rawSiteUrl = boundedText(item.siteUrl, 2000);
+    const siteUrl = rawSiteUrl && isSafePublicHttpUrl(rawSiteUrl) ? rawSiteUrl : new URL(url).origin;
+    const topicKey = boundedText(item.topicKey, 120);
+    const lastError = boundedText(item.lastError, 300);
+    const lastStatus = item.lastStatus === 'ok' || item.lastStatus === 'error' ? item.lastStatus : 'never';
+    const createdAt = finitePositive(item.createdAt, Date.now());
+    result.push({
+      url,
+      siteUrl,
+      title: boundedText(item.title, 200) || domain,
+      domain,
+      sourceType: item.sourceType === 'auto' ? 'auto' : 'custom',
+      enabled: item.enabled !== false,
+      ...(topicKey ? { topicKey } : {}),
+      lastFetchedAt: finiteNonNegative(item.lastFetchedAt),
+      lastStatus,
+      ...(lastError ? { lastError } : {}),
+      itemCount: Math.round(finiteNonNegative(item.itemCount)),
+      intervalMinutes: clampDiscoverInterval(item.intervalMinutes, 60),
+      createdAt,
+      updatedAt: finitePositive(item.updatedAt, createdAt),
+    });
+  }
+  return result;
+}
+
+function parseDiscoverTrackedPages(raw: unknown): TrackedPageRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const result: TrackedPageRecord[] = [];
+  const seen = new Set<string>();
+  for (const item of raw.slice(0, MAX_DISCOVER_TRACKED_PAGES)) {
+    if (!isPlainObject(item)) continue;
+    const url = boundedText(item.url, 2000);
+    if (!url || !isSafePublicHttpUrl(url) || seen.has(url)) continue;
+    seen.add(url);
+    const domain = getDomainFromUrl(url) || boundedText(item.domain, 200);
+    const intervalMinutes = clampDiscoverInterval(item.intervalMinutes, 60);
+    const createdAt = finitePositive(item.createdAt, Date.now());
+    const lastCheckedAt = finiteNonNegative(item.lastCheckedAt);
+    const lastError = boundedText(item.lastError, 300);
+    const lastStatus = item.lastStatus === 'ok' || item.lastStatus === 'error' ? item.lastStatus : 'never';
+    const lastChangeAt = finitePositive(item.lastChangeAt, 0);
+    result.push({
+      url,
+      title: boundedText(item.title, 200) || url,
+      domain,
+      intervalMinutes,
+      enabled: item.enabled !== false,
+      lastCheckedAt,
+      nextCheckAt: finitePositive(item.nextCheckAt, Date.now() + intervalMinutes * 60_000),
+      lastContentHash: boundedText(item.lastContentHash, 256),
+      lastContentText: boundedText(item.lastContentText, 30_000),
+      lastStatus,
+      ...(lastError ? { lastError } : {}),
+      ...(lastChangeAt > 0 ? { lastChangeAt } : {}),
+      changeCount: Math.round(finiteNonNegative(item.changeCount)),
+      createdAt,
+      updatedAt: finitePositive(item.updatedAt, createdAt),
+    });
+  }
+  return result;
+}
+
+export function parseDiscoverBackup(raw: unknown): DiscoverBackup | undefined {
+  if (!isPlainObject(raw)) return undefined;
+  const favorites = parseDiscoverFavorites(raw.favorites);
+  const feeds = parseDiscoverFeeds(raw.feeds);
+  const trackedPages = parseDiscoverTrackedPages(raw.trackedPages);
+  if (favorites.length === 0 && feeds.length === 0 && trackedPages.length === 0) return undefined;
+  return { favorites, feeds, trackedPages };
 }
 
 function parseInsightsBackup(raw: unknown): InsightsBackup | undefined {
@@ -238,5 +375,11 @@ export async function validateAndPreviewImport(file: Blob, fileName = 'backup.js
     totalVisits: uniqueRecords.reduce((sum, record) => sum + (record.visitCount ?? 1), 0),
   };
 
-  return { preview, records: uniqueRecords, insights: parseInsightsBackup(payload.insights) };
+  const discover = parseDiscoverBackup(payload.discover);
+  return {
+    preview,
+    records: uniqueRecords,
+    insights: parseInsightsBackup(payload.insights),
+    ...(discover ? { discover } : {}),
+  };
 }

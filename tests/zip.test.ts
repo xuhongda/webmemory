@@ -28,7 +28,7 @@ describe('ZIP full backup', () => {
 
     const manifestJson = JSON.parse(await readText('manifest.json'));
     expect(manifestJson).toMatchObject({ app: 'WebMemory', backupVersion: 1, recordCount: 2, totalVisits: 5 });
-    expect(manifestJson.databaseSchemaVersion).toBe(3);
+    expect(manifestJson.databaseSchemaVersion).toBe(5);
 
     const dataText = await readText('data.json');
     expect(JSON.parse(dataText).records).toHaveLength(2);
@@ -41,6 +41,8 @@ describe('ZIP full backup', () => {
     expect(dbInfo.tables.topics.count).toBe(0);
     expect(dbInfo.tables.topicPages.count).toBe(0);
     expect(dbInfo.tables.digests.count).toBe(0);
+    expect(dbInfo.tables.favorites.count).toBe(0);
+    expect(dbInfo.tables.pageSnapshots.count).toBe(0);
     await reader.close();
   });
 

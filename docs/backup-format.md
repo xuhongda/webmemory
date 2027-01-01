@@ -25,7 +25,7 @@ WebMemory 支持 **JSON 数据导出**、**ZIP 完整备份导出** 以及 **JSO
   "exportedAt": "2026-12-31T10:30:00.000Z",
   "exportedAtTimestamp": 1798713000000,
   "recordCount": 2,
-  "schemaVersion": 3,
+  "schemaVersion": 5,
   "insights": {
     "topicMeta": [
       {
@@ -41,6 +41,55 @@ WebMemory 支持 **JSON 数据导出**、**ZIP 完整备份导出** 以及 **JSO
       "https://example.com/page": "up"
     },
     "dismissedTopicKeys": ["old-topic"]
+  },
+  "discover": {
+    "favorites": [
+      {
+        "externalId": "ext_ab12cd34_33",
+        "url": "https://example.com/article",
+        "title": "值得收藏的文章",
+        "summary": "文章摘要",
+        "sourceTitle": "示例订阅源",
+        "sourceDomain": "example.com",
+        "publishedAt": 1798710000000,
+        "sourceType": "rss",
+        "matchedTopicTitle": "向量数据库",
+        "savedAt": 1798713000000
+      }
+    ],
+    "feeds": [
+      {
+        "url": "https://example.com/feed.xml",
+        "siteUrl": "https://example.com",
+        "title": "示例订阅源",
+        "domain": "example.com",
+        "sourceType": "custom",
+        "enabled": true,
+        "lastFetchedAt": 1798712900000,
+        "lastStatus": "ok",
+        "itemCount": 12,
+        "intervalMinutes": 60,
+        "createdAt": 1798712000000,
+        "updatedAt": 1798712900000
+      }
+    ],
+    "trackedPages": [
+      {
+        "url": "https://example.com/changelog",
+        "title": "更新日志",
+        "domain": "example.com",
+        "intervalMinutes": 360,
+        "enabled": true,
+        "lastCheckedAt": 1798712900000,
+        "nextCheckAt": 1798734500000,
+        "lastContentHash": "…",
+        "lastContentText": "清洗后的正文…",
+        "lastStatus": "ok",
+        "changeCount": 2,
+        "createdAt": 1798712000000,
+        "updatedAt": 1798712900000
+      }
+    ]
   },
   "records": [
     {
@@ -70,11 +119,12 @@ WebMemory 支持 **JSON 数据导出**、**ZIP 完整备份导出** 以及 **JSO
 | `exportedAt` | ISO 8601 导出时间 |
 | `exportedAtTimestamp` | Unix 毫秒导出时间戳 |
 | `recordCount` | 导出记录条数，必须与 `records.length` 一致 |
-| `schemaVersion` | 导出时数据库 Schema 版本，当前为 `3` |
+| `schemaVersion` | 导出时数据库 Schema 版本，当前为 `5` |
 | `insights` | 可选：洞察元数据（自定义主题标题/研究目标/状态、页面反馈、已屏蔽主题 key），旧备份可省略 |
+| `discover` | 可选：发现与关注数据（`favorites` 收藏、`feeds` 订阅源、`trackedPages` 关注页面，不含内部自增 `id`），旧备份可省略；仅包含导出时的本地数据，不包含推荐缓存、页面更新记录与正文快照 |
 | `records` | 完整 HistoryRecord 数组（Schema v3 起含可选的 `totalDwellMs`、`activeDays`、`lastDwellDay`） |
 
-导出序列化采用分片拼接成 `Blob`，避免拼接一个超大字符串副本；`insights` 块在 `records` 之前直接写入 JSON 开头，不额外复制记录数组。
+导出序列化采用分片拼接成 `Blob`，避免拼接一个超大字符串副本；`insights` 与 `discover` 块在 `records` 之前直接写入 JSON 开头，不额外复制记录数组。仅含 `discover`（`recordCount: 0`）或 `insights` 的备份同样可以预检并通过合并导入恢复。
 
 ## 3. ZIP 完整备份结构
 
@@ -94,7 +144,7 @@ ZIP 根目录包含三个文件：
   "backupVersion": 1,
   "createdAt": "2026-12-31T10:30:00.000Z",
   "databaseName": "WebMemoryDB",
-  "databaseSchemaVersion": 3,
+  "databaseSchemaVersion": 5,
   "dexieVersion": "4.4.7",
   "fileName": "WebMemory_backup_2026-12-31_18-30-00.zip",
   "recordCount": 2,
@@ -112,13 +162,19 @@ ZIP 根目录包含三个文件：
 ```json
 {
   "databaseName": "WebMemoryDB",
-  "schemaVersion": 3,
+  "schemaVersion": 5,
   "tables": {
     "history": { "count": 2 },
-    "settings": { "count": 5 },
+    "settings": { "count": 9 },
     "topics": { "count": 3 },
     "topicPages": { "count": 8 },
-    "digests": { "count": 1 }
+    "digests": { "count": 1 },
+    "feeds": { "count": 1 },
+    "recommendations": { "count": 12 },
+    "trackedPages": { "count": 1 },
+    "pageUpdates": { "count": 2 },
+    "favorites": { "count": 1 },
+    "pageSnapshots": { "count": 4 }
   },
   "exportedAt": "2026-12-31T10:30:00.000Z",
   "checksumAlgorithm": "SHA-256",
@@ -142,7 +198,7 @@ ZIP 根目录包含三个文件：
 3. **格式与版本**
    - 根节点必须是普通对象且 `app === "WebMemory"`。
    - `formatVersion` 必须为 `1`；不支持的未来版本直接拒绝。
-   - `schemaVersion` 必须是正整数，且不能高于当前扩展支持的最高 Schema 版本（当前为 `3`）；更高版本会提示先升级扩展。
+   - `schemaVersion` 必须是正整数，且不能高于当前扩展支持的最高 Schema 版本（当前为 `5`）；更高版本会提示先升级扩展。
    - ZIP 清单的 `backupVersion` 必须为 `1`，`databaseSchemaVersion` 也不能高于当前 Schema。
 4. **完整性校验**
    - `recordCount` 必须等于 `records.length`（ZIP 同时核对清单与数据文件中的声明记录数）。
@@ -150,12 +206,18 @@ ZIP 根目录包含三个文件：
    - 单条记录必须具有有效的 `http://` 或 `https://` URL 和正数 `lastVisitTime`；无效行计入 `invalidRecordCount` 并在用户确认后跳过。如果文件中所有非空记录都无效，则整个文件拒绝导入。
    - 停留时长字段做范围清洗：`totalDwellMs` 仅保留正有限数并取整，`activeDays` 仅保留 `>= 1` 的有限数并取整，`lastDwellDay` 仅保留 `YYYY-MM-DD` 格式字符串；非法值会被忽略而不是导致整份备份失败。
    - `insights` 块按字段逐一校验并清洗：`topicMeta` 仅保留带非空 `key` 的条目（`status` 非 `paused`/`archived` 时回退 `active`，字符串字段做长度截断），`urlFeedback` 仅保留 `'up'` / `'down'`，`dismissedTopicKeys` 去重；全部为空时视为未携带洞察元数据。
+   - `discover` 块按字段逐一校验并清洗（上限：收藏 **5,000** 条、订阅源 **1,000** 个、关注页面 **2,000** 个，超出部分丢弃）：
+     - URL 必须通过公网 `http/https` 安全校验（`utils/urlSafety.ts`），内网/回环/云元数据等不安全地址直接丢弃；收藏按 `externalId`、订阅源与关注页面按 `url` 去重，非法或重复项跳过而不是导致整份备份失败。
+     - 收藏：`title` 为空回退 URL，`sourceTitle` / `sourceDomain` 为空回退域名，`sourceType` 非 `search` 回退 `rss`，`savedAt` 非正数回退当前时间。
+     - 订阅源：`siteUrl` 非公网地址回退订阅源 `origin`，`title` 为空回退域名，`intervalMinutes` 限制在 5–10080（缺省 60），`lastStatus` 仅接受 `ok`/`error`（否则 `never`），`enabled` 显式 `false` 才关闭，时间戳缺失回退当前时间或 `createdAt`。
+     - 关注页面：`intervalMinutes` 限制在 5–10080（缺省 60），`lastContentText` 截断至 30,000 字符，`nextCheckAt` 非正数回退 `now + interval`，`title` 为空回退 URL，`lastStatus` 仅接受 `ok`/`error`（否则 `never`）。
    - 单次导入最多 **2,000,000** 条原始记录。
 5. **预检展示信息**
    - 文件名与格式（JSON / ZIP）、导出时间、Schema 版本和格式版本。
    - 原始记录数、文件内去重后的有效记录数、重复跳过数、无效跳过数。
    - 当前本地数据库中已存在的重叠 URL 数量。
    - 记录时间范围和去重后累计访问次数。
+   - 若备份携带 `discover`，额外展示收藏、订阅源、关注页面数量，并说明导入时按合并方式补齐、不会删除当前已有项。
 
 ## 5. 去重与合并规则
 
@@ -180,11 +242,13 @@ URL 是唯一业务键（对应数据库唯一索引 `url`）。文件内重复�
 
 备份携带 `insights` 时同步合并洞察元数据：`urlFeedback` 中以备份值覆盖同 URL 的本地值，`dismissedTopicKeys` 取并集，`topicMeta` 暂存到 `settings.insightTopicMetaBackup`（同 key 保留本地暂存项），待下次重建聚类时恢复；本地已有的主题自定义标题、研究目标或非 `active` 状态优先保留。合并导入同时清空 `digests` 缓存以触发重新分析。
 
+备份携带 `discover` 时同步合并收藏与关注数据：收藏按 `externalId`、订阅源与关注页面按 `url` 幂等补齐或更新，**不删除当前已有项**；已有收藏保留主键 `id`，`savedAt` 取本地与备份较大值；已有订阅源/关注页面保留主键 `id` 与 `createdAt`，`updatedAt` 取较大值。仅含 `discover`（或 `insights`）的备份也可直接合并导入，返回的历史记录计数为 0。
+
 ### 清空现有数据后恢复
 
 用于将本地数据库完整回滚到备份时刻的状态。扩展会弹出明确的危险二次确认框，提示当前记录数和备份有效记录数。
 
-替换模式会清空 `history` 及 `topics` / `topicPages` / `digests` 派生表；备份中的 `insights` 元数据覆盖本地 `urlFeedback`、`dismissedTopicKeys` 与待恢复主题元数据，在下一次打开简报或重建分析时按新历史聚类并应用。系统设置（自动记录、停留时长开关、排除域名等）仍保持不变。
+替换模式在写入历史记录时会清空 `history` 及 `topics` / `topicPages` / `digests` / `recommendations` 派生与推荐缓存；备份中的 `insights` 元数据覆盖本地 `urlFeedback`、`dismissedTopicKeys` 与待恢复主题元数据，在下一次打开简报或重建分析时按新历史聚类并应用。系统设置（自动记录、停留时长开关、排除域名等）保持不变；当前本地的 `favorites` / `feeds` / `trackedPages` / `pageUpdates` / `pageSnapshots` 也保留，备份中携带的 `discover` 数据按上面的合并语义补齐或更新（不会删除当前已有收藏与关注）。仅含 `discover`/`insights` 且没有历史记录的替换导入不会清空推荐缓存。
 
 可选开关 **“导入时应用当前排除域名规则”**：
 
