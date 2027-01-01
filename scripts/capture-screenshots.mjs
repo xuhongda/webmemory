@@ -95,6 +95,34 @@ await page.waitForTimeout(2500);
 await page.screenshot({ path: path.join(outDir, name) });
 console.log('saved', path.join(outDir, name));
 
+// 文档用的多宽度截图（docs/screenshots）。原「订阅来源」tab 已并入「关注与订阅」，
+// 所以这里把「推荐内容」与「关注与订阅」两页一起重抓，替换已失效的 discover-sources-*。
+if (process.argv.includes('--docs-set')) {
+  const sizes = [
+    { width: 1280, height: 800 },
+    { width: 1440, height: 960 },
+    { width: 1920, height: 1080 },
+  ];
+  const docsDir = path.resolve('docs/screenshots');
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: path.join(docsDir, `discover-${size.width}.png`) });
+    console.log('saved docs discover', size.width);
+  }
+  const followingTab = page.getByRole('tab', { name: /关注与订阅|Following/i }).first();
+  if (await followingTab.count()) {
+    await followingTab.click().catch(() => {});
+    await page.waitForTimeout(2500);
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: path.join(docsDir, `discover-following-${size.width}.png`) });
+      console.log('saved docs following', size.width);
+    }
+  }
+}
+
 // 顺手把卡片视图与今日简报也抓一张，供挑选
 if (process.argv.includes('--all')) {
   const gridBtn = page.getByRole('button', { name: /卡片|Card/i }).first();

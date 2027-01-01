@@ -55,7 +55,7 @@
 
 ### 方式 1：从 Releases 下载（推荐给普通用户）
 
-1. 打开 [Releases](https://github.com/xuhongda/webmemory/releases/latest)，下载 `WebMemory-1.0.0.zip`（可用同页 `SHA256SUMS.txt` 校验）。
+1. 打开 [Releases](https://github.com/xuhongda/webmemory/releases/latest)，下载 `WebMemory-1.1.0.zip`（可用同页 `SHA256SUMS.txt` 校验）。
 2. 解压到一个固定目录，例如 `D:\Extensions\WebMemory`；确认该目录第一层就能看到 `manifest.json`、`background.js`、`manager.html`（不要多套一层文件夹）。
 3. Chrome 打开 `chrome://extensions`，Edge 打开 `edge://extensions`。
 4. 打开**开发者模式**（Chrome 在右上角，Edge 在左下角）。
@@ -68,7 +68,7 @@
 
 ```bash
 npm install
-npm run release   # 产出 release/WebMemory-1.0.0.zip 与 release/WebMemory/ 解压目录
+npm run release   # 产出 release/WebMemory-1.1.0.zip 与 release/WebMemory/ 解压目录
 ```
 
 然后按方式 1 的第 3～6 步加载 `release/WebMemory`。
@@ -145,7 +145,7 @@ Everything stays on your machine: records, digests and settings live in the brow
 
 **Install (offline build)**
 
-1. Download `WebMemory-1.0.0.zip` from [Releases](https://github.com/xuhongda/webmemory/releases/latest) and unzip it into a fixed folder (the folder must contain `manifest.json` at its top level).
+1. Download `WebMemory-1.1.0.zip` from [Releases](https://github.com/xuhongda/webmemory/releases/latest) and unzip it into a fixed folder (the folder must contain `manifest.json` at its top level).
 2. Open `edge://extensions` or `chrome://extensions`, enable **Developer mode**.
 3. Choose **Load unpacked**, select that folder, then pin WebMemory to the toolbar.
 
@@ -172,7 +172,7 @@ Everything stays on your machine: records, digests and settings live in the brow
 
 | 路径 | 说明 |
 | --- | --- |
-| `release/WebMemory-1.0.0.zip` | 通用安装包，Chrome 与 Edge 共用 |
+| `release/WebMemory-1.1.0.zip` | 通用安装包，Chrome 与 Edge 共用 |
 | `release/WebMemory/` | 解压好的扩展目录，可直接加载（本地构建产物，未纳入版本控制） |
 | `release/SHA256SUMS.txt` | ZIP 包的 SHA-256 校验值 |
 | `.output/chrome-mv3/` | WXT 单次生产构建目录 |
@@ -226,11 +226,11 @@ npm run test:e2e   # 真实浏览器端到端测试
 
 ## 十一、测试
 
-`npm test` 覆盖采集规范化与排除、实时队列、Dexie 索引与 v1→v5 版本升级、停留时长合并语义、主题聚类、兴趣画像与推荐排序、RSS/Atom 与搜索页解析、正文清洗与差异摘要、URL 公网安全校验与 SSRF 拦截、统一关注添加/识别与状态、收藏/视图偏好/主题屏蔽/自定义兴趣/反馈、定时刷新、页面快照与噪声过滤/重要更新分级/通知去重与并发锁、右键菜单唯一项注册与同步权限手势、轻量落库与异步首检、ETag/Last-Modified 条件请求与 304 跳过快照、取消跟踪竞态不复活、状态通知点击跳转、常访平台探索本地聚合/站内搜索跳转与公开搜索补充/无 RSS 平台跳过探测、discover 备份导出与清洗上限/合并与替换恢复、Schema v5 导出与 ZIP 校验、导入预检与篡改拒绝、跨分块事务回滚、12,000 条数据全流程等（**21 个测试文件、121 项测试**）。
+`npm test` 覆盖采集规范化与排除、实时队列、Dexie 索引与 v1→v5 版本升级、停留时长合并语义、主题聚类、兴趣画像与推荐排序、RSS/Atom 与搜索页解析、正文清洗与差异摘要、URL 公网安全校验与 SSRF 拦截、统一关注添加/识别与状态、收藏/视图偏好/主题屏蔽/自定义兴趣/反馈、定时刷新、页面快照与噪声过滤/重要更新分级/通知去重与并发锁、右键菜单唯一项注册与同步权限手势、轻量落库与异步首检、ETag/Last-Modified 条件请求与 304 跳过快照、取消跟踪竞态不复活、状态通知点击跳转、常访平台探索本地聚合/站内搜索跳转与公开搜索补充/无 RSS 平台跳过探测、discover 备份导出与清洗上限/合并与替换恢复、Schema v5 导出与 ZIP 校验、导入预检与篡改拒绝、跨分块事务回滚、12,000 条数据全流程等（**31 个测试文件、184 项测试**）。
 
 `npm run test:e2e` 使用独立临时配置目录启动真实浏览器（不读你的个人 Profile，并带 `--no-proxy-server` 避免系统代理干扰本地映射域名），验证实时采集、停留时长写入、Dashboard 轻量入口与 Discover 三个子页、统一添加 RSS 关注、推荐统计/收藏与列表视图刷新持久化、偏好设置开关、SSRF 拦截 127.0.0.1、页面更新差异摘要与更新详情弹窗的逐行对比/标为已读/暂停恢复/取消关注、JSON 与 ZIP 导出（Schema v5、discover 数据、11 张表计数）、非法导入拒绝与 JSON 合并恢复、Service Worker 重启后继续采集等。
 
-本仓库交付前实测：`npm run compile` 通过；`npm test` 21 个测试文件、121 项测试全部通过；`npm run build` 通过；常访平台探索卡片、站内搜索跳转与公开搜索补充已在真实 Chromium 扩展环境中验证。
+本仓库交付前实测：`npm run compile` 通过；`npm test` 31 个测试文件、184 项测试全部通过；`npm run build` 通过；常访平台探索卡片、站内搜索跳转与公开搜索补充已在真实 Chromium 扩展环境中验证。
 
 ## 十二、目录结构
 

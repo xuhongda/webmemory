@@ -25,7 +25,7 @@
 
 ### 2.3 控件形态升级
 
-- **分段选择器（Segmented Control）**：用于「推荐内容 / 关注更新 / 订阅来源」子模块切换，以及「双栏 / 单栏」视图切换（带图标）。灰蓝底 `#EDF2F8` 轨道 + 选中项白色浮起块 + 数量角标，选中状态一目了然。
+- **分段选择器（Segmented Control）**：用于「推荐内容 / 关注与订阅」两个子模块切换，以及「双栏 / 单栏」视图切换（带图标）。灰蓝底 `#EDF2F8` 轨道 + 选中项白色浮起块 + 数量角标，选中状态一目了然。
 - **分类筛选胶囊**：白底描边胶囊带数量，选中项实心蓝，仅选中态使用彩色，避免彩色标签泛滥。
 - **推荐卡片底部操作栏**：上方细分割线 `#EEF3F8`，左侧「有用」（带文字的小按钮）、「踩」（方形图标按钮）、「收藏 / 已收藏」（带星标与文字）、「跟踪」（白底描边带铃铛图标），右侧「阅读」（浅蓝柔和按钮 + 外链图标）。
 - **来源管理列表**：白底圆角卡片承载来源行，启停改为药丸开关 + 状态文字，移除用轻量危险色文字按钮。
@@ -79,11 +79,11 @@
   - 说明：Chrome 159 正式版官方禁用 `--load-extension` 侧载，未用作 E2E 浏览器；无头模式下原生权限弹窗不会被自动确认，因此权限链路统一在有窗口模式验证。测试浏览器仅打开无外部网络的本地测试页与 SSRF 校验地址，日志中的 `ERR_CONNECTION_REFUSED` 来自自动发现探测无监听端口的候选源，属预期行为且不影响结果。
 - **三种桌面分辨率实测截图（Edge 159，含真实主题与多分类推荐数据）**：
   - 1920×1080、1440×960、1280×800 下全部页面 `document.documentElement.scrollWidth <= window.innerWidth`，无横向溢出。
-  - 截图目录：`docs/screenshots/`（`dashboard-*.png`、`discover-*.png`、`discover-sources-*.png`、`history-*.png`、`history-topics-*.png`、`search-1440.png`、`settings-*.png`）。
+  - 截图目录：`docs/screenshots/`（`dashboard-*.png`、`discover-*.png`、`discover-following-*.png`、`history-*.png`、`history-topics-*.png`、`search-*.png`、`settings-*.png`）。
 
 ## 6. 安装包与加载方式
 
-- 通用安装包（Chrome / Edge 通用 MV3）：`release/WebMemory-1.0.0.zip`
+- 通用安装包（Chrome / Edge 通用 MV3）：`release/WebMemory-1.1.0.zip`
 - 开发者模式直接加载目录：`release/WebMemory/`
 - 校验值文件：`release/SHA256SUMS.txt`
 - 与并行完成的 i18n（中/英文案）版本兼容：所有新按钮均使用 `t()` 文案 key 并保留原有 `data-*` 与 ARIA 属性。
