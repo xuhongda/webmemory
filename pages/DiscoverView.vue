@@ -132,8 +132,8 @@ onMounted(loadSummary);
   <div class="space-y-6">
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 class="page-title">{{ t('disc.title') }}</h1>
-        <p class="mt-2 text-[14px] leading-[1.8] text-[#475569]">{{ t('disc.subtitle') }}</p>
+        <h1 class="page-title !text-[24px]">{{ t('disc.title') }}</h1>
+        <p class="mt-1.5 text-[13px] leading-[1.7] text-[#64748B]">{{ t('disc.subtitle') }}</p>
       </div>
       <RouterLink to="/dashboard" class="btn-secondary">
         <ArrowLeft class="h-3.5 w-3.5" :stroke-width="1.75" />
@@ -141,27 +141,25 @@ onMounted(loadSummary);
       </RouterLink>
     </header>
 
-    <div v-if="!hasPermission" class="flex flex-wrap items-center justify-between gap-5 rounded-[12px] border border-[#DCE8FC] bg-[#F4F8FE] p-5">
-      <div class="flex min-w-0 flex-1 items-start gap-4">
-        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EBF3FE] text-[#3B6EC9]">
-          <Compass class="h-5 w-5" :stroke-width="1.75" />
-        </div>
-        <div class="max-w-2xl">
-          <h2 class="text-[15px] font-semibold text-[#1E293B]">{{ t('disc.permTitle') }}</h2>
-          <p class="mt-1 text-[13px] leading-[1.8] text-[#475569]">{{ t('disc.permDesc') }}</p>
-        </div>
+    <div v-if="!hasPermission" class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#F4F7FB] px-4 py-3">
+      <div class="flex min-w-0 flex-1 items-start gap-2.5">
+        <Compass class="mt-0.5 h-4 w-4 shrink-0 text-[#64748B]" :stroke-width="1.8" />
+        <p class="min-w-0 text-[12.5px] leading-[1.7] text-[#64748B]">
+          <span class="font-medium text-[#1E293B]">{{ t('disc.permTitle') }}</span>
+          <span class="mx-1.5 text-[#CBD5E1]">·</span>{{ t('disc.permDesc') }}
+        </p>
       </div>
-      <button class="btn-primary" :disabled="enablingPermission" data-action="enable-discovery" @click="enablePermissionAndDiscover">
+      <button class="inline-flex h-8 shrink-0 items-center rounded-full bg-[#1E293B] px-3.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#0F172A] disabled:opacity-60" :disabled="enablingPermission" data-action="enable-discovery" @click="enablePermissionAndDiscover">
         {{ enablingPermission ? t('disc.permBusy') : t('disc.permAction') }}
       </button>
     </div>
 
-    <div class="inline-flex max-w-full flex-wrap items-center rounded-[11px] bg-[#EDF2F8] p-1" role="tablist" :aria-label="t('disc.tabsAria')">
+    <div class="flex max-w-full items-center gap-1 overflow-x-auto border-b border-[#E8EEF5]" role="tablist" :aria-label="t('disc.tabsAria')">
       <button
         role="tab"
         :aria-selected="activeTab === 'discover'"
-        class="inline-flex cursor-pointer items-center gap-2 rounded-[8px] px-4 py-2 text-[13px] font-medium transition-all duration-150"
-        :class="activeTab === 'discover' ? 'bg-white text-[#1E293B] shadow-sm' : 'text-[#475569] hover:text-[#1E293B]'"
+        class="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-medium transition-colors"
+        :class="activeTab === 'discover' ? 'border-[#3B6EC9] text-[#1E293B]' : 'border-transparent text-[#64748B] hover:text-[#1E293B]'"
         @click="switchTab('discover')"
       >
         {{ t('disc.tabRecommend') }}
@@ -174,8 +172,8 @@ onMounted(loadSummary);
       <button
         role="tab"
         :aria-selected="activeTab === 'following'"
-        class="inline-flex cursor-pointer items-center gap-2 rounded-[8px] px-4 py-2 text-[13px] font-medium transition-all duration-150"
-        :class="activeTab === 'following' ? 'bg-white text-[#1E293B] shadow-sm' : 'text-[#475569] hover:text-[#1E293B]'"
+        class="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-medium transition-colors"
+        :class="activeTab === 'following' ? 'border-[#3B6EC9] text-[#1E293B]' : 'border-transparent text-[#64748B] hover:text-[#1E293B]'"
         @click="switchTab('following')"
       >
         {{ t('disc.tabFollowing') }}
@@ -188,8 +186,8 @@ onMounted(loadSummary);
       <button
         role="tab"
         :aria-selected="activeTab === 'sources'"
-        class="inline-flex cursor-pointer items-center gap-2 rounded-[8px] px-4 py-2 text-[13px] font-medium transition-all duration-150"
-        :class="activeTab === 'sources' ? 'bg-white text-[#1E293B] shadow-sm' : 'text-[#475569] hover:text-[#1E293B]'"
+        class="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-medium transition-colors"
+        :class="activeTab === 'sources' ? 'border-[#3B6EC9] text-[#1E293B]' : 'border-transparent text-[#64748B] hover:text-[#1E293B]'"
         @click="switchTab('sources')"
       >
         {{ t('disc.tabSources') }}
@@ -229,7 +227,12 @@ onMounted(loadSummary);
             <li v-for="feed in feedsList" :key="feed.id" class="flex flex-wrap items-center justify-between gap-4 py-4">
               <div class="min-w-0 flex-1">
                 <div class="truncate text-[14px] font-medium text-[#1E293B]">{{ feed.title || feed.url }}</div>
-                <div class="truncate text-[12px] text-[#64748B]">{{ feed.url }} · {{ formatInterval(feed.intervalMinutes ?? 360) }}</div>
+                <div class="truncate text-[12px] text-[#64748B]">
+                  {{ feed.url }} ·
+                  {{ feed.scheduleMode === 'manual'
+                    ? formatInterval(feed.intervalMinutes ?? 60)
+                    : `${t('follow.autoInterval')} · ${formatInterval(feed.effectiveIntervalMinutes ?? feed.intervalMinutes ?? 60)}` }}
+                </div>
               </div>
               <div class="flex items-center gap-3">
                 <button

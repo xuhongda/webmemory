@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { Search, FilterX, ChevronLeft, ChevronRight, Sparkles, Clock } from 'lucide-vue-next';
 import type { HistoryRecord } from '../types';
 import { historyService } from '../services/historyService';
-import { historySearchService } from '../search/searchService';
+import { historySearchService, type SearchHistoryRecord } from '../search/searchService';
 import { onDataChanged, GLOBAL_SEARCH_EVENT } from '../utils/events';
 import { pushToast, refreshTick } from '../app/state';
 import { t } from '../i18n';
@@ -20,7 +20,7 @@ const startDate = ref('');
 const endDate = ref('');
 const sortBy = ref<'relevance' | 'lastVisitTime' | 'visitCount'>('relevance');
 const domains = ref<string[]>([]);
-const results = ref<HistoryRecord[]>([]);
+const results = ref<SearchHistoryRecord[]>([]);
 const total = ref(0);
 const page = ref(1);
 const pageSize = ref(30);
@@ -112,9 +112,12 @@ async function confirmDelete() {
   if (!deleteTarget.value?.id) return;
   deleting.value = true;
   try {
+    const [snapshot] = await historyService.getByIds([deleteTarget.value.id]);
     await historyService.deleteByIds([deleteTarget.value.id]);
     deleteTarget.value = null;
-    pushToast('success', t('search.deletedOne'));
+    pushToast('success', t('search.deletedOne'), 8000, snapshot
+      ? { label: t('common.undo'), run: async () => { await historyService.restoreRecords([snapshot]); await rebuildIndex(); await runSearch(); } }
+      : undefined);
     await rebuildIndex();
     await runSearch();
   } catch (err) {

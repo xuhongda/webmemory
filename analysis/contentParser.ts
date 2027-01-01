@@ -413,7 +413,7 @@ export function buildTextDiff(oldText: string, newText: string, maxLines = 160):
   ];
 }
 
-export function parseSearchResultsHtml(html: string, engine: 'duckduckgo' | 'bing'): ParsedFeedItem[] {
+export function parseSearchResultsHtml(html: string, engine: 'baidu' | 'bing' | 'duckduckgo'): ParsedFeedItem[] {
   const results: ParsedFeedItem[] = [];
   const seen = new Set<string>();
 
@@ -441,6 +441,28 @@ export function parseSearchResultsHtml(html: string, engine: 'duckduckgo' | 'bin
         results.push({ title, url: canonical, summary: '', publishedAt: 0 });
       } catch {
         // skip invalid URLs
+      }
+      if (results.length >= 12) break;
+    }
+  } else if (engine === 'baidu') {
+    const allAnchors = html.match(/<a\b[^>]*>[\s\S]*?<\/a>/gi) ?? [];
+    for (const anchor of allAnchors) {
+      const hrefMatch = anchor.match(/href\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
+      const titleMatch = anchor.match(/>([\s\S]*?)<\/a>/i);
+      if (!hrefMatch || !titleMatch) continue;
+      let href = hrefMatch[2] ?? hrefMatch[3] ?? hrefMatch[4] ?? '';
+      if (href.startsWith('//')) href = `https:${href}`;
+      if (!/baidu\.com\/(?:link|redirect)\?/i.test(href)) continue;
+      try {
+        const resolved = new URL(href).toString();
+        if (!isSafePublicHttpUrl(resolved)) continue;
+        const canonical = canonicalizeUrl(resolved);
+        const title = stripTags(titleMatch[1]!).slice(0, 300);
+        if (!title || title.length < 4 || seen.has(canonical)) continue;
+        seen.add(canonical);
+        results.push({ title, url: canonical, summary: '', publishedAt: 0 });
+      } catch {
+        // skip invalid Baidu redirect links
       }
       if (results.length >= 12) break;
     }

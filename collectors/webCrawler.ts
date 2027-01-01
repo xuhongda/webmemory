@@ -1,4 +1,6 @@
 import { decodeHtmlEntities, discoverFeedLinks, extractPageTitle, extractReadableText, parseFeedXml, parseSearchResultsHtml, type ParsedFeedItem } from '../analysis/contentParser';
+import type { SearchEngineId } from '../types';
+import { getSearchEngineUrl } from '../utils/searchEngines';
 import { getDomainFromUrl } from '../utils/url';
 import { assertSafePublicHttpUrl, isSafePublicHttpUrl } from '../utils/urlSafety';
 
@@ -220,28 +222,57 @@ export async function crawlPageSnapshot(
 export interface WebSearchOutcome {
   items: ParsedFeedItem[];
   message: string;
+  engine: SearchEngineId;
+  blocked: boolean;
+  retryable: boolean;
 }
 
-export async function crawlWebSearch(query: string, engine: 'duckduckgo' | 'bing'): Promise<WebSearchOutcome> {
+const SEARCH_BLOCKED_PATTERN = /captcha|anomaly|verify you are human|验证|安全验证|百度安全验证|网络不给力|访问异常|unusual traffic|rate limit|too many requests/i;
+const SEARCH_TRANSIENT_ERROR_PATTERN = /HTTP\s+(403|408|409|425|429|500|502|503|504)|timeout|timed out|networkerror|failed to fetch|load failed|aborted/i;
+
+export function isSearchBlockedMessage(message: string): boolean {
+  return SEARCH_BLOCKED_PATTERN.test(message);
+}
+
+export function isTransientSearchError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return SEARCH_TRANSIENT_ERROR_PATTERN.test(message);
+}
+
+export async function crawlWebSearch(query: string, engine: SearchEngineId): Promise<WebSearchOutcome> {
   const trimmed = query.trim().slice(0, 120);
-  if (!trimmed) return { items: [], message: '检索词为空' };
-  const url =
-    engine === 'duckduckgo'
-      ? `https://html.duckduckgo.com/html/?q=${encodeURIComponent(trimmed)}`
-      : `https://www.bing.com/search?q=${encodeURIComponent(trimmed)}`;
+  if (!trimmed) {
+    return {
+      items: [],
+      engine,
+      blocked: false,
+      retryable: false,
+      message: '检索词为空',
+    };
+  }
+  const url = getSearchEngineUrl(engine, trimmed);
   const html = await fetchTextResource(url, {
     timeoutMs: 14_000,
     accept: 'text/html,application/xhtml+xml;q=0.9',
   });
   const items = parseSearchResultsHtml(html, engine);
   if (items.length === 0) {
-    const blocked = /captcha|anomaly|verify you are human|验证|安全验证|unusual traffic/i.test(html);
+    const blocked = isSearchBlockedMessage(html);
     return {
       items: [],
+      engine,
+      blocked,
+      retryable: true,
       message: blocked
         ? '搜索引擎返回了人机验证/反爬拦截，未获取到结果（不影响 RSS 推荐）'
-        : '未解析到搜索结果（页面结构可能已变更或被限制访问）',
+        : '未解析到搜索结果（页面结构可能已变更、查询无结果或被限制访问）',
     };
   }
-  return { items, message: `获取到 ${items.length} 条公开搜索结果` };
+  return {
+    items,
+    engine,
+    blocked: false,
+    retryable: false,
+    message: `获取到 ${items.length} 条公开搜索结果`,
+  };
 }

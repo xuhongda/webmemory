@@ -4,6 +4,7 @@ import type {
   DiscoveryOverview,
   FavoriteRecord,
   FeedRecord,
+  PlatformExplorationId,
   RecommendationRecord,
   SearchEngineId,
 } from '../types';
@@ -14,6 +15,12 @@ import { SettingsRepository } from '../database/settingsRepository';
 import { database, type WebMemoryDatabase } from '../database/db';
 import { buildInterestProfile } from '../analysis/interestProfile';
 import {
+  buildPlatformExplorations,
+  buildPlatformUsageFromHistory,
+  getExplorationPlatform,
+  isKnownNoFeedPlatformDomain,
+} from '../analysis/platformExploration';
+import {
   makeExternalId,
   rerankStoredCandidates,
   scoreCandidates,
@@ -21,7 +28,13 @@ import {
   type RawCandidateItem,
 } from '../analysis/discoveryScoring';
 import { canonicalizeUrl } from '../analysis/canonical';
-import { crawlWebSearch, discoverAndVerifyFeeds, crawlFeed } from '../collectors/webCrawler';
+import {
+  crawlWebSearch,
+  discoverAndVerifyFeeds,
+  crawlFeed,
+  isTransientSearchError,
+  type WebSearchOutcome,
+} from '../collectors/webCrawler';
 import { hasCrawlPermissions } from './permissionService';
 import {
   AUTO_DISCOVERY_ENABLED_KEY,
@@ -31,6 +44,7 @@ import {
   DEFAULT_FOLLOWING_INTERVAL_MINUTES,
   DEFAULT_SOURCE_RETRY_MS,
   DISCOVER_SEARCH_ENGINE_KEY,
+  DISCOVER_SEARCH_ENGINE_REGION_MIGRATED_KEY,
   DISCOVER_VIEW_MODE_KEY,
   DISCOVERY_BLOCKED_TOPICS_KEY,
   DISCOVERY_CUSTOM_INTERESTS_KEY,
@@ -42,8 +56,19 @@ import {
 } from './discoverConfig';
 import { getDomainFromUrl, isSupportedWebUrl } from '../utils/url';
 import { assertSafePublicHttpUrl } from '../utils/urlSafety';
+import {
+  getAdaptiveIntervalMinutes,
+  getEffectiveIntervalMinutes,
+  getFailureBackoffMinutes,
+  nextRecentWindowStart,
+} from '../utils/schedule';
 import { notifyDataChanged } from '../utils/events';
 import { getLocalDayStart } from '../utils/date';
+import {
+  getRecommendedSearchEngine,
+  getSearchEngineFallbackOrder,
+  getSearchEngineLabel,
+} from '../utils/searchEngines';
 
 const LOW_FEED_DOMAIN_PATTERN = /(^|\.)(google\.[a-z.]+|bing\.com|baidu\.com|duckduckgo\.com|so\.com|sogou\.com)$/i;
 
@@ -51,8 +76,12 @@ function sanitizeViewMode(value: unknown): DiscoverViewMode {
   return value === 'list' ? 'list' : 'card';
 }
 
+const SEARCH_ENGINE_IDS = new Set<SearchEngineId>(['baidu', 'bing', 'duckduckgo']);
+
 function sanitizeSearchEngine(value: unknown): SearchEngineId {
-  return value === 'bing' ? 'bing' : 'duckduckgo';
+  return typeof value === 'string' && SEARCH_ENGINE_IDS.has(value as SearchEngineId)
+    ? (value as SearchEngineId)
+    : 'duckduckgo';
 }
 
 function cleanStringList(value: unknown, maxItems: number, maxLength: number): string[] {
@@ -66,6 +95,44 @@ function cleanStringList(value: unknown, maxItems: number, maxLength: number): s
     if (result.length >= maxItems) break;
   }
   return result;
+}
+
+interface SearchAttempt {
+  engine: SearchEngineId;
+  outcome?: WebSearchOutcome;
+  error?: string;
+}
+
+function describeSearchAttempt(attempt: SearchAttempt): string {
+  const label = getSearchEngineLabel(attempt.engine);
+  if (attempt.error) return `${label}请求失败：${attempt.error}`;
+  if (attempt.outcome?.blocked) return `${label}触发反爬或人机验证`;
+  return `${label}未取得有效结果`;
+}
+
+function formatSuccessfulSearchMessage(
+  query: string,
+  attempts: SearchAttempt[],
+  successful: SearchAttempt,
+): string {
+  const successMessage = successful.outcome?.message ?? '获取到搜索结果';
+  const first = attempts[0];
+  if (!first || first.engine === successful.engine) {
+    return `「${query}」：${successMessage}`;
+  }
+  const firstProblem = first.error
+    ? `请求失败（${first.error}）`
+    : first.outcome?.blocked
+      ? '触发反爬或人机验证'
+      : '未取得有效结果';
+  return `「${query}」：${getSearchEngineLabel(first.engine)}${firstProblem}，已自动切换${getSearchEngineLabel(successful.engine)}；${successMessage}`;
+}
+
+function formatFailedSearchMessage(query: string, attempts: SearchAttempt[]): string {
+  if (attempts.length === 0) {
+    return `「${query}」：搜索源均因前一次拦截、限流或网络错误被暂时跳过，请稍后重试或手动打开搜索页。`;
+  }
+  return `「${query}」：${attempts.map(describeSearchAttempt).join('；')}`;
 }
 
 function clampInterval(value: unknown): number {
@@ -88,6 +155,30 @@ export class DiscoveryService {
 
   private async getFeedbackMap(): Promise<Record<string, 'up' | 'down'>> {
     return this.settingsRepository.getValue<Record<string, 'up' | 'down'>>('insightUrlFeedback', {});
+  }
+
+  private async migrateLegacySearchEngine(): Promise<void> {
+    const migrated = await this.settingsRepository.getValue<boolean>(
+      DISCOVER_SEARCH_ENGINE_REGION_MIGRATED_KEY,
+      false,
+    );
+    if (migrated) return;
+
+    const current = await this.settingsRepository.getValue<SearchEngineId | null>(
+      DISCOVER_SEARCH_ENGINE_KEY,
+      null,
+    );
+    if (current === null || current === 'duckduckgo' || !SEARCH_ENGINE_IDS.has(current)) {
+      await this.settingsRepository.setValue(DISCOVER_SEARCH_ENGINE_KEY, getRecommendedSearchEngine());
+    }
+    await this.settingsRepository.setValue(DISCOVER_SEARCH_ENGINE_REGION_MIGRATED_KEY, true);
+  }
+
+  private async getSearchEngine(): Promise<SearchEngineId> {
+    await this.migrateLegacySearchEngine();
+    return sanitizeSearchEngine(
+      await this.settingsRepository.getValue<SearchEngineId>(DISCOVER_SEARCH_ENGINE_KEY, 'duckduckgo'),
+    );
   }
 
   async buildProfile() {
@@ -120,6 +211,7 @@ export class DiscoveryService {
   }
 
   async getPreferences(): Promise<DiscoverPreferences> {
+    await this.migrateLegacySearchEngine();
     const [
       hasPermission,
       enabled,
@@ -192,7 +284,21 @@ export class DiscoveryService {
   }
 
   async setFeedInterval(id: number, intervalMinutes: number): Promise<void> {
-    await this.repository.updateFeed(id, { intervalMinutes: clampInterval(intervalMinutes) });
+    const interval = clampInterval(intervalMinutes);
+    await this.repository.updateFeed(id, {
+      intervalMinutes: interval,
+      scheduleMode: 'manual',
+      effectiveIntervalMinutes: interval,
+    });
+  }
+
+  async setFeedAutoInterval(id: number): Promise<void> {
+    const feed = await this.repository.getFeed(id);
+    if (!feed) return;
+    await this.repository.updateFeed(id, {
+      scheduleMode: 'auto',
+      effectiveIntervalMinutes: getEffectiveIntervalMinutes(feed),
+    });
   }
 
   async clearRecommendationCache(): Promise<void> {
@@ -221,6 +327,7 @@ export class DiscoveryService {
 
   async getOverview(): Promise<DiscoveryOverview> {
     const now = Date.now();
+    await this.migrateLegacySearchEngine();
     const [
       hasPermission,
       enabled,
@@ -258,7 +365,11 @@ export class DiscoveryService {
 
     // 关键改进：每次读取都用当前兴趣画像与负反馈混合重排缓存候选，
     // 使点赞、点踩、屏蔽主题、新增自定义兴趣立即改变已有推荐排序，而不是等到下次联网抓取。
-    const knownUrls = await this.buildKnownCanonicalSet().catch(() => new Set<string>());
+    const recentHistory = await this.historyRepository
+      .getRecentSince(now - 180 * 86_400_000, 30_000)
+      .catch(() => []);
+    const knownUrls = new Set(recentHistory.map((record) => canonicalizeUrl(record.url)));
+    const platformExplorations = buildPlatformExplorations(profile, buildPlatformUsageFromHistory(recentHistory));
     const reranked = rerankStoredCandidates(stored, profile, knownUrls, now);
     const normalized = reranked.filter(
       (item) =>
@@ -298,6 +409,7 @@ export class DiscoveryService {
       recommendations: diverse,
       favorites,
       suggestedQueries,
+      platformExplorations,
       lastAutoRefreshAt,
       stats: {
         discoveredToday,
@@ -379,6 +491,7 @@ export class DiscoveryService {
       .sort((a, b) => b[1] - a[1])
       .map(([domain]) => domain)
       .filter((domain) => !LOW_FEED_DOMAIN_PATTERN.test(domain))
+      .filter((domain) => !isKnownNoFeedPlatformDomain(domain))
       .filter((domain) => {
         if (coveredDomains.has(domain)) return false;
         const triedAt = triedMap[domain] ?? 0;
@@ -509,9 +622,14 @@ export class DiscoveryService {
     enabledFeeds.sort((a, b) => a.lastFetchedAt - b.lastFetchedAt);
     const eligibleFeeds =
       options.force === false
-        ? enabledFeeds.filter(
-            (feed) => now - feed.lastFetchedAt >= (feed.intervalMinutes ?? DEFAULT_FEED_INTERVAL_MINUTES) * 60_000,
-          )
+        ? enabledFeeds.filter((feed) => {
+            const effectiveInterval = getEffectiveIntervalMinutes(feed, DEFAULT_FEED_INTERVAL_MINUTES);
+            const delayMinutes =
+              feed.lastStatus === 'error'
+                ? getFailureBackoffMinutes(feed.failureCount ?? 0, feed.lastError, effectiveInterval)
+                : effectiveInterval;
+            return now - feed.lastFetchedAt >= delayMinutes * 60_000;
+          })
         : enabledFeeds;
     const targetFeeds = eligibleFeeds.slice(0, maxFeeds);
     if (options.force === false && targetFeeds.length === 0) {
@@ -556,12 +674,45 @@ export class DiscoveryService {
   private async fetchAndRecordFeed(feed: FeedRecord): Promise<{ ok: boolean; items: RawCandidateItem[] }> {
     try {
       const fetched = await crawlFeed(feed.url);
+      const now = Date.now();
+      const externalIds = fetched.items.map((item) => makeExternalId(item.url));
+      const existingCount = await this.repository.countExistingRecommendations(externalIds);
+      const newItemCount = Math.max(0, fetched.items.length - existingCount);
+      const hasNewItems = newItemCount > 0;
+      const unchangedFetchCount = hasNewItems ? 0 : (feed.unchangedCheckCount ?? 0) + 1;
+
+      let recentWindowStartAt = feed.recentWindowStartAt;
+      let recentChangeCount = feed.recentChangeCount ?? 0;
+      if (hasNewItems) {
+        const previousWindowStart = recentWindowStartAt;
+        recentWindowStartAt = nextRecentWindowStart(previousWindowStart, now);
+        recentChangeCount = (recentWindowStartAt === previousWindowStart ? recentChangeCount : 0) + 1;
+      }
+
+      const effectiveIntervalMinutes = getAdaptiveIntervalMinutes({
+        mode: feed.scheduleMode,
+        baseIntervalMinutes: feed.intervalMinutes,
+        effectiveIntervalMinutes: feed.effectiveIntervalMinutes,
+        unchangedCheckCount: unchangedFetchCount,
+        recentChangeCount,
+        lastActivityAt: hasNewItems ? now : feed.lastNewItemAt ?? feed.createdAt,
+        createdAt: feed.createdAt,
+        now,
+        hasUpdate: hasNewItems,
+      });
+
       await this.repository.updateFeed(feed.id!, {
         title: fetched.title || feed.title,
-        lastFetchedAt: Date.now(),
+        lastFetchedAt: now,
         lastStatus: 'ok',
         lastError: '',
         itemCount: fetched.items.length,
+        failureCount: 0,
+        unchangedCheckCount: unchangedFetchCount,
+        recentChangeCount,
+        recentWindowStartAt,
+        effectiveIntervalMinutes,
+        ...(hasNewItems ? { lastNewItemAt: now } : {}),
       });
       const items: RawCandidateItem[] = fetched.items.map((item) => ({
         externalId: makeExternalId(item.url),
@@ -575,10 +726,12 @@ export class DiscoveryService {
       }));
       return { ok: true, items };
     } catch (err) {
+      const failureCount = (feed.failureCount ?? 0) + 1;
       await this.repository.updateFeed(feed.id!, {
         lastFetchedAt: Date.now(),
         lastStatus: 'error',
         lastError: err instanceof Error ? err.message : String(err),
+        failureCount,
       });
       return { ok: false, items: [] };
     }
@@ -607,7 +760,7 @@ export class DiscoveryService {
 
   async runConfirmedSearch(
     queries: string[],
-    engine: 'duckduckgo' | 'bing',
+    engine: SearchEngineId,
   ): Promise<{ saved: number; messages: string[] }> {
     if (!(await hasCrawlPermissions())) throw new Error('请先授权网站抓取权限。');
     const cleanQueries = Array.from(new Set(queries.map((q) => q.trim()).filter(Boolean))).slice(0, 4);
@@ -617,31 +770,67 @@ export class DiscoveryService {
     const knownUrls = await this.buildKnownCanonicalSet();
     const candidates: RawCandidateItem[] = [];
     const messages: string[] = [];
+    const engineOrder = getSearchEngineFallbackOrder(engine);
+    const unavailableEngines = new Set<SearchEngineId>();
 
     for (const query of cleanQueries) {
-      try {
-        const outcome = await crawlWebSearch(query, engine);
-        messages.push(`「${query}」：${outcome.message}`);
-        for (const item of outcome.items) {
-          candidates.push({
-            externalId: makeExternalId(item.url),
-            url: item.url,
-            title: item.title,
-            summary: item.summary,
-            sourceTitle: engine === 'duckduckgo' ? 'DuckDuckGo 公开搜索' : 'Bing 公开搜索',
-            sourceDomain: getDomainFromUrl(item.url),
-            publishedAt: item.publishedAt,
-            sourceType: 'search',
-          });
+      const attempts: SearchAttempt[] = [];
+      let successful: SearchAttempt | null = null;
+
+      for (const candidateEngine of engineOrder) {
+        if (unavailableEngines.has(candidateEngine)) continue;
+
+        try {
+          const outcome = await crawlWebSearch(query, candidateEngine);
+          attempts.push({ engine: candidateEngine, outcome });
+          if (outcome.items.length > 0) {
+            successful = { engine: candidateEngine, outcome };
+            break;
+          }
+          if (outcome.blocked) unavailableEngines.add(candidateEngine);
+          if (!outcome.retryable) break;
+        } catch (err) {
+          const errorMessage = err instanceof Error ? err.message : String(err);
+          attempts.push({ engine: candidateEngine, error: errorMessage });
+          if (isTransientSearchError(err)) unavailableEngines.add(candidateEngine);
         }
-      } catch (err) {
-        messages.push(`「${query}」：请求失败（${err instanceof Error ? err.message : String(err)}）`);
+      }
+
+      if (!successful) {
+        messages.push(formatFailedSearchMessage(query, attempts));
+        continue;
+      }
+
+      messages.push(formatSuccessfulSearchMessage(query, attempts, successful));
+      for (const item of successful.outcome?.items ?? []) {
+        candidates.push({
+          externalId: makeExternalId(item.url),
+          url: item.url,
+          title: item.title,
+          summary: item.summary,
+          sourceTitle: `${getSearchEngineLabel(successful.engine)} 公开搜索`,
+          sourceDomain: getDomainFromUrl(item.url),
+          publishedAt: item.publishedAt,
+          sourceType: 'search',
+        });
       }
     }
 
     const scored = scoreCandidates(candidates, profile, knownUrls, Date.now());
     await this.repository.mergeScoredRecommendations(scored);
     return { saved: scored.length, messages };
+  }
+
+  async runPlatformExplorationSearch(
+    platformId: PlatformExplorationId,
+    query: string,
+  ): Promise<{ saved: number; messages: string[] }> {
+    const platform = getExplorationPlatform(platformId);
+    if (!platform) throw new Error('未知的探索平台。');
+    const cleanQuery = query.replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!cleanQuery) throw new Error('请选择一个兴趣关键词。');
+    const engine = await this.getSearchEngine();
+    return this.runConfirmedSearch([`site:${platform.primaryDomain} ${cleanQuery}`], engine);
   }
 
   async setRecommendationFeedback(externalId: string, value: 'up' | 'down' | null): Promise<void> {

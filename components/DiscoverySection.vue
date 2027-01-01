@@ -1,42 +1,31 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { RefreshCw, ThumbsUp, ThumbsDown, ExternalLink, Star, ChevronDown, Search, Columns2, Rows3, Compass, Bell } from 'lucide-vue-next';
+import { RefreshCw, ChevronDown, Search, Columns2, Rows3, Compass } from 'lucide-vue-next';
 import type {
   DiscoverCategoryId,
+  DiscoverDisplayItem,
   DiscoveryOverview,
   DiscoverSortMode,
   DiscoverViewMode,
   FavoriteRecord,
+  PlatformExploration,
+  PlatformExplorationKeyword,
   RecommendationRecord,
   SearchEngineId,
 } from '../types';
 import { discoveryService } from '../services/discoveryService';
 import { requestCrawlPermissions } from '../services/permissionService';
 import { openOriginalUrl, pushToast, refreshTick } from '../app/state';
+import { getRecommendedSearchEngine, getSearchEngineLabel } from '../utils/searchEngines';
 import { trackPageInteractively } from '../utils/trackPage';
 import { DISCOVER_CATEGORIES, classifyContentCategory } from '../analysis/categories';
 import { decodeHtmlEntities } from '../analysis/contentParser';
 import { getLocalDayStart } from '../utils/date';
 import { t, type MessageKey } from '../i18n';
+import RecommendationCard from './RecommendationCard.vue';
+import PlatformExploreCard from './PlatformExploreCard.vue';
 
-interface DisplayItem {
-  externalId: string;
-  url: string;
-  title: string;
-  summary: string;
-  sourceTitle: string;
-  sourceDomain: string;
-  publishedAt: number;
-  sourceType: 'rss' | 'search';
-  matchedTopicTitle?: string;
-  reasons: string[];
-  relevance: number;
-  discoveredAt: number;
-  savedAt?: number;
-  isFavorite: boolean;
-  category: DiscoverCategoryId;
-  original: RecommendationRecord | null;
-}
+type DisplayItem = DiscoverDisplayItem;
 
 type CategoryFilter = DiscoverCategoryId | 'favorites';
 
@@ -51,15 +40,21 @@ const showInterestDetail = ref(false);
 const interestBusy = ref(false);
 
 const searchSelected = ref<string[]>([]);
-const searchEngine = ref<SearchEngineId>('duckduckgo');
+const searchEngine = ref<SearchEngineId>(getRecommendedSearchEngine());
 const searching = ref(false);
 const lastSearchMessages = ref<string[]>([]);
+const platformSearchingId = ref<string | null>(null);
+const platformSearchMessages = ref<Record<string, string>>({});
 
 const activeCategory = ref<CategoryFilter>('all');
 const sortMode = ref<DiscoverSortMode>('recommended');
 const favoriteBusy = ref<string[]>([]);
 
 const viewMode = computed<DiscoverViewMode>(() => overview.value?.viewMode ?? 'card');
+const platformExplorations = computed<PlatformExploration[]>(
+  () => overview.value?.platformExplorations ?? [],
+);
+const searchEngineLabel = computed(() => getSearchEngineLabel(overview.value?.defaultSearchEngine ?? searchEngine.value));
 
 function categoryLabel(id: DiscoverCategoryId): string {
   return t(`cat.${id}` as MessageKey);
@@ -174,13 +169,70 @@ const summaryText = computed(() => {
   return t('discover.summaryCount', { n: items.value.length });
 });
 
+type FeedEntry = { key: string; item?: DisplayItem; platform?: PlatformExploration };
+
+// 常访平台探索不再单列一整块，而是按间隔插进瀑布流，和内容卡共用一套卡片语言。
+const feedEntries = computed<FeedEntry[]>(() => {
+  const list = items.value;
+  if (!list.length) return [];
+  const platforms = platformExplorations.value;
+  if (!platforms.length) {
+    return list.map((item) => ({ key: `item-${item.externalId}`, item }));
+  }
+  const entries: FeedEntry[] = [];
+  const gap = Math.max(3, Math.ceil(list.length / (platforms.length + 1)));
+  let next = 0;
+  list.forEach((item, index) => {
+    entries.push({ key: `item-${item.externalId}`, item });
+    const platform = platforms[next];
+    if (platform && (index + 1) % gap === 0) {
+      entries.push({ key: `platform-${platform.id}`, platform });
+      next += 1;
+    }
+  });
+  for (let platform = platforms[next]; platform !== undefined; platform = platforms[next]) {
+    entries.push({ key: `platform-${platform.id}`, platform });
+    next += 1;
+  }
+  return entries;
+});
+
+function displayItemOf(entry: FeedEntry): DisplayItem {
+  return entry.item as DisplayItem;
+}
+
+function platformOf(entry: FeedEntry): PlatformExploration {
+  return entry.platform as PlatformExploration;
+}
+
+function timeLabelOf(entry: FeedEntry): string {
+  return formatTimeLabel(displayItemOf(entry));
+}
+
+function favoriteBusyOf(entry: FeedEntry): boolean {
+  return favoriteBusy.value.includes(displayItemOf(entry).externalId);
+}
+
+function onVote(entry: FeedEntry, value: 'up' | 'down') {
+  void vote(displayItemOf(entry), value);
+}
+
+function onFavorite(entry: FeedEntry) {
+  void toggleFavorite(displayItemOf(entry));
+}
+
+function onTrack(entry: FeedEntry) {
+  void trackRec(displayItemOf(entry).url);
+}
+
+function onOpen(entry: FeedEntry) {
+  openOriginalUrl(displayItemOf(entry).url);
+}
+
 const interestSummaryText = computed(() => {
   const list = overview.value?.topInterests ?? [];
   if (!list.length) return '';
-  const preview = list
-    .slice(0, 3)
-    .map((item) => `${item.title}（${item.confidence >= 0.95 ? t('discover.confUser') : item.confidence >= 0.65 ? t('discover.confHigh') : t('discover.confLow')}）`)
-    .join('、');
+  const preview = list.slice(0, 3).map((item) => item.title).join('、');
   return t('discover.interestPrefix', { list: preview });
 });
 
@@ -267,6 +319,43 @@ async function runSearch() {
     pushToast('error', t('discover.searchFailed', { msg: err instanceof Error ? err.message : String(err) }));
   } finally {
     searching.value = false;
+  }
+}
+
+function explorePlatformName(platform: PlatformExploration): string {
+  return t(`explore.platform.${platform.id}` as MessageKey);
+}
+
+function openPlatformSearch(keyword: PlatformExplorationKeyword) {
+  openOriginalUrl(keyword.platformSearchUrl);
+}
+
+function openPlatformHome(platform: PlatformExploration) {
+  openOriginalUrl(platform.siteUrl);
+}
+
+async function searchPlatformPublic(platform: PlatformExploration) {
+  const keyword = platform.keywords[0];
+  if (!keyword || platformSearchingId.value) return;
+  platformSearchingId.value = platform.id;
+  try {
+    const granted = await requestCrawlPermissions();
+    if (!granted) {
+      pushToast('error', t('discover.permNeededSearch'));
+      return;
+    }
+    const result = await discoveryService.runPlatformExplorationSearch(platform.id, keyword.query);
+    platformSearchMessages.value = {
+      ...platformSearchMessages.value,
+      [platform.id]: result.messages[0] ?? '',
+    };
+    pushToast(result.saved > 0 ? 'success' : 'info', t('discover.searchDone', { n: result.saved }), 5000);
+    await load();
+    emit('changed');
+  } catch (err) {
+    pushToast('error', t('discover.searchFailed', { msg: err instanceof Error ? err.message : String(err) }));
+  } finally {
+    platformSearchingId.value = null;
   }
 }
 
@@ -394,32 +483,32 @@ defineExpose({ reload: load });
 </script>
 
 <template>
-  <section class="space-y-6" :aria-label="t('discover.aria')">
-    <div class="flex flex-wrap items-center justify-between gap-4">
-      <div class="min-w-0 space-y-2">
-        <p class="text-[14px] font-medium text-[#1E293B]" data-discovery-summary>{{ summaryText }}</p>
-        <div v-if="overview" class="flex flex-wrap items-center gap-2 text-[12px] text-[#475569]">
-          <span class="inline-flex items-center gap-1.5 rounded-md border border-[#E8EEF5] bg-white px-2.5 py-0.5">
-            {{ t('discover.statToday') }} <strong class="font-semibold text-[#1E293B]" data-discovery-stat="today">{{ overview.stats.discoveredToday }}</strong>
-          </span>
-          <span class="inline-flex items-center gap-1.5 rounded-md border border-[#E8EEF5] bg-white px-2.5 py-0.5">
-            {{ t('discover.statFeatured') }} <strong class="font-semibold text-[#1E293B]" data-discovery-stat="featured">{{ overview.stats.featuredCount }}</strong>
-          </span>
-          <span class="inline-flex items-center gap-1.5 rounded-md border border-[#E8EEF5] bg-white px-2.5 py-0.5">
-            {{ t('discover.statFresh') }} <strong class="font-semibold text-[#1E293B]" data-discovery-stat="fresh">{{ overview.stats.freshCount }}</strong>
-          </span>
-          <span class="inline-flex items-center gap-1.5 rounded-md border border-[#E8EEF5] bg-white px-2.5 py-0.5">
-            {{ t('discover.statUnread') }} <strong class="font-semibold text-[#1E293B]" data-discovery-stat="updates">{{ overview.stats.unreadUpdates }}</strong>
-          </span>
-        </div>
+  <section class="space-y-5" :aria-label="t('discover.aria')">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <p class="text-[17px] font-semibold tracking-[-0.01em] text-[#0F172A]" data-discovery-summary>{{ summaryText }}</p>
+        <p v-if="overview" class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[#94A3B8]">
+          <span>{{ t('discover.statToday') }} <strong class="font-semibold tabular-nums text-[#475569]" data-discovery-stat="today">{{ overview.stats.discoveredToday }}</strong></span>
+          <span class="text-[#DDE5EE]">·</span>
+          <span>{{ t('discover.statFeatured') }} <strong class="font-semibold tabular-nums text-[#475569]" data-discovery-stat="featured">{{ overview.stats.featuredCount }}</strong></span>
+          <span class="text-[#DDE5EE]">·</span>
+          <span>{{ t('discover.statFresh') }} <strong class="font-semibold tabular-nums text-[#475569]" data-discovery-stat="fresh">{{ overview.stats.freshCount }}</strong></span>
+          <span class="text-[#DDE5EE]">·</span>
+          <span>{{ t('discover.statUnread') }} <strong class="font-semibold tabular-nums text-[#475569]" data-discovery-stat="updates">{{ overview.stats.unreadUpdates }}</strong></span>
+        </p>
       </div>
-      <div v-if="hasPermission" class="flex flex-wrap items-center gap-2.5">
-        <button class="btn-secondary" :disabled="refreshing" data-action="open-search-panel" @click="openSearchPanel">
-          <Search class="h-3.5 w-3.5" :stroke-width="1.75" />
-          {{ t('discover.searchMore') }}
+      <div v-if="hasPermission" class="flex items-center gap-2">
+        <button
+          class="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#64748B] transition-colors hover:bg-white hover:text-[#1E293B] hover:shadow-sm"
+          :title="t('discover.searchMore')"
+          :aria-label="t('discover.searchMore')"
+          data-action="open-search-panel"
+          @click="openSearchPanel"
+        >
+          <Search class="h-4 w-4" :stroke-width="1.9" />
         </button>
-        <button class="btn-primary" :disabled="refreshing" data-action="refresh-discovery" @click="refreshAll">
-          <RefreshCw class="h-3.5 w-3.5" :stroke-width="1.75" :class="{ 'animate-spin': refreshing }" />
+        <button class="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#1E293B] px-4 text-[13px] font-medium text-white shadow-[0_4px_14px_rgba(15,23,42,0.16)] transition-colors hover:bg-[#0F172A] disabled:opacity-60" :disabled="refreshing" data-action="refresh-discovery" @click="refreshAll">
+          <RefreshCw class="h-3.5 w-3.5" :stroke-width="2" :class="{ 'animate-spin': refreshing }" />
           {{ refreshing ? t('discover.refreshing') : t('discover.refresh') }}
         </button>
       </div>
@@ -427,46 +516,47 @@ defineExpose({ reload: load });
 
     <div
       v-if="overview?.latestUnreadUpdate && overview.stats.unreadUpdates > 0"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#D8E6F7] bg-[#EBF3FE] px-4 py-3"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#F1F6FE] px-3.5 py-2.5"
       data-update-hint
     >
-      <span class="min-w-0 flex-1 truncate text-[13px] text-[#1E293B]">{{ t('discover.unreadHint', { n: overview.stats.unreadUpdates, title: overview.latestUnreadUpdate.title }) }}</span>
-      <button class="btn-secondary !h-7 !px-2.5 !text-[12px]" @click="emit('openFollowing')">{{ t('discover.view') }}</button>
+      <span class="min-w-0 flex-1 truncate text-[12.5px] text-[#41567A]">{{ t('discover.unreadHint', { n: overview.stats.unreadUpdates, title: overview.latestUnreadUpdate.title }) }}</span>
+      <button class="shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#2F5CB0] transition-colors hover:bg-white" @click="emit('openFollowing')">{{ t('discover.view') }}</button>
     </div>
 
-    <div v-if="overview?.topInterests?.length" class="rounded-[10px] border border-[#E8EEF5] bg-white px-4 py-3 text-[12px] text-[#475569]">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <p class="flex min-w-0 flex-1 items-center gap-2">
-          <Compass class="h-3.5 w-3.5 shrink-0 text-[#3B6EC9]" :stroke-width="1.75" />
-          <span class="truncate">{{ interestSummaryText }}</span>
-        </p>
-        <button class="btn-secondary !h-7 shrink-0 !px-2.5 !text-[12px]" :aria-expanded="showInterestDetail" data-action="toggle-interest-confidence" @click="showInterestDetail = !showInterestDetail">
-          {{ showInterestDetail ? t('discover.collapse') : t('discover.adjustInterests') }}
-          <ChevronDown class="h-3 w-3 transition-transform" :class="{ 'rotate-180': showInterestDetail }" />
-        </button>
-      </div>
-      <div v-if="showInterestDetail" class="mt-3 border-t border-[#E8EEF5] pt-2.5">
-        <p class="pb-2 text-[12px] text-[#64748B]">{{ t('discover.interestDetailHint') }}</p>
-        <div class="divide-y divide-[#EEF3F8]">
-          <div v-for="topic in overview.topInterests" :key="topic.key" class="flex flex-wrap items-center justify-between gap-3 py-2" :title="topic.evidence">
-            <div class="min-w-0">
-              <span class="text-[13px] font-medium text-[#1E293B]">{{ topic.title }}</span>
-              <span class="ml-2 text-[12px] text-[#64748B]">
-                {{ topic.confidence >= 0.95 ? t('discover.confUserFull') : topic.confidence >= 0.65 ? t('discover.confHigh') : t('discover.confLow') }} · {{ topic.evidence }}
-              </span>
-            </div>
-            <button
-              class="btn-secondary shrink-0 !h-7 !px-2.5 !text-[12px]"
-              :disabled="interestBusy"
-              :aria-label="t('discover.reduceInterestAria', { title: topic.title })"
-              @click="toggleInterestBlock(topic)"
-            >{{ t('discover.reduce') }}</button>
+    <div v-if="overview?.topInterests?.length" class="flex flex-wrap items-center justify-between gap-2">
+      <p class="flex min-w-0 flex-1 items-center gap-1.5 text-[12px] text-[#94A3B8]">
+        <Compass class="h-3.5 w-3.5 shrink-0 text-[#3B6EC9]" :stroke-width="1.75" />
+        <span class="truncate">{{ interestSummaryText }}</span>
+      </p>
+      <button
+        class="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[12px] font-medium text-[#3B6EC9] transition-colors hover:bg-white"
+        :aria-expanded="showInterestDetail"
+        data-action="toggle-interest-confidence"
+        @click="showInterestDetail = !showInterestDetail"
+      >
+        {{ showInterestDetail ? t('discover.collapse') : t('discover.adjustInterests') }}
+        <ChevronDown class="h-3 w-3 transition-transform" :class="{ 'rotate-180': showInterestDetail }" />
+      </button>
+    </div>
+    <div v-if="showInterestDetail && overview?.topInterests?.length" class="rounded-[18px] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-900/[0.04]">
+      <p class="pb-1 text-[12px] text-[#94A3B8]">{{ t('discover.interestDetailHint') }}</p>
+      <div class="divide-y divide-[#F1F5F9]">
+        <div v-for="topic in overview.topInterests" :key="topic.key" class="flex flex-wrap items-center justify-between gap-3 py-2" :title="topic.evidence">
+          <div class="min-w-0">
+            <span class="text-[13px] font-medium text-[#1E293B]">{{ topic.title }}</span>
+            <span class="ml-2 text-[11.5px] text-[#94A3B8]">{{ topic.evidence }}</span>
           </div>
+          <button
+            class="shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#64748B] transition-colors hover:bg-[#F4F7FB] hover:text-[#1E293B] disabled:opacity-50"
+            :disabled="interestBusy"
+            :aria-label="t('discover.reduceInterestAria', { title: topic.title })"
+            @click="toggleInterestBlock(topic)"
+          >{{ t('discover.reduce') }}</button>
         </div>
       </div>
     </div>
 
-    <div v-if="showSearchPanel" class="rounded-[12px] border border-[#D8E6F7] bg-white p-5 shadow-sm" role="region" :aria-label="t('discover.searchPanelAria')">
+    <div v-if="showSearchPanel" class="rounded-[18px] bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.04]" role="region" :aria-label="t('discover.searchPanelAria')">
       <div class="flex items-start justify-between gap-3">
         <div>
           <h3 class="text-[15px] font-semibold text-[#1E293B]">{{ t('discover.searchPanelTitle') }}</h3>
@@ -486,13 +576,17 @@ defineExpose({ reload: load });
         <span v-if="!overview?.suggestedQueries.length" class="text-[12px] text-[#64748B]">{{ t('discover.noSuggestedQueries') }}</span>
       </div>
       <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF3F8] pt-4">
-        <label class="flex items-center gap-2 text-[12px] text-[#475569]">
-          {{ t('discover.searchSource') }}
-          <select v-model="searchEngine" class="input !w-auto !min-h-8 !py-1 !text-[12px]" :aria-label="t('discover.searchSourceAria')">
-            <option value="duckduckgo">DuckDuckGo</option>
-            <option value="bing">Bing</option>
-          </select>
-        </label>
+        <div class="min-w-0">
+          <label class="flex items-center gap-2 text-[12px] text-[#475569]">
+            {{ t('discover.searchSource') }}
+            <select v-model="searchEngine" class="input !w-auto !min-h-8 !py-1 !text-[12px]" :aria-label="t('discover.searchSourceAria')">
+              <option value="baidu">百度（中文内容）</option>
+              <option value="bing">必应（技术资料）</option>
+              <option value="duckduckgo">DuckDuckGo（海外网络）</option>
+            </select>
+          </label>
+          <p class="mt-1.5 max-w-[430px] text-[11px] leading-relaxed text-[#64748B]">{{ t('discover.engineHint') }}</p>
+        </div>
         <button class="btn-primary" :disabled="searching || !searchSelected.length" data-action="run-confirmed-search" @click="runSearch">
           <Search class="h-3.5 w-3.5" :stroke-width="1.75" />
           {{ searching ? t('discover.searching') : t('discover.searchSelected', { n: searchSelected.length }) }}
@@ -503,14 +597,14 @@ defineExpose({ reload: load });
       </ul>
     </div>
 
-    <div class="flex flex-wrap items-center justify-between gap-4 border-y border-[#E8EEF5] py-3">
-      <div class="flex flex-wrap items-center gap-2" role="group" :aria-label="t('discover.sortAria')">
+    <div class="sticky top-14 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 bg-[#FAFBFD]/88 px-1 py-2 backdrop-blur-md">
+      <div class="flex max-w-full flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" :aria-label="t('discover.sortAria')">
         <button
           v-for="chip in categoryChips"
           :key="chip.id"
           type="button"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-colors duration-120"
-          :class="activeCategory === chip.id ? 'border-[#3B6EC9] bg-[#3B6EC9] text-white' : 'border-[#D6E0EC] bg-white text-[#475569] hover:border-[#B4C5DB] hover:bg-[#F3F6FB]'"
+          class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-150"
+          :class="activeCategory === chip.id ? 'bg-[#1E293B] text-white shadow-[0_2px_8px_rgba(15,23,42,0.16)]' : 'text-[#64748B] hover:bg-white hover:text-[#1E293B]'"
           :aria-pressed="activeCategory === chip.id"
           :data-category="chip.id"
           @click="activeCategory = chip.id"
@@ -522,7 +616,7 @@ defineExpose({ reload: load });
       <div class="flex flex-wrap items-center gap-3">
         <select
           :value="sortMode"
-          class="input !w-auto !min-h-8 !py-1 !text-[12px]"
+          class="h-8 cursor-pointer rounded-full bg-white/70 px-2.5 text-[12px] text-[#64748B] ring-1 ring-[#E6EBF2] transition-colors hover:text-[#1E293B] focus:outline-none focus:ring-[#CBD5E1]"
           :aria-label="t('discover.sortAria')"
           @change="sortMode = ($event.target as HTMLSelectElement).value as DiscoverSortMode"
         >
@@ -530,10 +624,10 @@ defineExpose({ reload: load });
           <option value="latest">{{ t('discover.sortLatest') }}</option>
           <option value="relevance">{{ t('discover.sortRelevance') }}</option>
         </select>
-        <div class="inline-flex items-center rounded-lg bg-[#EDF2F8] p-1" role="group" :aria-label="t('discover.viewModeAria')">
+        <div class="inline-flex items-center rounded-full bg-[#EEF2F7] p-0.5" role="group" :aria-label="t('discover.viewModeAria')">
           <button
             type="button"
-            class="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-all"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-all"
             :class="viewMode === 'card' ? 'bg-white text-[#1E293B] shadow-sm' : 'text-[#64748B] hover:text-[#1E293B]'"
             :aria-label="t('discover.cardViewAria')"
             :aria-pressed="viewMode === 'card'"
@@ -545,7 +639,7 @@ defineExpose({ reload: load });
           </button>
           <button
             type="button"
-            class="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-all"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-all"
             :class="viewMode === 'list' ? 'bg-white text-[#1E293B] shadow-sm' : 'text-[#64748B] hover:text-[#1E293B]'"
             :aria-label="t('discover.listViewAria')"
             :aria-pressed="viewMode === 'list'"
@@ -559,113 +653,38 @@ defineExpose({ reload: load });
       </div>
     </div>
 
-    <div v-if="loading" class="rounded-[12px] border border-[#E8EEF5] bg-white py-16 text-center text-[13px] text-[#64748B]">{{ t('discover.loading') }}</div>
+    <div v-if="loading" class="rounded-[18px] bg-white py-16 text-center text-[13px] text-[#94A3B8] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">{{ t('discover.loading') }}</div>
 
     <div
       v-else-if="items.length"
-      :class="viewMode === 'card' ? 'grid grid-cols-1 gap-5 md:grid-cols-2' : 'max-w-[880px] space-y-4'"
+      :class="viewMode === 'card' ? 'columns-1 gap-3.5 md:columns-2 2xl:columns-3' : 'mx-auto max-w-[800px] space-y-3'"
     >
-      <article
-        v-for="item in items"
-        :key="item.externalId"
-        class="flex flex-col justify-between rounded-[12px] border border-[#E8EEF5] bg-white p-5 transition-colors duration-150 hover:border-[#CFE0F8]"
-        data-recommendation-card
-        :data-source-type="item.sourceType"
-        :data-content-category="item.category"
-      >
-        <div class="min-w-0">
-          <div class="flex items-center justify-between gap-3">
-            <p class="truncate text-[12px] text-[#64748B]">{{ item.sourceTitle || item.sourceDomain }} · {{ formatTimeLabel(item) }}</p>
-            <span class="tag-muted shrink-0">{{ categoryLabel(item.category) }}</span>
-          </div>
-
-          <button
-            class="article-title mt-2.5 block w-full text-left transition-colors duration-120 hover:text-[#3B6EC9]"
-            :title="item.title"
-            data-action="title-open"
-            @click="openOriginalUrl(item.url)"
-          >{{ item.title }}</button>
-
-          <p v-if="item.summary" class="mt-2 line-clamp-3 text-[14px] leading-[1.8] text-[#475569]">{{ item.summary }}</p>
-
-          <p class="mt-3.5 rounded-[8px] bg-[#F4F7FC] px-3 py-2 text-[12px] leading-[1.7] text-[#475569]" data-natural-reason>
-            <span class="font-medium text-[#2F5CB0]">{{ t('discover.reasonLabel') }}</span>{{ item.reasons[0] ?? t('discover.reasonFallback') }}
-          </p>
-        </div>
-
-        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF3F8] pt-3.5">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <template v-if="item.original">
-              <button
-                type="button"
-                class="inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[12px] font-medium transition-colors"
-                :class="item.original.feedback === 'up' ? 'border-[#BFD2EB] bg-[#EBF3FE] text-[#2F5CB0]' : 'border-[#E8EEF5] bg-white text-[#475569] hover:border-[#D6E0EC] hover:bg-[#F3F6FB]'"
-                :title="t('discover.voteUpTitle')"
-                :aria-label="t('discover.voteUpAria', { title: item.title })"
-                :aria-pressed="item.original.feedback === 'up'"
-                data-action="vote-up"
-                @click="vote(item, 'up')"
-              >
-                <ThumbsUp class="h-3.5 w-3.5" :stroke-width="1.75" />
-                {{ t('insightCard.helpfulShort') }}
-              </button>
-              <button
-                type="button"
-                class="btn-icon !h-8 !w-8 !border-[#E8EEF5]"
-                :class="{ '!border-[#BFD2EB] !bg-[#EBF3FE] !text-[#2F5CB0]': item.original.feedback === 'down' }"
-                :title="t('discover.voteDownTitle')"
-                :aria-label="t('discover.voteDownAria', { title: item.title })"
-                :aria-pressed="item.original.feedback === 'down'"
-                data-action="vote-down"
-                @click="vote(item, 'down')"
-              >
-                <ThumbsDown class="h-3.5 w-3.5" :stroke-width="1.75" />
-              </button>
-            </template>
-            <button
-              type="button"
-              class="inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[12px] font-medium transition-colors disabled:opacity-50"
-              :class="item.isFavorite ? 'border-[#BFD2EB] bg-[#EBF3FE] text-[#2F5CB0]' : 'border-[#E8EEF5] bg-white text-[#475569] hover:border-[#D6E0EC] hover:bg-[#F3F6FB]'"
-              :disabled="favoriteBusy.includes(item.externalId)"
-              :title="item.isFavorite ? t('discover.unfavorite') : t('discover.favorite')"
-              :aria-label="item.isFavorite ? t('discover.unfavoriteAria', { title: item.title }) : t('discover.favoriteAria', { title: item.title })"
-              :aria-pressed="item.isFavorite"
-              :data-favorite="item.isFavorite ? 'true' : 'false'"
-              data-action="toggle-favorite"
-              @click="toggleFavorite(item)"
-            >
-              <Star class="h-3.5 w-3.5" :stroke-width="1.75" :fill="item.isFavorite ? 'currentColor' : 'none'" />
-              {{ item.isFavorite ? t('discover.favorited') : t('discover.favorite') }}
-            </button>
-            <button
-              type="button"
-              class="btn-secondary !h-8 !px-2.5 !text-[12px]"
-              :title="t('discover.trackTitle')"
-              :aria-label="t('discover.trackAria', { title: item.title })"
-              data-action="follow-recommendation"
-              @click="trackRec(item.url)"
-            >
-              <Bell class="h-3.5 w-3.5" :stroke-width="1.75" />
-              {{ t('discover.track') }}
-            </button>
-          </div>
-
-          <button
-            type="button"
-            class="btn-soft !h-8 !text-[12px]"
-            :aria-label="t('discover.readAria', { title: item.title })"
-            data-action="read-recommendation"
-            @click="openOriginalUrl(item.url)"
-          >
-            {{ t('discover.read') }}
-            <ExternalLink class="h-3 w-3" :stroke-width="1.75" />
-          </button>
-        </div>
-      </article>
+      <template v-for="entry in feedEntries" :key="entry.key">
+        <RecommendationCard
+          v-if="entry.item"
+          :item="displayItemOf(entry)"
+          :time-label="timeLabelOf(entry)"
+          :favorite-busy="favoriteBusyOf(entry)"
+          @vote="onVote(entry, $event)"
+          @favorite="onFavorite(entry)"
+          @track="onTrack(entry)"
+          @open="onOpen(entry)"
+        />
+        <PlatformExploreCard
+          v-else
+          :platform="platformOf(entry)"
+          :engine-label="searchEngineLabel"
+          :busy="platformSearchingId !== null"
+          :message="platformSearchMessages[platformOf(entry).id]"
+          @keyword="openPlatformSearch"
+          @home="openPlatformHome(platformOf(entry))"
+          @public-search="searchPlatformPublic(platformOf(entry))"
+        />
+      </template>
     </div>
 
-    <div v-else class="rounded-[12px] border border-dashed border-[#D6E0EC] bg-white py-14 text-center text-[14px] leading-[1.8] text-[#475569]">
-      <p class="mx-auto max-w-md px-4">{{ emptyMessage }}</p>
+    <div v-else class="rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center text-[14px] leading-[1.8] text-[#64748B]">
+      <p class="mx-auto max-w-md">{{ emptyMessage }}</p>
       <div class="mt-5 flex flex-wrap justify-center gap-3">
         <button v-if="activeCategory !== 'all'" class="btn-secondary" @click="activeCategory = 'all'">{{ t('discover.viewAll') }}</button>
         <button v-if="hasPermission" class="btn-primary" :disabled="refreshing" data-action="empty-refresh" @click="refreshAll">{{ t('discover.refresh') }}</button>
@@ -675,6 +694,20 @@ defineExpose({ reload: load });
           data-action="empty-open-following"
           @click="emit('openFollowing')"
         >{{ t('discover.manageSources') }}</button>
+      </div>
+      <div v-if="platformExplorations.length" class="mx-auto mt-8 grid max-w-[880px] gap-3 text-left md:grid-cols-2">
+        <PlatformExploreCard
+          v-for="platform in platformExplorations"
+          :key="platform.id"
+          class="!mb-0"
+          :platform="platform"
+          :engine-label="searchEngineLabel"
+          :busy="platformSearchingId !== null"
+          :message="platformSearchMessages[platform.id]"
+          @keyword="openPlatformSearch"
+          @home="openPlatformHome(platform)"
+          @public-search="searchPlatformPublic(platform)"
+        />
       </div>
     </div>
   </section>

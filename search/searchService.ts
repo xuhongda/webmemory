@@ -1,5 +1,6 @@
 import MiniSearch, { type SearchResult } from 'minisearch';
 import type { HistoryQuery, HistoryRecord, PagedResult } from '../types';
+import { canonicalizeUrl, extractSearchQuery } from '../analysis/canonical';
 import { historyService, type HistoryService } from '../services/historyService';
 import { parseDateInputEnd, parseDateInputStart } from '../utils/date';
 
@@ -30,9 +31,14 @@ export interface SearchPageOptions {
 }
 
 export interface SearchPageResult {
-  items: HistoryRecord[];
+  items: SearchHistoryRecord[];
   total: number;
   elapsedMs: number;
+}
+
+/** 搜索结果里的一条记录：variants 表示被折叠掉的链接变体数量（含自身，最小 1）。 */
+export interface SearchHistoryRecord extends HistoryRecord {
+  variants: number;
 }
 
 export type SearchMode = 'keyword' | 'semantic';
@@ -113,6 +119,48 @@ function resultToRecord(result: SearchResult): HistoryRecord {
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
   };
+}
+
+/** 同一个页面因为 utm / 分享参数等变成多条 URL 时，用同一把折叠键归到一行。 */
+export function searchDedupeKey(url: string): string {
+  const query = extractSearchQuery(url);
+  if (query) {
+    try {
+      const host = new URL(url).hostname.replace(/^www\./i, '');
+      return `search:${host}:${query.toLowerCase()}`;
+    } catch {
+      return `search:${query.toLowerCase()}`;
+    }
+  }
+  return canonicalizeUrl(url);
+}
+
+export function dedupeSearchRecords(records: HistoryRecord[]): SearchHistoryRecord[] {
+  interface Entry extends SearchHistoryRecord {
+    /** 折叠前单条记录里的最高访问次数，用来挑选代表行。 */
+    leadingVisitCount: number;
+  }
+  const map = new Map<string, Entry>();
+  for (const record of records) {
+    const key = searchDedupeKey(record.url);
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, { ...record, variants: 1, leadingVisitCount: record.visitCount });
+      continue;
+    }
+    existing.variants += 1;
+    existing.visitCount += record.visitCount;
+    existing.firstVisitTime = Math.min(existing.firstVisitTime, record.firstVisitTime);
+    existing.lastVisitTime = Math.max(existing.lastVisitTime, record.lastVisitTime);
+    if (record.visitCount >= existing.leadingVisitCount) {
+      // 用访问更多的那条 URL 当代表行，链接更可能是「正主」。
+      existing.url = record.url;
+      existing.title = record.title || existing.title;
+      existing.domain = record.domain;
+      existing.leadingVisitCount = record.visitCount;
+    }
+  }
+  return Array.from(map.values()).map(({ leadingVisitCount: _ignored, ...entry }) => entry);
 }
 
 export interface SearchDataProvider {
@@ -207,9 +255,10 @@ export class HistorySearchService {
       const candidates = await this.provider.list({ limit: 100_000, sortBy: 'lastVisitTime', sortDirection: 'desc' });
       const filtered = candidates.items.filter(matchesDateDomain);
       const ranked = await this.semanticProvider.search(query, filtered);
+      const deduped = dedupeSearchRecords(ranked);
       return {
-        items: ranked.slice(offset, offset + limit),
-        total: ranked.length,
+        items: deduped.slice(offset, offset + limit),
+        total: deduped.length,
         elapsedMs: performance.now() - start,
       };
     }
@@ -224,7 +273,11 @@ export class HistorySearchService {
         offset,
         limit,
       });
-      return { items: result.items, total: result.total, elapsedMs: performance.now() - start };
+      return {
+        items: result.items.map((record) => ({ ...record, variants: 1 })),
+        total: result.total,
+        elapsedMs: performance.now() - start,
+      };
     }
 
     await this.buildIndex(false);
@@ -232,7 +285,8 @@ export class HistorySearchService {
     const rawResults = activeIndex.search(query, {
       filter: (result) => matchesDateDomain(result as unknown as IndexedDocument),
     });
-    const records = rawResults.map(resultToRecord);
+    // 同一个页面可能因为 utm / 分享参数被存成多条 URL，搜索结果按规范化链接折叠成一行。
+    const records = dedupeSearchRecords(rawResults.map(resultToRecord));
 
     if (filters.sortBy === 'lastVisitTime') {
       records.sort((a, b) => b.lastVisitTime - a.lastVisitTime);

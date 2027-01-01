@@ -18,6 +18,10 @@ export class DiscoveryRepository {
     return feeds.sort((a, b) => Number(b.enabled) - Number(a.enabled) || b.createdAt - a.createdAt);
   }
 
+  async getFeed(id: number): Promise<FeedRecord | undefined> {
+    return this.db.feeds.get(id);
+  }
+
   async upsertFeed(input: Omit<FeedRecord, 'id' | 'createdAt' | 'updatedAt'>): Promise<FeedRecord> {
     const now = Date.now();
     return this.db.transaction('rw', this.db.feeds, async () => {
@@ -44,6 +48,12 @@ export class DiscoveryRepository {
 
   async listStoredRecommendations(): Promise<RecommendationRecord[]> {
     return this.db.recommendations.toArray();
+  }
+
+  async countExistingRecommendations(externalIds: string[]): Promise<number> {
+    const ids = [...new Set(externalIds.filter(Boolean))];
+    if (ids.length === 0) return 0;
+    return this.db.recommendations.where('externalId').anyOf(ids).count();
   }
 
   async countActiveRecommendations(): Promise<number> {
@@ -183,6 +193,12 @@ export class DiscoveryRepository {
         title: input.title || input.url,
         domain: input.domain,
         intervalMinutes: input.intervalMinutes,
+        scheduleMode: 'auto',
+        effectiveIntervalMinutes: input.intervalMinutes,
+        failureCount: 0,
+        unchangedCheckCount: 0,
+        recentChangeCount: 0,
+        recentWindowStartAt: now,
         enabled: true,
         lastCheckedAt: 0,
         nextCheckAt: now,
@@ -233,7 +249,14 @@ export class DiscoveryRepository {
   }
 
   async getDueTrackedPages(now: number, limit = 5): Promise<TrackedPageRecord[]> {
-    return this.db.trackedPages.where('nextCheckAt').belowOrEqual(now).and((p) => p.enabled).limit(limit).toArray();
+    const due = await this.db.trackedPages
+      .where('nextCheckAt')
+      .belowOrEqual(now)
+      .and((p) => p.enabled)
+      .toArray();
+    return due
+      .sort((a, b) => a.nextCheckAt - b.nextCheckAt)
+      .slice(0, limit);
   }
 
   async savePageUpdateAndTrackedPage(

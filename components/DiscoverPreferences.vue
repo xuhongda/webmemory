@@ -9,7 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-vue-next';
-import type { DiscoverPreferences, TopicBundle } from '../types';
+import type { DiscoverPreferences, SearchEngineId, TopicBundle } from '../types';
 import { discoveryService } from '../services/discoveryService';
 import { insightService } from '../services/insightService';
 import { requestCrawlPermissions } from '../services/permissionService';
@@ -160,8 +160,10 @@ async function changeFollowingInterval(event: Event) {
 }
 
 async function changeSearchEngine(event: Event) {
-  const value = (event.target as HTMLSelectElement).value === 'bing' ? 'bing' : 'duckduckgo';
-  await savePatch({ defaultSearchEngine: value }, 'engine', t('prefs.engineUpdated'));
+  const value = (event.target as HTMLSelectElement).value as SearchEngineId;
+  const allowed: SearchEngineId[] = ['baidu', 'bing', 'duckduckgo'];
+  const engine = allowed.includes(value) ? value : 'duckduckgo';
+  await savePatch({ defaultSearchEngine: engine }, 'engine', t('prefs.engineUpdated'));
 }
 
 async function clearCache() {
@@ -359,10 +361,12 @@ defineExpose({ reload: load });
               :aria-label="t('prefs.defaultInterval')"
               @change="changeFollowingInterval"
             >
+              <option :value="15">{{ t('interval.everyMinutes', { n: 15 }) }}</option>
               <option :value="30">{{ t('interval.everyMinutes', { n: 30 }) }}</option>
               <option :value="60">{{ t('interval.everyHours', { n: 1 }) }}</option>
               <option :value="360">{{ t('interval.everyHours', { n: 6 }) }}</option>
               <option :value="1440">{{ t('interval.everyHours', { n: 24 }) }}</option>
+              <option :value="10080">{{ t('interval.days', { n: 7 }) }}</option>
             </select>
           </div>
 
@@ -377,8 +381,9 @@ defineExpose({ reload: load });
               :aria-label="t('prefs.engineAria')"
               @change="changeSearchEngine"
             >
-              <option value="duckduckgo">DuckDuckGo</option>
-              <option value="bing">Bing</option>
+              <option value="baidu">百度（中文内容）</option>
+              <option value="bing">必应（技术资料）</option>
+              <option value="duckduckgo">DuckDuckGo（海外网络）</option>
             </select>
           </div>
 
