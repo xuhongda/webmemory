@@ -85,24 +85,50 @@ function extractAtomLink(block: string): string {
 }
 
 const IMAGE_TAG_PATTERN = /<(?:enclosure|media:content|media:thumbnail|itunes:image|image)\b[^>]*>/gi;
+const LINK_TAG_PATTERN = /<link\b[^>]*>/gi;
+const ATTR_URL = `("([^"]*)"|'([^']*)'|([^\\s>]+))`;
+
+function pickAttr(tag: string, names: string[]): string {
+  for (const name of names) {
+    const match = tag.match(new RegExp(`\\b${name}\\s*=\\s*${ATTR_URL}`, 'i'));
+    const value = match?.[2] ?? match?.[3] ?? match?.[4];
+    if (value) return value.trim();
+  }
+  return '';
+}
 
 function pickTagUrl(tag: string): string {
-  const match = tag.match(/\b(?:url|href)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
-  return (match?.[2] ?? match?.[3] ?? match?.[4] ?? '').trim();
+  return pickAttr(tag, ['url', 'href']);
 }
 
 function isNonImageTag(tag: string): boolean {
-  const typeMatch = tag.match(/\btype\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
-  const type = (typeMatch?.[2] ?? typeMatch?.[3] ?? typeMatch?.[4] ?? '').toLowerCase();
+  const type = pickAttr(tag, ['type']).toLowerCase();
   if (type && !type.startsWith('image/')) return true;
-  const mediumMatch = tag.match(/\bmedium\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
-  const medium = (mediumMatch?.[2] ?? mediumMatch?.[3] ?? mediumMatch?.[4] ?? '').toLowerCase();
+  const medium = pickAttr(tag, ['medium']).toLowerCase();
   return Boolean(medium) && medium !== 'image';
+}
+
+/** Atom 用 <link rel="enclosure" type="image/jpeg" href="..."> 声明配图。 */
+function pickLinkEnclosure(tag: string): string {
+  const rel = pickAttr(tag, ['rel']).toLowerCase();
+  if (rel !== 'enclosure') return '';
+  if (isNonImageTag(tag)) return '';
+  return pickAttr(tag, ['href', 'url']);
+}
+
+/** 惰性加载的站点把真图放在 data-src / data-original，src 往往是占位图。 */
+function pickImgSrc(tag: string): string {
+  const direct = pickAttr(tag, ['data-src', 'data-original', 'data-lazy-src', 'data-actualsrc', 'src']);
+  if (direct) return direct;
+  const srcset = pickAttr(tag, ['srcset', 'data-srcset']);
+  if (srcset) return srcset.split(/[\s,]+/)[0] ?? '';
+  return '';
 }
 
 /**
  * 从单条 RSS/Atom 条目里找封面图：优先自身声明的 enclosure / media 标签，
  * 其次取正文（content:encoded / description）里的第一张 <img>。
+ * 正文 HTML 常被整体转义（`&lt;img src=...&gt;`），所以先解码再找。
  * 只接受可公开访问的 http(s) 图片，音频视频附件与统计像素一律跳过。
  */
 export function extractItemImage(block: string, baseUrl: string): string | undefined {
@@ -112,16 +138,24 @@ export function extractItemImage(block: string, baseUrl: string): string | undef
     const url = pickTagUrl(tag);
     if (url) candidates.push(url);
   }
-  const html = getTagValue(block, ['content:encoded', 'content', 'description', 'summary']);
-  const imgMatch = html.match(/<img\b[^>]*\bsrc\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
-  const inline = (imgMatch?.[2] ?? imgMatch?.[3] ?? imgMatch?.[4] ?? '').trim();
-  if (inline) candidates.push(inline);
+  for (const tag of block.match(LINK_TAG_PATTERN) ?? []) {
+    const url = pickLinkEnclosure(tag);
+    if (url) candidates.push(url);
+  }
+  // 单次解码就能覆盖绝大多数源；双层转义的再解一次。
+  const rawHtml = stripCdata(getTagValue(block, ['content:encoded', 'content', 'description', 'summary']));
+  const html = decodeHtmlEntities(decodeHtmlEntities(rawHtml));
+  // 前几张图都收进候选：占位图、统计像素会被后面过滤掉，不会因为第一张不合格就整条没图。
+  for (const tag of (html.match(/<img\b[^>]*>/gi) ?? []).slice(0, 10)) {
+    const src = pickImgSrc(tag);
+    if (src) candidates.push(src);
+  }
 
   for (const raw of candidates) {
     if (!raw || raw.startsWith('data:')) continue;
     let resolved = '';
     try {
-      const u = new URL(raw, baseUrl);
+      const u = new URL(decodeHtmlEntities(raw), baseUrl);
       if (u.protocol !== 'http:' && u.protocol !== 'https:') continue;
       resolved = u.toString();
     } catch {
@@ -130,6 +164,8 @@ export function extractItemImage(block: string, baseUrl: string): string | undef
     if (!isSafePublicHttpUrl(resolved)) continue;
     const lower = resolved.toLowerCase();
     if (/(?:feedburner|doubleclick|google-analytics)\./.test(lower) || /\/pixel|1x1\.(?:gif|png)/.test(lower)) continue;
+    if (/\/(?:blank|spacer|loading|lazy)\.(?:gif|png|svg)/.test(lower) || /placeholder\.(?:gif|png|svg)/.test(lower)) continue;
+    if (lower.endsWith('.svg')) continue;
     return resolved;
   }
   return undefined;
