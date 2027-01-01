@@ -7,6 +7,7 @@ import { openOriginalUrl } from '../app/state';
 import { trackPageInteractively } from '../utils/trackPage';
 import { t } from '../i18n';
 import HighlightText from './HighlightText.vue';
+import ShareUrlButton from './ShareUrlButton.vue';
 
 const props = withDefaults(defineProps<{
   records: HistoryRecord[];
@@ -48,6 +49,11 @@ const groups = computed<HistoryGroup[]>(() => {
 });
 
 const resolvedEmptyText = computed(() => props.emptyText || t('historyList.empty'));
+
+function variantCount(record: HistoryRecord): number {
+  const variants = (record as HistoryRecord & { variants?: number }).variants;
+  return typeof variants === 'number' && variants > 0 ? variants : 1;
+}
 
 function groupChecked(items: HistoryRecord[]): boolean {
   return items.length > 0 && items.every((item) => item.id !== undefined && props.selectedIds.includes(item.id));
@@ -109,6 +115,11 @@ function groupChecked(items: HistoryRecord[]): boolean {
             <span>·</span>
             <span :title="t('historyList.lastVisitTitle')">{{ t('historyList.lastVisit', { time: formatShortDateTime(record.lastVisitTime) }) }}</span>
             <span :title="t('historyList.visitCountTitle')">{{ t('historyList.visitCount', { n: record.visitCount }) }}</span>
+            <span
+              v-if="variantCount(record) > 1"
+              class="rounded bg-[#F3F6FB] px-1.5 py-0.5 text-[11px] text-[#475569]"
+              :title="t('historyList.variantsTitle')"
+            >{{ t('historyList.variants', { n: variantCount(record) - 1 }) }}</span>
             <span class="hidden sm:inline" :title="formatDateTime(record.lastVisitTime)">{{ t('historyList.firstRecorded', { time: formatDateTime(record.firstVisitTime) }) }}</span>
           </div>
         </div>
@@ -122,6 +133,12 @@ function groupChecked(items: HistoryRecord[]): boolean {
           >
             <Bell class="h-4 w-4" />
           </button>
+          <ShareUrlButton
+            :url="record.url"
+            :title="record.title"
+            :domain="record.domain"
+            class="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+          />
           <button
             class="rounded-lg p-2 text-slate-400 transition hover:bg-blue-50 hover:text-blue-600"
             :title="t('historyList.openTitle')"

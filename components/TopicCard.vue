@@ -1,35 +1,26 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { ExternalLink } from 'lucide-vue-next';
 import type { TopicBundle } from '../types';
 import { formatDuration } from '../utils/format';
 import { formatDateTime } from '../utils/date';
-import { t, type MessageKey } from '../i18n';
+import { t } from '../i18n';
+import ShareUrlButton from './ShareUrlButton.vue';
 
 const props = defineProps<{ bundle: TopicBundle }>();
 const emit = defineEmits<{ open: []; openUrl: [url: string] }>();
-
-const statusKeys: Record<string, MessageKey> = {
-  active: 'topicCard.statusActive',
-  paused: 'topicCard.statusPaused',
-  done: 'topicCard.statusDone',
-  archived: 'topicCard.statusArchived',
-};
-const statusLabel = computed(() => t(statusKeys[props.bundle.topic.status] ?? 'topicCard.statusActive'));
 </script>
 
 <template>
   <article class="card flex flex-col justify-between transition-colors duration-120 hover:border-[#D6E0EC]" data-topic-card>
     <div>
-      <div class="flex items-start justify-between gap-3">
-        <h3 class="article-title">{{ bundle.topic.title }}</h3>
-        <span v-if="bundle.topic.status !== 'active'" class="tag-muted shrink-0">{{ statusKeys[bundle.topic.status] ? statusLabel : bundle.topic.status }}</span>
-      </div>
+      <h3 class="article-title">{{ bundle.topic.title }}</h3>
 
       <div class="mt-2 flex flex-wrap items-center gap-x-3 text-[12px] text-[#475569]">
         <span>{{ t('topicCard.uniquePages', { n: bundle.pages.length }) }}</span>
-        <span>·</span>
-        <span>{{ t('topicCard.totalDwell', { time: formatDuration(bundle.topic.totalDwellMs) }) }}</span>
+        <template v-if="bundle.topic.totalDwellMs > 0">
+          <span>·</span>
+          <span>{{ t('topicCard.totalDwell', { time: formatDuration(bundle.topic.totalDwellMs) }) }}</span>
+        </template>
         <span>·</span>
         <span>{{ formatDateTime(bundle.topic.lastActiveAt) }}</span>
       </div>
@@ -43,15 +34,21 @@ const statusLabel = computed(() => t(statusKeys[props.bundle.topic.status] ?? 't
       </p>
 
       <ul v-if="bundle.pages.length" class="mt-4 space-y-1.5 border-t border-[#F3F6FB] pt-3">
-        <li v-for="page in bundle.pages.slice(0, 2)" :key="page.id">
+        <li v-for="page in bundle.pages.slice(0, 2)" :key="page.id" class="flex items-center gap-1">
           <button
-            class="group flex w-full items-center justify-between gap-3 text-left text-[13px] text-[#5E5D56] hover:text-[#3B6EC9]"
+            class="group flex min-w-0 flex-1 items-center justify-between gap-3 text-left text-[13px] text-[#5E5D56] hover:text-[#3B6EC9]"
             :title="page.url"
             @click="emit('openUrl', page.url)"
           >
             <span class="truncate">{{ page.title }}</span>
             <ExternalLink class="h-3 w-3 shrink-0 text-[#64748B] group-hover:text-[#3B6EC9]" :stroke-width="1.75" />
           </button>
+          <ShareUrlButton
+            :url="page.url"
+            :title="page.title"
+            variant="xs"
+            class="h-6 w-6 shrink-0 rounded-md text-[#94A3B8] transition-colors hover:bg-[#F1F5F9] hover:text-[#475569]"
+          />
         </li>
       </ul>
     </div>

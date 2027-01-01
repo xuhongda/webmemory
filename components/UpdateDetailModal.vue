@@ -8,6 +8,7 @@ import { trackingService } from '../services/trackingService';
 import { openOriginalUrl, pushToast } from '../app/state';
 import { formatDateTime } from '../utils/date';
 import { t } from '../i18n';
+import ShareUrlButton from './ShareUrlButton.vue';
 
 const props = defineProps<{ update: PageUpdateRecord }>();
 const emit = defineEmits<{ close: []; changed: [] }>();
@@ -123,6 +124,7 @@ async function markRead() {
         </button>
         <span v-else class="text-xs text-slate-400">{{ t('updateModal.read') }}</span>
         <div class="flex items-center gap-2">
+          <ShareUrlButton :url="update.url" :title="update.title" label class="btn-secondary !py-1.5 !text-xs" />
           <button class="btn-secondary !py-1.5 !text-xs" @click="openOriginalUrl(update.url)">
             <ExternalLink class="h-3.5 w-3.5" />{{ t('updateModal.openOriginal') }}
           </button>

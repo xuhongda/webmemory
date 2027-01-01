@@ -7,16 +7,23 @@ import { openOriginalUrl, pushToast } from '../app/state';
 import { formatDuration, formatNumber } from '../utils/format';
 import { trackPageInteractively } from '../utils/trackPage';
 import { locale, t } from '../i18n';
+import ShareUrlButton from './ShareUrlButton.vue';
 
 const props = defineProps<{ bundle: TopicBundle | null }>();
 const emit = defineEmits<{ close: []; changed: [] }>();
 
 const titleInput = ref('');
 const goalInput = ref('');
-const statusInput = ref<TopicStatus>('active');
 const saving = ref(false);
 const confirmDelete = ref(false);
 const feedbackMap = ref<Record<string, FeedbackValue>>({});
+const statusSaving = ref<TopicStatus | null>(null);
+
+const statusOptions: Array<{ value: TopicStatus; labelKey: 'topicModal.statusActive' | 'topicModal.statusPaused' | 'topicModal.statusArchived' }> = [
+  { value: 'active', labelKey: 'topicModal.statusActive' },
+  { value: 'paused', labelKey: 'topicModal.statusPaused' },
+  { value: 'archived', labelKey: 'topicModal.statusArchived' },
+];
 
 const normalPages = computed(() => props.bundle?.pages.filter((p) => !p.isSearchPage) ?? []);
 const searchEvidence = computed(() => props.bundle?.pages.filter((p) => p.isSearchPage) ?? []);
@@ -28,7 +35,6 @@ watch(
     if (!props.bundle || !id) return;
     titleInput.value = props.bundle.topic.title;
     goalInput.value = props.bundle.topic.goalNote;
-    statusInput.value = props.bundle.topic.status;
     try {
       feedbackMap.value = await insightService.listUrlFeedback();
     } catch {
@@ -49,7 +55,6 @@ async function saveMeta() {
     await insightService.updateTopicMeta(props.bundle.topic.id, {
       title: titleInput.value,
       goalNote: goalInput.value,
-      status: statusInput.value,
     });
     pushToast('success', t('topicModal.saved'));
     emit('changed');
@@ -57,6 +62,21 @@ async function saveMeta() {
     pushToast('error', t('topicModal.saveFailed', { msg: err instanceof Error ? err.message : String(err) }));
   } finally {
     saving.value = false;
+  }
+}
+
+async function setStatus(status: TopicStatus) {
+  if (!props.bundle?.topic.id || statusSaving.value) return;
+  if (props.bundle.topic.status === status) return;
+  statusSaving.value = status;
+  try {
+    await insightService.updateTopicMeta(props.bundle.topic.id, { status });
+    pushToast('success', t('topicModal.statusSaved'));
+    emit('changed');
+  } catch (err) {
+    pushToast('error', t('topicModal.saveFailed', { msg: err instanceof Error ? err.message : String(err) }));
+  } finally {
+    statusSaving.value = null;
   }
 }
 
@@ -97,24 +117,27 @@ async function removeGrouping() {
 
         <div class="flex-1 space-y-6 overflow-y-auto px-6 py-5">
           <section class="space-y-3">
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label class="sm:col-span-2 block text-xs font-medium text-slate-600">
-                {{ t('topicModal.nameLabel') }}
-                <input v-model="titleInput" class="input mt-1 w-full" maxlength="60" :aria-label="t('topicModal.nameLabel')" />
-              </label>
-              <label class="block text-xs font-medium text-slate-600">
-                {{ t('topicModal.statusLabel') }}
-                <select v-model="statusInput" class="input mt-1 w-full" :aria-label="t('topicModal.statusLabel')">
-                  <option value="active">{{ t('topicModal.statusActive') }}</option>
-                  <option value="paused">{{ t('topicModal.statusPaused') }}</option>
-                  <option value="archived">{{ t('topicModal.statusArchived') }}</option>
-                </select>
-              </label>
-            </div>
+            <label class="block text-xs font-medium text-slate-600">
+              {{ t('topicModal.nameLabel') }}
+              <input v-model="titleInput" class="input mt-1 w-full" maxlength="60" :aria-label="t('topicModal.nameLabel')" />
+            </label>
             <label class="block text-xs font-medium text-slate-600">
               {{ t('topicModal.goalLabel') }}
               <textarea v-model="goalInput" class="input mt-1 w-full" rows="2" maxlength="500" :placeholder="t('topicModal.goalPlaceholder')" />
             </label>
+            <div>
+              <span class="text-xs font-medium text-slate-600">{{ t('topicModal.statusLabel') }}</span>
+              <div class="mt-1.5 flex flex-wrap gap-1.5">
+                <button
+                  v-for="option in statusOptions"
+                  :key="option.value"
+                  class="rounded-full border px-3 py-1 text-xs transition-colors"
+                  :class="bundle.topic.status === option.value ? 'border-[#3B6EC9] bg-[#EBF3FE] font-medium text-[#3B6EC9]' : 'border-slate-200 text-slate-600 hover:border-slate-300'"
+                  :disabled="statusSaving !== null"
+                  @click="setStatus(option.value)"
+                >{{ t(option.labelKey) }}</button>
+              </div>
+            </div>
             <div class="flex justify-end">
               <button class="btn-secondary !py-1.5 !text-xs" :disabled="saving" @click="saveMeta">
                 <Save class="h-3.5 w-3.5" /> {{ saving ? t('topicModal.saving') : t('topicModal.saveMeta') }}
@@ -181,6 +204,13 @@ async function removeGrouping() {
                   <button class="rounded-lg p-1.5 text-slate-400 hover:bg-amber-50 hover:text-amber-600" :title="t('topicModal.trackPage')" :aria-label="`${t('discover.track')} ${page.title}`" @click="trackPageInteractively(page.url, 60)">
                     <Bell class="h-3.5 w-3.5" />
                   </button>
+                  <ShareUrlButton
+                    :url="page.url"
+                    :title="page.title"
+                    :domain="page.domain"
+                    variant="sm"
+                    class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  />
                   <button class="rounded-lg p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600" :aria-label="`${t('historyList.openAria')} ${page.title}`" @click="openOriginalUrl(page.url)">
                     <ExternalLink class="h-3.5 w-3.5" />
                   </button>
@@ -192,9 +222,12 @@ async function removeGrouping() {
           <section v-if="searchEvidence.length">
             <h4 class="flex items-center gap-1.5 text-sm font-semibold text-slate-800"><SearchIcon class="h-4 w-4 text-slate-400" />{{ t('topicModal.evidenceTitle', { n: searchEvidence.length }) }}</h4>
             <div class="mt-2 flex flex-wrap gap-2">
-              <button v-for="sp in searchEvidence" :key="sp.id ?? sp.url" class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-blue-50 hover:text-blue-700" @click="openOriginalUrl(sp.url)">
-                {{ sp.title }}
-              </button>
+              <div v-for="sp in searchEvidence" :key="sp.id ?? sp.url" class="inline-flex items-center gap-0.5 rounded-lg bg-slate-100 pr-1">
+                <button class="px-2.5 py-1.5 text-xs text-slate-600 hover:text-blue-700" :title="sp.url" @click="openOriginalUrl(sp.url)">
+                  {{ sp.title }}
+                </button>
+                <ShareUrlButton :url="sp.url" :title="sp.title" variant="xs" class="rounded p-1 text-slate-400 hover:bg-white hover:text-slate-700" />
+              </div>
             </div>
           </section>
         </div>

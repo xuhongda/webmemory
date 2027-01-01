@@ -5,6 +5,7 @@ import type { InsightCard, InsightCardType } from '../types';
 import { insightService } from '../services/insightService';
 import { openOriginalUrl, pushToast } from '../app/state';
 import { t, type MessageKey } from '../i18n';
+import ShareUrlButton from './ShareUrlButton.vue';
 
 const props = defineProps<{ card: InsightCard }>();
 const emit = defineEmits<{ action: [card: InsightCard]; changed: [] }>();
@@ -103,15 +104,21 @@ async function reduceRecommendation() {
       <p class="mt-2 text-[14px] leading-[1.8] text-[#475569]">{{ card.description }}</p>
 
       <ul v-if="card.urls.length" class="mt-3 space-y-1.5">
-        <li v-for="item in card.urls.slice(0, 2)" :key="item.url">
+        <li v-for="item in card.urls.slice(0, 2)" :key="item.url" class="flex items-center gap-1">
           <button
-            class="group flex w-full items-center justify-between gap-3 text-left text-[13px] text-[#1E293B] transition-colors hover:text-[#3B6EC9]"
+            class="group flex min-w-0 flex-1 items-center justify-between gap-3 text-left text-[13px] text-[#1E293B] transition-colors hover:text-[#3B6EC9]"
             :title="item.url"
             @click="openOriginalUrl(item.url)"
           >
             <span class="truncate">{{ item.title }}</span>
             <ArrowUpRight class="h-3.5 w-3.5 shrink-0 text-[#64748B] group-hover:text-[#3B6EC9]" :stroke-width="1.75" />
           </button>
+          <ShareUrlButton
+            :url="item.url"
+            :title="item.title"
+            variant="xs"
+            class="h-6 w-6 shrink-0 rounded-md text-[#94A3B8] transition-colors hover:bg-[#F1F5F9] hover:text-[#475569]"
+          />
         </li>
       </ul>
 
