@@ -358,6 +358,8 @@ export interface RecommendationRecord {
   fetchedAt: number;
   feedId?: number;
   feedback?: FeedbackValue;
+  /** 条目自带的封面图地址；老数据没有这个字段，按无图渲染。 */
+  imageUrl?: string;
 }
 
 export interface FavoriteRecord {
@@ -371,6 +373,7 @@ export interface FavoriteRecord {
   publishedAt: number;
   sourceType: 'rss' | 'search';
   matchedTopicTitle?: string;
+  imageUrl?: string;
   savedAt: number;
 }
 
@@ -464,6 +467,8 @@ export interface DiscoverDisplayItem {
   savedAt?: number;
   isFavorite: boolean;
   category: DiscoverCategoryId;
+  /** 封面图地址；订阅源没给或加载失败时为空。 */
+  imageUrl?: string;
   original: RecommendationRecord | null;
 }
 

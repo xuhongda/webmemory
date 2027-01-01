@@ -6,6 +6,8 @@ export interface ParsedFeedItem {
   url: string;
   summary: string;
   publishedAt: number;
+  /** 条目自带的封面图（enclosure / media:content / 正文首图），取不到时为空。 */
+  imageUrl?: string;
 }
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -82,6 +84,57 @@ function extractAtomLink(block: string): string {
   return fallback;
 }
 
+const IMAGE_TAG_PATTERN = /<(?:enclosure|media:content|media:thumbnail|itunes:image|image)\b[^>]*>/gi;
+
+function pickTagUrl(tag: string): string {
+  const match = tag.match(/\b(?:url|href)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
+  return (match?.[2] ?? match?.[3] ?? match?.[4] ?? '').trim();
+}
+
+function isNonImageTag(tag: string): boolean {
+  const typeMatch = tag.match(/\btype\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
+  const type = (typeMatch?.[2] ?? typeMatch?.[3] ?? typeMatch?.[4] ?? '').toLowerCase();
+  if (type && !type.startsWith('image/')) return true;
+  const mediumMatch = tag.match(/\bmedium\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
+  const medium = (mediumMatch?.[2] ?? mediumMatch?.[3] ?? mediumMatch?.[4] ?? '').toLowerCase();
+  return Boolean(medium) && medium !== 'image';
+}
+
+/**
+ * 从单条 RSS/Atom 条目里找封面图：优先自身声明的 enclosure / media 标签，
+ * 其次取正文（content:encoded / description）里的第一张 <img>。
+ * 只接受可公开访问的 http(s) 图片，音频视频附件与统计像素一律跳过。
+ */
+export function extractItemImage(block: string, baseUrl: string): string | undefined {
+  const candidates: string[] = [];
+  for (const tag of block.match(IMAGE_TAG_PATTERN) ?? []) {
+    if (isNonImageTag(tag)) continue;
+    const url = pickTagUrl(tag);
+    if (url) candidates.push(url);
+  }
+  const html = getTagValue(block, ['content:encoded', 'content', 'description', 'summary']);
+  const imgMatch = html.match(/<img\b[^>]*\bsrc\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
+  const inline = (imgMatch?.[2] ?? imgMatch?.[3] ?? imgMatch?.[4] ?? '').trim();
+  if (inline) candidates.push(inline);
+
+  for (const raw of candidates) {
+    if (!raw || raw.startsWith('data:')) continue;
+    let resolved = '';
+    try {
+      const u = new URL(raw, baseUrl);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') continue;
+      resolved = u.toString();
+    } catch {
+      continue;
+    }
+    if (!isSafePublicHttpUrl(resolved)) continue;
+    const lower = resolved.toLowerCase();
+    if (/(?:feedburner|doubleclick|google-analytics)\./.test(lower) || /\/pixel|1x1\.(?:gif|png)/.test(lower)) continue;
+    return resolved;
+  }
+  return undefined;
+}
+
 export function parseFeedXml(xml: string, baseUrl: string): ParsedFeedItem[] {
   const items: ParsedFeedItem[] = [];
   const blocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) ?? xml.match(/<entry\b[\s\S]*?<\/entry>/gi) ?? [];
@@ -111,7 +164,14 @@ export function parseFeedXml(xml: string, baseUrl: string): ParsedFeedItem[] {
     const summary = stripTags(getTagValue(block, ['description', 'summary', 'content:encoded', 'content'])).slice(0, 500);
     const rawDate = getTagValue(block, ['pubDate', 'published', 'updated', 'dc:date']).trim();
     const parsedDate = rawDate ? Date.parse(rawDate) : NaN;
-    items.push({ title, url: resolved, summary, publishedAt: Number.isFinite(parsedDate) ? parsedDate : 0 });
+    const imageUrl = extractItemImage(block, baseUrl);
+    items.push({
+      title,
+      url: resolved,
+      summary,
+      publishedAt: Number.isFinite(parsedDate) ? parsedDate : 0,
+      ...(imageUrl ? { imageUrl } : {}),
+    });
   }
   return items;
 }

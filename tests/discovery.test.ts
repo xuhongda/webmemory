@@ -133,6 +133,28 @@ describe('Feed/HTML parsing and content diff (DOM-free)', () => {
     expect(parsedAtom[0]!.url).toBe('https://blog.example.org/posts/42');
   });
 
+  it('picks a cover image from media tags or the first body image and skips trackers', () => {
+    const withEnclosure = `<rss><channel><item>
+      <title>带附件的条目</title><link>https://a.example/post/2</link>
+      <enclosure url="https://cdn.example.org/cover.jpg" type="image/jpeg" length="2048"/>
+      <description><![CDATA[<img src="https://cdn.example.org/body.jpg" />]]></description>
+    </item></channel></rss>`;
+    expect(parseFeedXml(withEnclosure, 'https://a.example/feed.xml')[0]!.imageUrl).toBe('https://cdn.example.org/cover.jpg');
+
+    const audioOnly = `<rss><channel><item>
+      <title>只有音频附件</title><link>https://a.example/post/3</link>
+      <enclosure url="https://cdn.example.org/ep.mp3" type="audio/mpeg"/>
+      <description><![CDATA[<p>前言</p><img src="/img/hero.png" />]]></description>
+    </item></channel></rss>`;
+    expect(parseFeedXml(audioOnly, 'https://a.example/feed.xml')[0]!.imageUrl).toBe('https://a.example/img/hero.png');
+
+    const trackerOnly = `<rss><channel><item>
+      <title>只有统计像素</title><link>https://c.example/post/4</link>
+      <description><![CDATA[<img src="https://www.google-analytics.com/collect?x=1" /><img src="https://c.example/pixel.gif" />]]></description>
+    </item></channel></rss>`;
+    expect(parseFeedXml(trackerOnly, 'https://c.example/feed.xml')[0]!.imageUrl).toBeUndefined();
+  });
+
   it('discovers RSS links from HTML head regardless of attribute order', () => {
     const html = `<html><head>
       <link href="/feed.xml" type="application/rss+xml" rel="alternate" title="RSS" />

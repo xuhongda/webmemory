@@ -332,6 +332,7 @@ export class DiscoveryService {
         publishedAt: item.publishedAt,
         sourceType: item.sourceType,
         ...(item.matchedTopicTitle ? { matchedTopicTitle: item.matchedTopicTitle } : {}),
+        ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
       },
       saved,
     );
@@ -486,7 +487,7 @@ export class DiscoveryService {
     await this.settingsRepository.setValue(LAST_BOOTSTRAP_KEY, Date.now());
     const feeds = await this.repository.listFeeds();
     try {
-      const result = await this.refreshFeedsAndScore(6, { discoverSources: feeds.length === 0 });
+      const result = await this.refreshFeedsAndScore(8, { discoverSources: feeds.length === 0 });
       return { ran: true, feedsChecked: result.feedsChecked, saved: result.scoredSaved, feedCount: feeds.length };
     } catch {
       return { ran: true, feedsChecked: 0, saved: 0, feedCount: feeds.length };
@@ -601,7 +602,7 @@ export class DiscoveryService {
       return now - triedAt > DEFAULT_SOURCE_RETRY_MS;
     });
     // 按用户自己的兴趣画像挑源（关心的题材优先、题材家族尽量铺开），而不是所有人同一份清单。
-    const candidates = selectSeedSources(profile, fresh, 6);
+    const candidates = selectSeedSources(profile, fresh, 10);
     let added = 0;
     for (let i = 0; i < candidates.length; i += 4) {
       const batch = candidates.slice(i, i + 4);
@@ -777,6 +778,7 @@ export class DiscoveryService {
         sourceDomain: getDomainFromUrl(item.url),
         publishedAt: item.publishedAt,
         sourceType: 'rss',
+        ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
       }));
       return { ok: true, items };
     } catch (err) {

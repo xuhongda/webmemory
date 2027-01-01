@@ -1,14 +1,26 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue';
 import { Bell, ExternalLink, Star, ThumbsDown, ThumbsUp } from 'lucide-vue-next';
 import type { DiscoverDisplayItem } from '../types';
 import { t } from '../i18n';
 import ShareUrlButton from './ShareUrlButton.vue';
 
-defineProps<{
+const props = defineProps<{
   item: DiscoverDisplayItem;
   timeLabel: string;
   favoriteBusy: boolean;
 }>();
+
+/** 封面来自订阅源条目本身；加载失败就整块撤掉，不留空框。 */
+const coverFailed = ref(false);
+const cover = computed(() => (coverFailed.value ? '' : props.item.imageUrl ?? ''));
+// 同一条记录被复用渲染时（收藏态切换等）允许新封面重新尝试一次。
+watch(
+  () => props.item.imageUrl,
+  () => {
+    coverFailed.value = false;
+  },
+);
 
 const emit = defineEmits<{
   vote: [value: 'up' | 'down'];
@@ -32,6 +44,18 @@ const emit = defineEmits<{
       <span class="min-w-0 flex-1 truncate text-[12px] font-medium text-[#475569]">{{ item.sourceTitle || item.sourceDomain }}</span>
       <span class="shrink-0 text-[11px] text-[#A3B1C2]">{{ timeLabel }}</span>
     </div>
+
+    <img
+      v-if="cover"
+      :src="cover"
+      alt=""
+      loading="lazy"
+      decoding="async"
+      referrerpolicy="no-referrer"
+      class="mt-2.5 aspect-[16/9] max-h-[200px] w-full rounded-[12px] bg-slate-100 object-cover"
+      data-recommendation-cover
+      @error="coverFailed = true"
+    />
 
     <button
       class="article-title mt-2.5 line-clamp-2 block w-full text-left !text-[16px] !font-semibold !leading-[1.45] !tracking-[-0.01em] text-[#0F172A] transition-colors duration-150 hover:text-[#3B6EC9]"

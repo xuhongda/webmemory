@@ -12,6 +12,8 @@ export interface RawCandidateItem {
   sourceDomain: string;
   publishedAt: number;
   sourceType: 'rss' | 'search';
+  /** 条目自带的封面图，随打分一路带到存储层与卡片。 */
+  imageUrl?: string;
 }
 
 export interface ScoredCandidate extends RawCandidateItem {

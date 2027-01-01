@@ -90,6 +90,7 @@ function toDisplayFromRecommendation(rec: RecommendationRecord, isFavorite: bool
     discoveredAt: rec.discoveredAt ?? rec.fetchedAt,
     isFavorite,
     category: classifyContentCategory(rec.title, rec.summary, rec.matchedTopicTitle ?? rec.sourceTitle),
+    ...(rec.imageUrl ? { imageUrl: rec.imageUrl } : {}),
     original: rec,
   };
 }
@@ -111,6 +112,7 @@ function toDisplayFromFavorite(fav: FavoriteRecord): DisplayItem {
     savedAt: fav.savedAt,
     isFavorite: true,
     category: classifyContentCategory(fav.title, fav.summary, fav.matchedTopicTitle ?? fav.sourceTitle),
+    ...(fav.imageUrl ? { imageUrl: fav.imageUrl } : {}),
     original: null,
   };
 }
@@ -497,6 +499,7 @@ async function toggleFavorite(item: DisplayItem) {
         publishedAt: item.publishedAt,
         sourceType: item.sourceType,
         ...(item.matchedTopicTitle ? { matchedTopicTitle: item.matchedTopicTitle } : {}),
+        ...(item.original?.imageUrl ? { imageUrl: item.original.imageUrl } : {}),
       },
       !item.isFavorite,
     );
