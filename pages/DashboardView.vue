@@ -5,7 +5,6 @@ import { RefreshCw, Upload, ArrowUpRight } from 'lucide-vue-next';
 import type { DashboardInsightData, InsightCard as InsightCardModel, TopicBundle } from '../types';
 import { insightService } from '../services/insightService';
 import { importBrowserHistory } from '../services/browserImportService';
-import { historyService } from '../services/historyService';
 import { discoveryService } from '../services/discoveryService';
 import { followingService } from '../services/followingService';
 import { openOriginalUrl, pushToast, refreshTick } from '../app/state';
@@ -18,7 +17,6 @@ const router = useRouter();
 const data = ref<DashboardInsightData | null>(null);
 const loading = ref(true);
 const rebuilding = ref(false);
-const recordingEnabled = ref(true);
 const dismissedCount = ref(0);
 const showFullDigest = ref(false);
 
@@ -93,14 +91,12 @@ async function load(forceRebuild = false) {
   const current = ++requestId;
   if (forceRebuild) rebuilding.value = true;
   try {
-    const [result, settings, dismissed] = await Promise.all([
+    const [result, dismissed] = await Promise.all([
       insightService.getDashboardData(forceRebuild),
-      historyService.getSettings(),
       insightService.getDismissedCount(),
     ]);
     if (current !== requestId) return;
     data.value = result;
-    recordingEnabled.value = settings.recordingEnabled;
     dismissedCount.value = dismissed;
     if (selectedBundle.value) {
       selectedBundle.value = result.topics.find((b) => b.topic.key === selectedBundle.value!.topic.key) ?? selectedBundle.value;
@@ -185,10 +181,6 @@ onUnmounted(() => {
         </button>
       </div>
     </header>
-
-    <div v-if="!recordingEnabled" class="border-l-2 border-[#B7864E] bg-[#F7F2EA] px-4 py-3 text-[13px] text-[#845D33]">
-      {{ t('dash.pausedPre') }}<RouterLink to="/settings" class="underline underline-offset-2">{{ t('dash.pausedLink') }}</RouterLink>{{ t('dash.pausedPost') }}
-    </div>
 
     <div v-if="loading && !data" class="py-16 text-center text-[14px] text-[#64748B]">{{ t('dash.loadingFootprints') }}</div>
 

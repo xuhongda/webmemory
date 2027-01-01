@@ -297,7 +297,7 @@ onUnmounted(() => {
         <span>{{ t('hist.summaryHint') }}</span>
       </div>
 
-      <div v-if="topicLoading" class="card p-10 text-center text-sm text-slate-400">{{ t('hist.loadingTopics') }}</div>
+      <div v-if="topicLoading && topicBundles.length === 0" class="card p-10 text-center text-sm text-slate-400">{{ t('hist.loadingTopics') }}</div>
       <div v-else-if="filteredTopicBundles.length" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <TopicCard v-for="bundle in filteredTopicBundles" :key="bundle.topic.key" :bundle="bundle" @open="selectedTopicKey = bundle.topic.key" @open-url="openOriginalUrl" />
       </div>

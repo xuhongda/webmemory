@@ -176,18 +176,19 @@ describe('InsightService and derived repositories', () => {
     expect(kept?.topic.status).toBe('paused');
   });
 
-  it('defaults attentionTrackingEnabled to true and persists changes', async () => {
+  it('ignores legacy recording switches stored in older databases', async () => {
     const db = makeDb();
     const repo = new SettingsRepository(db);
-    expect((await repo.getAppSettings()).attentionTrackingEnabled).toBe(true);
-    expect(DEFAULT_SETTINGS.attentionTrackingEnabled).toBe(true);
-    await repo.updateAppSettings({ attentionTrackingEnabled: false });
-    expect((await repo.getAppSettings()).attentionTrackingEnabled).toBe(false);
+    await repo.setValue('recordingEnabled', false);
+    await repo.setValue('attentionTrackingEnabled', false);
+    const settings = await repo.getAppSettings();
+    expect(settings).toEqual({ excludedDomains: [], initialImportCompleted: false, lastSyncTime: 0 });
+    expect(DEFAULT_SETTINGS).toEqual({ excludedDomains: [], initialImportCompleted: false, lastSyncTime: 0 });
   });
 });
 
 describe('AttentionTracker', () => {
-  it('credits foreground dwell on tab switch and stops on idle or disabled setting', async () => {
+  it('credits foreground dwell on tab switch and stops on idle or excluded domain', async () => {
     vi.useFakeTimers();
     let currentTime = 1_700_000_000_000;
     vi.setSystemTime(currentTime);
@@ -242,7 +243,7 @@ describe('AttentionTracker', () => {
     await tracker.checkpoint();
     currentTime += 15_000;
     vi.setSystemTime(currentTime);
-    settings.attentionTrackingEnabled = false;
+    settings.excludedDomains = ['example.com'];
     await tracker.checkpoint();
     currentTime += 30_000;
     vi.setSystemTime(currentTime);

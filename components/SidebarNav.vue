@@ -2,13 +2,12 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { LayoutDashboard, History, Compass, Settings, X, ShieldCheck } from 'lucide-vue-next';
-import type { AppSettings } from '../types';
 import { trackingService } from '../services/trackingService';
+import { refreshTick } from '../app/state';
 import { t } from '../i18n';
 
 defineProps<{
   mobileOpen: boolean;
-  settings: AppSettings;
 }>();
 const emit = defineEmits<{ close: [] }>();
 const route = useRoute();
@@ -30,6 +29,7 @@ async function loadUnread() {
 }
 onMounted(loadUnread);
 watch(() => route.fullPath, loadUnread);
+watch(refreshTick, loadUnread);
 
 const isActive = (path: string) => route.path === path || (path === '/settings' && route.path === '/backup');
 </script>
@@ -37,7 +37,7 @@ const isActive = (path: string) => route.path === path || (path === '/settings' 
 <template>
   <div v-if="mobileOpen" class="fixed inset-0 z-30 bg-black/15 lg:hidden" @click="emit('close')" />
   <aside
-    class="fixed inset-y-0 left-0 z-40 flex w-[216px] shrink-0 flex-col border-r border-[#E8EEF5] bg-white px-5 pt-7 pb-6 transition-transform duration-200 lg:static lg:translate-x-0"
+    class="fixed inset-y-0 left-0 z-40 flex w-[216px] shrink-0 flex-col border-r border-[#E8EEF5] bg-white px-5 pt-7 pb-6 transition-transform duration-200 lg:sticky lg:top-0 lg:bottom-auto lg:h-screen lg:self-start lg:translate-x-0 lg:overflow-y-auto"
     :class="mobileOpen ? 'translate-x-0' : '-translate-x-full'"
   >
     <div class="flex items-center justify-between pb-8">

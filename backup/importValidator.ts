@@ -128,6 +128,8 @@ function parseDiscoverTrackedPages(raw: unknown): TrackedPageRecord[] {
     const lastError = boundedText(item.lastError, 300);
     const lastStatus = item.lastStatus === 'ok' || item.lastStatus === 'error' ? item.lastStatus : 'never';
     const lastChangeAt = finitePositive(item.lastChangeAt, 0);
+    const httpEtag = boundedText(item.httpEtag, 256);
+    const httpLastModified = boundedText(item.httpLastModified, 128);
     result.push({
       url,
       title: boundedText(item.title, 200) || url,
@@ -140,6 +142,8 @@ function parseDiscoverTrackedPages(raw: unknown): TrackedPageRecord[] {
       lastContentText: boundedText(item.lastContentText, 30_000),
       lastStatus,
       ...(lastError ? { lastError } : {}),
+      ...(httpEtag ? { httpEtag } : {}),
+      ...(httpLastModified ? { httpLastModified } : {}),
       ...(lastChangeAt > 0 ? { lastChangeAt } : {}),
       changeCount: Math.round(finiteNonNegative(item.changeCount)),
       createdAt,

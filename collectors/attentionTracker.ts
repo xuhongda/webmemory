@@ -51,7 +51,6 @@ export function createAttentionTracker(deps: AttentionTrackerDeps) {
   const resolveCandidateUrl = async (): Promise<string | null> => {
     if (typeof chrome === 'undefined' || !chrome.tabs || !chrome.windows) return null;
     const settings = await deps.getSettings();
-    if (!settings.recordingEnabled || !settings.attentionTrackingEnabled) return null;
 
     if (chrome.idle?.queryState) {
       try {

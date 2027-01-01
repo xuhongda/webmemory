@@ -73,11 +73,15 @@ describe('history collector', () => {
     expect(stored.get('https://example.com/repeated')?.lastVisitTime).toBe(3000);
   });
 
-  it('respects paused recording for live events', async () => {
-    const { store, stored } = createMemoryStore({ recordingEnabled: false });
+  it('records live events unconditionally and skips excluded domains', async () => {
+    const { store, stored } = createMemoryStore({ excludedDomains: ['skip.com'] });
     const collector = createHistoryCollector({ search: async () => [] }, store);
-    const result = await collector.recordItems([{ url: 'https://example.com', title: 'Example' }]);
-    expect(result).toEqual({ added: 0, updated: 0 });
-    expect(stored.size).toBe(0);
+    const result = await collector.recordItems([
+      { url: 'https://example.com', title: 'Example' },
+      { url: 'https://news.skip.com/b', title: 'Skipped' },
+    ]);
+    expect(result).toEqual({ added: 1, updated: 0 });
+    expect(stored.size).toBe(1);
+    expect(stored.has('https://example.com')).toBe(true);
   });
 });

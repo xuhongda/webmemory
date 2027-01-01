@@ -19,14 +19,6 @@ export class SettingsService {
     return settings;
   }
 
-  async toggleRecording(enabled: boolean): Promise<AppSettings> {
-    return this.updateSettings({ recordingEnabled: enabled });
-  }
-
-  async setAttentionTracking(enabled: boolean): Promise<AppSettings> {
-    return this.updateSettings({ attentionTrackingEnabled: enabled });
-  }
-
   async addExcludedDomain(domain: string): Promise<AppSettings> {
     const clean = normalizeDomainRule(domain);
     if (!clean || !/^[a-z0-9.*:-]+$/.test(clean) || clean.includes('..')) {

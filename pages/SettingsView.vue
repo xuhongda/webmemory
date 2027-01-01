@@ -19,7 +19,6 @@ const backupAnchor = ref<HTMLElement | null>(null);
 const settings = ref<AppSettings>({ ...DEFAULT_SETTINGS });
 const stats = ref<HistoryStats>({ totalRecords: 0, totalVisits: 0, todayRecords: 0, domainCount: 0, databaseSizeBytes: null });
 const domainInput = ref('');
-const busySetting = ref(false);
 const importing = ref(false);
 const importDays = ref(90);
 const clearDialogOpen = ref(false);
@@ -36,31 +35,6 @@ async function load() {
     if (navigator.storage?.persisted) storagePersisted.value = await navigator.storage.persisted();
   } catch (err) {
     pushToast('error', t('settings.loadFailed', { msg: err instanceof Error ? err.message : String(err) }));
-  }
-}
-
-const busyAttention = ref(false);
-async function toggleAttentionTracking() {
-  busyAttention.value = true;
-  try {
-    settings.value = await settingsService.setAttentionTracking(!settings.value.attentionTrackingEnabled);
-    pushToast('success', settings.value.attentionTrackingEnabled ? t('settings.attentionOnToast') : t('settings.attentionOffToast'));
-  } catch (err) {
-    pushToast('error', t('settings.updateFailed', { msg: err instanceof Error ? err.message : String(err) }));
-  } finally {
-    busyAttention.value = false;
-  }
-}
-
-async function toggleRecording() {
-  busySetting.value = true;
-  try {
-    settings.value = await settingsService.toggleRecording(!settings.value.recordingEnabled);
-    pushToast('success', settings.value.recordingEnabled ? t('settings.recOnToast') : t('settings.recOffToast'));
-  } catch (err) {
-    pushToast('error', t('settings.updateFailed', { msg: err instanceof Error ? err.message : String(err) }));
-  } finally {
-    busySetting.value = false;
   }
 }
 
@@ -146,48 +120,7 @@ watch(refreshTick, load);
     </div>
 
     <div class="card p-6">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-start gap-3">
-          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><ShieldCheck class="h-5 w-5" /></div>
-          <div>
-            <h2 class="text-base font-semibold text-slate-900">{{ t('settings.autoRecTitle') }}</h2>
-            <p class="mt-1 text-sm text-slate-500">{{ t('settings.autoRecDesc') }}</p>
-          </div>
-        </div>
-        <button
-          role="switch"
-          :aria-label="t('settings.autoRecAria')"
-          :aria-checked="settings.recordingEnabled"
-          class="relative inline-flex h-7 w-12 cursor-pointer items-center rounded-full transition"
-          :class="settings.recordingEnabled ? 'bg-blue-600' : 'bg-slate-300'"
-          :disabled="busySetting"
-          @click="toggleRecording"
-        >
-          <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition" :class="settings.recordingEnabled ? 'translate-x-6' : 'translate-x-1'" />
-        </button>
-      </div>
-
-      <div class="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5">
-        <div>
-          <h3 class="text-sm font-semibold text-slate-900">{{ t('settings.attentionTitle') }}</h3>
-          <p class="mt-1 text-xs leading-relaxed text-slate-500">
-            {{ t('settings.attentionDesc') }}
-          </p>
-        </div>
-        <button
-          role="switch"
-          :aria-label="t('settings.attentionAria')"
-          :aria-checked="settings.attentionTrackingEnabled"
-          class="relative inline-flex h-7 w-12 cursor-pointer items-center rounded-full transition"
-          :class="settings.attentionTrackingEnabled ? 'bg-blue-600' : 'bg-slate-300'"
-          :disabled="busyAttention"
-          @click="toggleAttentionTracking"
-        >
-          <span class="inline-block h-5 w-5 transform rounded-full bg-white shadow transition" :class="settings.attentionTrackingEnabled ? 'translate-x-6' : 'translate-x-1'" />
-        </button>
-      </div>
-
-      <div class="mt-6 border-t border-slate-100 pt-5">
+      <div>
         <label class="block text-sm font-semibold text-slate-900">{{ t('settings.excludeTitle') }}</label>
         <p class="mt-1 text-xs text-slate-500">{{ t('settings.excludeDesc') }}</p>
         <form class="mt-3 flex flex-wrap gap-2" @submit.prevent="addDomain">

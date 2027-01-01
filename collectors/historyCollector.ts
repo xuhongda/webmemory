@@ -82,7 +82,6 @@ export function createHistoryCollector(source: HistorySource, store: CollectorSt
   async function recordItems(items: HistorySearchItem[]) {
     if (items.length === 0) return { added: 0, updated: 0 };
     const settings = await store.getSettings();
-    if (!settings.recordingEnabled) return { added: 0, updated: 0 };
     const inputs = items.map(historyItemToInput).filter((item): item is HistoryInput => item !== null);
     const { accepted } = filterExcludedInputs(inputs, settings.excludedDomains);
     if (accepted.length === 0) return { added: 0, updated: 0 };
@@ -140,9 +139,6 @@ export function createHistoryCollector(source: HistorySource, store: CollectorSt
     },
     async syncIncremental() {
       const settings = await store.getSettings();
-      if (!settings.recordingEnabled) {
-        return { fetched: 0, valid: 0, skippedExcluded: 0, added: 0, updated: 0, syncedAt: settings.lastSyncTime };
-      }
       const overlap = 10 * 60 * 1000;
       const startTime = settings.lastSyncTime > 0 ? Math.max(0, settings.lastSyncTime - overlap) : Date.now() - DEFAULT_INITIAL_IMPORT_DAYS * 86_400_000;
       return importRange(startTime, null, MAX_HISTORY_IMPORT_RESULTS);

@@ -2,8 +2,6 @@ import { DEFAULT_SETTINGS, type AppSettings, type SettingRecord } from '../types
 import { database, type WebMemoryDatabase } from './db';
 
 const APP_SETTING_KEYS: Array<keyof AppSettings> = [
-  'recordingEnabled',
-  'attentionTrackingEnabled',
   'excludedDomains',
   'initialImportCompleted',
   'lastSyncTime',
@@ -29,9 +27,6 @@ export class SettingsRepository {
     const rows = await this.db.settings.where('key').anyOf(APP_SETTING_KEYS).toArray();
     const map = new Map(rows.map((row) => [row.key, row.value]));
     return {
-      recordingEnabled: (map.get('recordingEnabled') as boolean | undefined) ?? DEFAULT_SETTINGS.recordingEnabled,
-      attentionTrackingEnabled:
-        (map.get('attentionTrackingEnabled') as boolean | undefined) ?? DEFAULT_SETTINGS.attentionTrackingEnabled,
       excludedDomains: Array.isArray(map.get('excludedDomains'))
         ? (map.get('excludedDomains') as string[])
         : [...DEFAULT_SETTINGS.excludedDomains],
@@ -44,8 +39,6 @@ export class SettingsRepository {
   async updateAppSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
     const current = await this.getAppSettings();
     const next: AppSettings = {
-      recordingEnabled: patch.recordingEnabled ?? current.recordingEnabled,
-      attentionTrackingEnabled: patch.attentionTrackingEnabled ?? current.attentionTrackingEnabled,
       excludedDomains: Array.from(
         new Set((patch.excludedDomains ?? current.excludedDomains).map((item) => item.trim().toLowerCase()).filter(Boolean)),
       ),

@@ -63,10 +63,9 @@ describe('Dexie database and service layer', () => {
   it('persists settings and deduplicates setting keys', async () => {
     const db = makeDb();
     const repo = new SettingsRepository(db);
-    await repo.updateAppSettings({ recordingEnabled: false, excludedDomains: ['Example.com', 'example.com'] });
+    await repo.updateAppSettings({ excludedDomains: ['Example.com', 'example.com'] });
     await repo.setValue('custom', { enabled: true });
     await repo.setValue('custom', { enabled: false });
-    expect((await repo.getAppSettings()).recordingEnabled).toBe(false);
     expect((await repo.getAppSettings()).excludedDomains).toEqual(['example.com']);
     expect(await repo.getValue('custom', null)).toEqual({ enabled: false });
     expect(await db.settings.count()).toBeLessThan(10);

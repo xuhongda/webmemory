@@ -7,7 +7,6 @@ import { GLOBAL_SEARCH_EVENT } from '../utils/events';
 import { historyService } from '../services/historyService';
 import { t } from '../i18n';
 
-defineProps<{ recordingEnabled?: boolean }>();
 const emit = defineEmits<{ openMenu: [] }>();
 const router = useRouter();
 const keyword = ref('');
@@ -42,15 +41,18 @@ async function refreshNow() {
       <Menu class="h-[17px] w-[17px]" :stroke-width="1.75" />
     </button>
 
-    <form class="relative w-full max-w-[480px]" @submit.prevent="submitSearch">
-      <Search class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#64748B]" :stroke-width="1.75" />
-      <input
-        v-model="keyword"
-        type="search"
-        class="input h-9 w-full bg-[#F3F6FB] pl-9 pr-4 text-[13px] !border-transparent focus:!bg-white focus:!border-[#E8EEF5] focus:!shadow-none"
-        :placeholder="t('topbar.searchPlaceholder')"
-        :aria-label="t('topbar.searchAria')"
-      />
+    <form class="flex w-full min-w-0 max-w-[560px] items-center gap-2" role="search" @submit.prevent="submitSearch">
+      <div class="relative min-w-0 flex-1">
+        <Search class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#64748B]" :stroke-width="1.75" />
+        <input
+          v-model="keyword"
+          type="search"
+          class="input h-9 w-full bg-[#F3F6FB] pl-9 pr-4 text-[13px] !border-transparent focus:!bg-white focus:!border-[#E8EEF5] focus:!shadow-none"
+          :placeholder="t('topbar.searchPlaceholder')"
+          :aria-label="t('topbar.searchAria')"
+        />
+      </div>
+      <button type="submit" class="btn-primary !h-9 shrink-0 !px-4" data-action="topbar-search">{{ t('topbar.searchButton') }}</button>
     </form>
 
     <div class="ml-auto flex items-center gap-3">
