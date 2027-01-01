@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AlertTriangle } from 'lucide-vue-next';
+import { t } from '../i18n';
 
 withDefaults(defineProps<{
   open: boolean;
@@ -9,7 +10,7 @@ withDefaults(defineProps<{
   danger?: boolean;
   loading?: boolean;
 }>(), {
-  confirmText: '确认',
+  confirmText: '',
   danger: false,
   loading: false,
 });
@@ -31,9 +32,9 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>();
           </div>
         </div>
         <div class="mt-6 flex justify-end gap-2.5">
-          <button class="btn-secondary" :disabled="loading" @click="emit('cancel')">取消</button>
+          <button class="btn-secondary" :disabled="loading" @click="emit('cancel')">{{ t('common.cancel') }}</button>
           <button :class="danger ? 'btn-danger' : 'btn-primary'" :disabled="loading" @click="emit('confirm')">
-            {{ loading ? '处理中…' : confirmText }}
+            {{ loading ? t('common.processing') : confirmText || t('common.confirm') }}
           </button>
         </div>
       </div>

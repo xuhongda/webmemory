@@ -1,111 +1,137 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
-import {
-  History,
-  MousePointerClick,
-  CalendarDays,
-  Layers,
-  Database,
-  Download,
-  ArrowRight,
-  ShieldCheck,
-  X,
-  RefreshCw,
-  Sparkles,
-  BrainCircuit,
-  RotateCcw,
-} from 'lucide-vue-next';
-import type { AppSettings, DashboardInsightData, HistoryRecord, HistoryStats, InsightCard, TopicBundle } from '../types';
-import { DEFAULT_SETTINGS } from '../types';
-import { historyService } from '../services/historyService';
+import { RefreshCw, Upload, ArrowUpRight } from 'lucide-vue-next';
+import type { DashboardInsightData, InsightCard as InsightCardModel, TopicBundle } from '../types';
 import { insightService } from '../services/insightService';
-import { settingsService } from '../services/settingsService';
 import { importBrowserHistory } from '../services/browserImportService';
-import { openOriginalUrl, pushToast, refreshData, refreshTick } from '../app/state';
-import { formatBytes, formatNumber } from '../utils/format';
-import HistoryList from '../components/HistoryList.vue';
-import InsightCardView from '../components/InsightCard.vue';
-import TopicCard from '../components/TopicCard.vue';
+import { historyService } from '../services/historyService';
+import { discoveryService } from '../services/discoveryService';
+import { followingService } from '../services/followingService';
+import { openOriginalUrl, pushToast, refreshTick } from '../app/state';
+import { formatDuration } from '../utils/format';
+import { intlLocale, t } from '../i18n';
+import InsightCard from '../components/InsightCard.vue';
 import TopicDetailModal from '../components/TopicDetailModal.vue';
 
 const router = useRouter();
-const stats = ref<HistoryStats>({ totalRecords: 0, totalVisits: 0, todayRecords: 0, domainCount: 0, databaseSizeBytes: null });
-const recent = ref<HistoryRecord[]>([]);
-const topDomains = ref<Array<{ domain: string; count: number }>>([]);
-const settings = ref<AppSettings>({ ...DEFAULT_SETTINGS });
-const insightData = ref<DashboardInsightData | null>(null);
-const dismissedCount = ref(0);
-const selectedTopicKey = ref<string | null>(null);
+const data = ref<DashboardInsightData | null>(null);
 const loading = ref(true);
 const rebuilding = ref(false);
-const error = ref('');
-let requestId = 0;
-let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+const recordingEnabled = ref(true);
+const dismissedCount = ref(0);
+const showFullDigest = ref(false);
 
-const showImportModal = ref(false);
-const importDays = ref<number>(90);
+const importModalOpen = ref(false);
+const importDays = ref<number | null>(90);
 const importing = ref(false);
+const importResultText = ref('');
+const selectedBundle = ref<TopicBundle | null>(null);
 
-const selectedBundle = computed<TopicBundle | null>(() => {
-  if (!selectedTopicKey.value || !insightData.value) return null;
-  return insightData.value.topics.find((b) => b.topic.key === selectedTopicKey.value) ?? null;
+const externalRecCount = ref(0);
+const followingCount = ref(0);
+
+const greeting = computed(() => {
+  const h = new Date().getHours();
+  if (h < 6) return t('dash.greetingNight');
+  if (h < 11) return t('dash.greetingMorning');
+  if (h < 14) return t('dash.greetingNoon');
+  if (h < 18) return t('dash.greetingAfternoon');
+  return t('dash.greetingEvening');
 });
 
-const visibleTopics = computed(() => insightData.value?.topics.filter((b) => b.topic.status !== 'archived').slice(0, 6) ?? []);
-const reductionPercent = computed(() => {
-  const ratio = insightData.value?.metrics.reductionRatio ?? 0;
-  return Math.max(0, Math.round(ratio * 100));
+const dateLabel = computed(() =>
+  new Intl.DateTimeFormat(intlLocale.value, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }).format(new Date()),
+);
+
+const leadCards = computed(() => {
+  if (!data.value) return [];
+  const nonNoise = data.value.cards.filter((c) => c.type !== 'noise');
+  return (nonNoise.length > 0 ? nonNoise : data.value.cards).slice(0, 4);
 });
 
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+const shiftByKey = computed(() => {
+  const map = new Map<string, DashboardInsightData['activity']['interestShifts'][number]>();
+  for (const item of data.value?.activity.interestShifts ?? []) map.set(item.topicKey, item);
+  return map;
+});
+
+const reviewPages = computed(() => {
+  if (!data.value) return [];
+  const seen = new Set<string>();
+  const pages: Array<{ url: string; title: string; domain: string; lastVisitTime: number; valueScore: number }> = [];
+  const all = data.value.topics.flatMap((b) => b.pages).sort((a, b) => b.valueScore - a.valueScore || b.lastVisitTime - a.lastVisitTime);
+  for (const p of all) {
+    if (p.isSearchPage || seen.has(p.canonicalUrl)) continue;
+    seen.add(p.canonicalUrl);
+    pages.push(p);
+    if (pages.length >= 5) break;
+  }
+  return pages;
+});
+
+function trendText(key: string): { text: string; color: string } {
+  const shift = shiftByKey.value.get(key);
+  if (!shift) return { text: t('dash.trendKeep'), color: 'text-[#64748B]' };
+  if (shift.direction === 'new') return { text: t('dash.trendNew'), color: 'text-[#3B6EC9]' };
+  if (shift.direction === 'rising') return { text: t('dash.trendRising'), color: 'text-[#56846B]' };
+  if (shift.direction === 'cooling') return { text: t('dash.trendCooling'), color: 'text-[#64748B]' };
+  return { text: t('dash.trendKeep'), color: 'text-[#475569]' };
 }
 
+function formatLastVisit(ts: number): string {
+  const days = Math.floor((Date.now() - ts) / 86_400_000);
+  if (days <= 0) return t('common.today');
+  if (days === 1) return t('common.yesterday');
+  if (days < 30) return t('common.daysAgo', { n: days });
+  const d = new Date(ts);
+  return t('common.monthDay', { m: d.getMonth() + 1, d: d.getDate() });
+}
+
+let requestId = 0;
 async function load(forceRebuild = false) {
   const current = ++requestId;
-  if (!insightData.value) loading.value = true;
   if (forceRebuild) rebuilding.value = true;
-  error.value = '';
   try {
-    const [insights, nextStats, recentResult, domains, nextSettings, dismissed] = await Promise.all([
+    const [result, settings, dismissed] = await Promise.all([
       insightService.getDashboardData(forceRebuild),
-      historyService.getStats(),
-      historyService.list({ limit: 5 }),
-      historyService.getDomainSummary(6),
-      settingsService.getSettings(),
+      historyService.getSettings(),
       insightService.getDismissedCount(),
     ]);
     if (current !== requestId) return;
-    insightData.value = insights;
-    stats.value = nextStats;
-    recent.value = recentResult.items;
-    topDomains.value = domains;
-    settings.value = nextSettings;
+    data.value = result;
+    recordingEnabled.value = settings.recordingEnabled;
     dismissedCount.value = dismissed;
+    if (selectedBundle.value) {
+      selectedBundle.value = result.topics.find((b) => b.topic.key === selectedBundle.value!.topic.key) ?? selectedBundle.value;
+    }
   } catch (err) {
-    if (current === requestId) error.value = err instanceof Error ? err.message : String(err);
+    if (current === requestId) pushToast('error', t('dash.loadFailed', { msg: err instanceof Error ? err.message : String(err) }));
   } finally {
     if (current === requestId) {
       loading.value = false;
       rebuilding.value = false;
     }
   }
+
+  try {
+    const [recCount, followingOverview] = await Promise.all([
+      discoveryService.getRecommendationCount(),
+      followingService.getOverview(1),
+    ]);
+    if (current !== requestId) return;
+    externalRecCount.value = recCount;
+    followingCount.value = followingOverview.items.filter((item) => item.enabled).length;
+  } catch {
+    // 轻量摘要计数失败不影响核心简报。
+  }
 }
 
-async function runManualRebuild() {
-  await load(true);
-  if (!error.value) pushToast('success', `重新分析完成：已更新 ${insightData.value?.topics.length ?? 0} 个主题与推荐线索。`);
+function openTopic(bundle: TopicBundle) {
+  selectedBundle.value = data.value?.topics.find((b) => b.topic.key === bundle.topic.key) ?? bundle;
 }
 
-async function restoreDismissed() {
-  await insightService.restoreDismissedTopics();
-  dismissedCount.value = 0;
-  await load(false);
-  pushToast('success', '已恢复全部已屏蔽主题的推荐。');
-}
-
-function handleCardAction(card: InsightCard) {
+function onCardAction(card: InsightCardModel) {
   if (card.type === 'noise') {
     void router.push({ path: '/history', query: { mode: 'topic' } });
     return;
@@ -113,246 +139,201 @@ function handleCardAction(card: InsightCard) {
   if (card.urls[0]) openOriginalUrl(card.urls[0].url);
 }
 
-async function runImport() {
+async function restoreDismissed() {
+  await insightService.restoreDismissedTopics();
+  await load(true);
+}
+
+async function runImportBrowserHistory() {
+  if (importing.value) return;
   importing.value = true;
+  importResultText.value = '';
   try {
-    const result = await importBrowserHistory(importDays.value === 0 ? null : importDays.value);
-    pushToast('success', `导入完成：读取 ${result.fetched} 条，新增 ${result.added} 条，合并更新 ${result.updated} 条，排除 ${result.skippedExcluded} 条。`, 6000);
-    showImportModal.value = false;
-    refreshData();
+    const result = await importBrowserHistory(importDays.value);
+    importResultText.value = t('dash.importResultSummary', { fetched: result.fetched, valid: result.valid, added: result.added, updated: result.updated, skipped: result.skippedExcluded });
+    pushToast('success', t('dash.importToast', { fetched: result.fetched }), 6000);
     await load(true);
   } catch (err) {
-    pushToast('error', `导入浏览器历史失败：${err instanceof Error ? err.message : String(err)}`, 6500);
+    importResultText.value = err instanceof Error ? err.message : String(err);
+    pushToast('error', t('dash.importFailed', { msg: importResultText.value }), 6000);
   } finally {
     importing.value = false;
   }
 }
 
+watch(refreshTick, () => void load(false));
 onMounted(() => void load(false));
-watch(refreshTick, () => {
-  if (refreshTimer) clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => void load(false), 450);
-});
 onUnmounted(() => {
   requestId += 1;
-  if (refreshTimer) clearTimeout(refreshTimer);
 });
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="flex flex-wrap items-start justify-between gap-4">
+  <div class="space-y-[36px]">
+    <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 class="page-title">今日记忆简报</h1>
-        <p class="muted mt-1">浏览数据概览与本地主题洞察：从重合流水账中提炼你正在研究的问题。</p>
+        <h1 class="page-title">{{ t('dash.title') }}</h1>
+        <p class="mt-2 text-[14px] leading-[1.8] text-[#475569]">{{ t('dash.subtitle', { greeting, date: dateLabel }) }}</p>
       </div>
-      <div class="flex flex-wrap gap-2.5">
-        <button class="btn-secondary" :disabled="rebuilding || loading" data-action="rebuild-insights" @click="runManualRebuild">
-          <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': rebuilding }" />
-          {{ rebuilding ? '正在分析…' : '重新分析' }}
+      <div class="flex items-center gap-3">
+        <button class="btn-secondary" :disabled="rebuilding" @click="load(true)">
+          <RefreshCw class="h-3.5 w-3.5" :stroke-width="1.75" :class="{ 'animate-spin': rebuilding }" />
+          {{ rebuilding ? t('dash.analyzing') : t('dash.reanalyze') }}
         </button>
-        <button class="btn-secondary" @click="showImportModal = true">
-          <Download class="h-4 w-4" />
-          导入浏览器历史
+        <button class="btn-secondary" @click="importModalOpen = true; importResultText = ''">
+          <Upload class="h-3.5 w-3.5" :stroke-width="1.75" />{{ t('dash.importHistory') }}
         </button>
-        <RouterLink to="/backup" class="btn-primary">
-          <Database class="h-4 w-4" />
-          备份数据
-        </RouterLink>
       </div>
+    </header>
+
+    <div v-if="!recordingEnabled" class="border-l-2 border-[#B7864E] bg-[#F7F2EA] px-4 py-3 text-[13px] text-[#845D33]">
+      {{ t('dash.pausedPre') }}<RouterLink to="/settings" class="underline underline-offset-2">{{ t('dash.pausedLink') }}</RouterLink>{{ t('dash.pausedPost') }}
     </div>
 
-    <div v-if="!settings.recordingEnabled" class="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-      <span>自动记录当前已暂停，新访问的网页不会写入 WebMemory（已保存的数据不受影响）。</span>
-      <RouterLink to="/settings" class="font-medium underline">前往开启</RouterLink>
-    </div>
+    <div v-if="loading && !data" class="py-16 text-center text-[14px] text-[#64748B]">{{ t('dash.loadingFootprints') }}</div>
 
-    <div v-if="error" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-      {{ error }}
-      <button class="ml-3 font-medium underline" @click="load(true)">重试</button>
-    </div>
+    <template v-if="data">
+      <section class="card !p-6" :aria-label="t('dash.overviewAria')" data-activity-brief>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <p class="max-w-3xl text-[15px] leading-[1.8] text-[#1E293B]">{{ data.activity.headline }}</p>
+          <span v-if="data.stale" class="tag-muted">{{ t('dash.staleResult') }}</span>
+        </div>
 
-    <!-- 线索复盘 -->
-    <section class="card overflow-hidden border-blue-100 bg-gradient-to-br from-white via-blue-50/30 to-indigo-50/30 p-6" aria-label="今日线索复盘">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2.5">
-          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-200">
-            <BrainCircuit class="h-5 w-5" />
+        <dl class="mt-5 flex flex-wrap gap-x-14 gap-y-4">
+          <div>
+            <dt class="text-[12px] text-[#475569]">{{ t('dash.todayBrowsing') }}</dt>
+            <dd class="mt-1 text-[26px] leading-[1.3] font-semibold text-[#1E293B]" style="font-variant-numeric: tabular-nums">
+              {{ data.activity.todayPageCount }} <span class="text-[12px] font-normal text-[#475569]">{{ t('dash.pagesUnit') }}</span>
+            </dd>
           </div>
           <div>
-            <h2 class="text-lg font-semibold text-slate-900">今日线索复盘</h2>
-            <p class="text-xs text-slate-500">近 180 天窗口 · 标题 / 检索意图 / 前台停留时长联合分析 · 不读取网页正文</p>
+            <dt class="text-[12px] text-[#475569]">{{ t('dash.todayDwell') }}</dt>
+            <dd class="mt-1 text-[26px] leading-[1.3] font-semibold text-[#1E293B]">
+              {{ data.activity.todayDwellMs >= 60_000 ? formatDuration(data.activity.todayDwellMs) : t('dash.lessThanMin') }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-[12px] text-[#475569]">{{ t('dash.activeTopics7d') }}</dt>
+            <dd class="mt-1 text-[26px] leading-[1.3] font-semibold text-[#1E293B]" style="font-variant-numeric: tabular-nums">
+              {{ data.activity.activeTopicCount }} <span class="text-[12px] font-normal text-[#475569]">{{ t('dash.topicUnit') }}</span>
+            </dd>
+          </div>
+        </dl>
+
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF3F8] pt-4 text-[12px] text-[#64748B]">
+          <span>{{ t('dash.summaryLine', { topics: data.metrics.topicCount, pages: data.metrics.nonSearchCanonicalCount ?? data.metrics.canonicalPageCount }) }}</span>
+          <button class="btn-secondary !h-7 !text-[12px]" :aria-expanded="showFullDigest" data-action="toggle-digest-detail" @click="showFullDigest = !showFullDigest">
+            {{ showFullDigest ? t('dash.hideDigest') : t('dash.showDigest') }}
+          </button>
+        </div>
+        <p v-if="showFullDigest" class="mt-3 max-w-3xl whitespace-pre-line rounded-lg bg-[#F8FAFC] px-4 py-3 text-[13px] leading-[1.8] text-[#475569]">{{ data.digest.summary }}</p>
+      </section>
+
+      <section class="space-y-4" :aria-label="t('dash.topicsAria')">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <h2 class="section-title">{{ t('dash.recentTopics') }}</h2>
+          <RouterLink :to="{ path: '/history', query: { mode: 'topic' } }" class="btn-secondary !h-8 !text-[12px]">{{ t('dash.allTopics') }}</RouterLink>
+        </div>
+
+        <div v-if="data.topics.length" class="divide-y divide-[#E8EEF5] rounded-[12px] border border-[#E8EEF5] bg-white px-5">
+          <div
+            v-for="bundle in data.topics.slice(0, 4)"
+            :key="bundle.topic.key"
+            class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4"
+            data-topic-card
+            data-interest-shift
+          >
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h3 class="article-title">{{ bundle.topic.title }}</h3>
+                <span class="text-[12px]" :class="trendText(bundle.topic.key).color">{{ trendText(bundle.topic.key).text }}</span>
+              </div>
+              <p class="mt-1 text-[12px] text-[#64748B]">
+                {{ t('dash.topicPages', { n: bundle.pages.length }) }} · {{ bundle.topic.keywords.slice(0, 4).join(' / ') }}
+              </p>
+            </div>
+            <button class="btn-soft shrink-0 !h-8 !text-[12px]" :aria-label="t('topicCard.detail')" @click="openTopic(bundle)">{{ t('dash.topicDetail') }}</button>
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2 text-xs">
-          <span class="rounded-lg bg-white/90 px-2.5 py-1 font-medium text-emerald-700 ring-1 ring-emerald-100">重合压缩 {{ reductionPercent }}%</span>
-          <span v-if="insightData" class="rounded-lg bg-white/90 px-2.5 py-1 text-slate-500 ring-1 ring-slate-200">更新于 {{ formatTime(insightData.lastComputedAt) }}</span>
+        <div v-else class="border-t border-b border-[#E8EEF5] py-10 text-center text-[14px] text-[#475569]">
+          <p>{{ t('dash.noTopics') }}</p>
+          <button class="btn-secondary mt-4" @click="importModalOpen = true">{{ t('dash.importBrowserHistory') }}</button>
         </div>
-      </div>
 
-      <div v-if="loading && !insightData" class="mt-5 space-y-2.5">
-        <div class="h-4 w-3/4 animate-pulse rounded bg-blue-100/60" />
-        <div class="h-4 w-2/3 animate-pulse rounded bg-blue-100/60" />
-        <div class="h-4 w-1/2 animate-pulse rounded bg-blue-100/60" />
-      </div>
-      <p v-else-if="insightData" class="mt-4 whitespace-pre-line text-sm leading-7 text-slate-700">{{ insightData.digest.summary }}</p>
+        <p v-if="dismissedCount > 0" class="text-[12px] text-[#64748B]">
+          {{ t('dash.reducedCount', { n: dismissedCount }) }} ·
+          <button class="text-[#3B6EC9] hover:underline" @click="restoreDismissed">{{ t('dash.restoreAll') }}</button>
+        </p>
+      </section>
 
-      <div v-if="insightData && insightData.metrics.topKeywords.length" class="mt-4 flex flex-wrap items-center gap-1.5 border-t border-blue-100/60 pt-4">
-        <span class="mr-1 text-xs font-medium text-slate-500">高频主题词：</span>
-        <span v-for="kw in insightData.metrics.topKeywords.slice(0, 8)" :key="kw" class="rounded-lg bg-white/90 px-2 py-1 text-xs text-slate-600 ring-1 ring-slate-200/80">{{ kw }}</span>
-      </div>
-    </section>
-
-    <!-- 推荐卡片 -->
-    <section aria-label="智能推荐">
-      <div class="mb-3 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <Sparkles class="h-4.5 w-4.5 text-blue-600" />
-          <h2 class="text-base font-semibold text-slate-900">个性化线索推荐</h2>
-          <span class="text-xs text-slate-400">每张卡片均给出可解释依据，支持反馈</span>
+      <section v-if="leadCards.length" class="space-y-5" :aria-label="t('dash.leadsTitle')">
+        <div class="flex items-baseline justify-between gap-4">
+          <h2 class="section-title">{{ t('dash.leadsTitle') }}</h2>
+          <span class="text-[12px] text-[#64748B]">{{ t('dash.leadsSub') }}</span>
         </div>
-      </div>
-
-      <div v-if="insightData && insightData.cards.length" class="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <InsightCardView v-for="card in insightData.cards" :key="card.id" :card="card" @action="handleCardAction" @changed="load(false)" />
-      </div>
-      <div v-else class="card p-6 text-center text-sm text-slate-500">
-        <p>{{ loading ? '正在分析本地历史…' : '数据量较少时暂无法形成推荐。浏览一些网页或点击上方「导入浏览器历史」，即可生成继续研究、未解决检索与遗忘拾遗建议。' }}</p>
-      </div>
-    </section>
-
-    <!-- 主题卡片 -->
-    <section aria-label="研究主题">
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <Layers class="h-4.5 w-4.5 text-blue-600" />
-          <h2 class="text-base font-semibold text-slate-900">正在研究的主题</h2>
-          <span v-if="insightData" class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{{ insightData.topics.filter((t) => t.topic.status !== 'archived').length }}</span>
+        <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <InsightCard v-for="card in leadCards" :key="card.type" :card="card" @action="onCardAction" @changed="load(false)" />
         </div>
-        <div class="flex items-center gap-3 text-sm">
-          <button v-if="dismissedCount > 0" class="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-blue-600" @click="restoreDismissed">
-            <RotateCcw class="h-3.5 w-3.5" />恢复 {{ dismissedCount }} 个已屏蔽主题推荐
-          </button>
-          <RouterLink to="/history?mode=topic" class="inline-flex items-center gap-1 font-medium text-blue-600 hover:text-blue-700">
-            按主题查看全部 <ArrowRight class="h-4 w-4" />
+      </section>
+
+      <section v-if="reviewPages.length" class="space-y-4" :aria-label="t('dash.reviewTitle')">
+        <h2 class="section-title">{{ t('dash.reviewTitle') }}</h2>
+        <div class="rounded-[12px] border border-[#E8EEF5] bg-white px-5">
+          <ul class="divide-y divide-[#E8EEF5]">
+            <li v-for="page in reviewPages" :key="page.url">
+              <button
+                class="group flex w-full items-center justify-between gap-6 py-3.5 text-left"
+                :title="page.url"
+                @click="openOriginalUrl(page.url)"
+              >
+                <div class="min-w-0">
+                  <div class="truncate text-[14px] text-[#1E293B] transition-colors group-hover:text-[#3B6EC9]">{{ page.title }}</div>
+                  <div class="mt-0.5 text-[12px] text-[#64748B]">{{ page.domain }}</div>
+                </div>
+                <span class="shrink-0 text-[12px] text-[#64748B]">{{ formatLastVisit(page.lastVisitTime) }}</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <footer class="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-[#DCE8FC] bg-[#F4F8FE] px-5 py-4" data-discovery-entry>
+        <div>
+          <p class="text-[14px] font-medium text-[#1E293B]">{{ t('dash.footerTitle') }}</p>
+          <p class="mt-0.5 text-[12px] text-[#64748B]">{{ t('dash.footerStats', { rec: externalRecCount, follow: followingCount }) }}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <RouterLink :to="{ path: '/discover', query: { tab: 'following' } }" class="btn-secondary" data-link="open-following">{{ t('dash.followingUpdates') }}</RouterLink>
+          <RouterLink to="/discover" class="btn-primary" data-link="open-discover">
+            {{ t('dash.goDiscover') }} <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.75" />
           </RouterLink>
         </div>
-      </div>
+      </footer>
+    </template>
 
-      <div v-if="visibleTopics.length" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <TopicCard v-for="bundle in visibleTopics" :key="bundle.topic.key" :bundle="bundle" @open="selectedTopicKey = bundle.topic.key" @open-url="openOriginalUrl" />
-      </div>
-      <div v-else class="card p-6 text-center text-sm text-slate-400">暂无聚类主题，积累或导入浏览记录后将自动按研究问题归并。</div>
-    </section>
+    <TopicDetailModal v-if="selectedBundle" :bundle="selectedBundle" @close="selectedBundle = null" @changed="load(true)" />
 
-    <!-- 基础统计概览（次要位置） -->
-    <section aria-label="基础浏览统计" class="space-y-4 pt-2">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-slate-600">基础统计</h2>
-        <span class="text-xs text-slate-400">本地占用空间 {{ formatBytes(stats.databaseSizeBytes) }}</span>
-      </div>
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div class="card p-4">
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-medium text-slate-500">已记录网页</span>
-            <History class="h-4 w-4 text-blue-500" />
-          </div>
-          <div class="mt-2 text-2xl font-semibold text-slate-900">{{ formatNumber(stats.totalRecords) }}</div>
-        </div>
-        <div class="card p-4">
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-medium text-slate-500">累计访问次数</span>
-            <MousePointerClick class="h-4 w-4 text-violet-500" />
-          </div>
-          <div class="mt-2 text-2xl font-semibold text-slate-900">{{ formatNumber(stats.totalVisits) }}</div>
-        </div>
-        <div class="card p-4">
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-medium text-slate-500">今日活跃页面</span>
-            <CalendarDays class="h-4 w-4 text-emerald-500" />
-          </div>
-          <div class="mt-2 text-2xl font-semibold text-slate-900">{{ formatNumber(stats.todayRecords) }}</div>
-        </div>
-        <div class="card p-4">
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-medium text-slate-500">覆盖域名</span>
-            <Layers class="h-4 w-4 text-amber-500" />
-          </div>
-          <div class="mt-2 text-2xl font-semibold text-slate-900">{{ formatNumber(stats.domainCount) }}</div>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        <div class="card overflow-hidden xl:col-span-2">
-          <div class="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-            <div>
-              <h3 class="text-base font-semibold text-slate-900">最近流水记录</h3>
-              <p class="text-xs text-slate-400">原始流水仅保留精简预览，主题视图可减少重合</p>
-            </div>
-            <RouterLink to="/history" class="inline-flex items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-700">
-              查看全部 <ArrowRight class="h-4 w-4" />
-            </RouterLink>
-          </div>
-          <HistoryList :records="recent" :deletable="false" :empty-text="loading ? '正在加载本地数据…' : '还没有记录。开启自动记录后浏览网页，或点击上方导入浏览器历史。'" />
-        </div>
-
-        <div class="space-y-5">
-          <div class="card p-5">
-            <h3 class="text-base font-semibold text-slate-900">高频域名</h3>
-            <div v-if="topDomains.length === 0" class="py-6 text-center text-sm text-slate-400">暂无域名数据</div>
-            <div v-else class="mt-3 space-y-2.5">
-              <div v-for="item in topDomains" :key="item.domain" class="flex items-center justify-between gap-3">
-                <span class="truncate rounded-lg bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">{{ item.domain }}</span>
-                <span class="text-sm font-semibold text-slate-600">{{ item.count }}</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="card border-blue-100 bg-blue-50/40 p-5">
-            <div class="flex items-center gap-2 text-sm font-semibold text-blue-900">
-              <ShieldCheck class="h-4 w-4 text-blue-600" />
-              分析边界与隐私说明
-            </div>
-            <p class="mt-2 text-xs leading-relaxed text-slate-600">
-              主题与推荐完全在本机通过标题、域名、搜索词与前台停留时长计算，不调用外部模型、不上传任何数据，也不读取网页正文。历史记录来源仍受浏览器 History API 机制限制。
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <TopicDetailModal :bundle="selectedBundle" @close="selectedTopicKey = null" @changed="load(false)" />
-
-    <Teleport to="body">
-      <div v-if="showImportModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-4 backdrop-blur-[1px]" @click.self="!importing && (showImportModal = false)">
-        <div class="card w-full max-w-md p-6 shadow-xl">
-          <div class="flex items-start justify-between">
-            <div>
-              <h3 class="text-lg font-semibold text-slate-900">导入已有浏览器历史</h3>
-              <p class="mt-1 text-sm text-slate-500">从浏览器 History API 读取历史记录并合并到本地数据库。</p>
-            </div>
-            <button class="rounded-lg p-1 text-slate-400 hover:bg-slate-100" :disabled="importing" aria-label="关闭" @click="showImportModal = false">
-              <X class="h-5 w-5" />
-            </button>
-          </div>
-          <label class="mt-5 block text-sm font-medium text-slate-700">导入时间范围</label>
-          <select v-model.number="importDays" class="input mt-2 w-full" :disabled="importing">
-            <option :value="7">最近 7 天</option>
-            <option :value="30">最近 30 天</option>
-            <option :value="90">最近 90 天（默认）</option>
-            <option :value="180">最近 180 天</option>
-            <option :value="365">最近 365 天</option>
-            <option :value="0">浏览器保留的全部历史</option>
+    <div v-if="importModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-4" role="dialog" aria-modal="true" :aria-label="t('dash.importBrowserHistory')">
+      <div class="w-full max-w-md rounded-[10px] border border-[#E8EEF5] bg-white p-6" style="box-shadow: 0 12px 32px rgba(37,37,37,0.08)">
+        <h3 class="section-title">{{ t('dash.importModalTitle') }}</h3>
+        <p class="mt-2 text-[13px] leading-[1.8] text-[#475569]">
+          {{ t('dash.importModalDesc') }}
+        </p>
+        <label class="mt-4 flex items-center justify-between text-[13px] text-[#475569]">
+          {{ t('dash.importRange') }}
+          <select v-model="importDays" class="input !w-32 !text-[13px]">
+            <option :value="30">{{ t('dash.last30Days') }}</option>
+            <option :value="90">{{ t('dash.last90Days') }}</option>
+            <option :value="365">{{ t('dash.lastYear') }}</option>
+            <option :value="null">{{ t('dash.allHistory') }}</option>
           </select>
-          <p class="mt-3 text-xs leading-relaxed text-slate-500">
-            相同 URL 会自动合并访问次数与时间，不会生成重复记录；设置中排除的域名不会被导入。浏览器可能只保留部分历史，具体范围以浏览器实现为准。
-          </p>
-          <div class="mt-6 flex justify-end gap-2.5">
-            <button class="btn-secondary" :disabled="importing" @click="showImportModal = false">取消</button>
-            <button class="btn-primary" :disabled="importing" @click="runImport">{{ importing ? '正在读取并合并…' : '开始导入' }}</button>
-          </div>
+        </label>
+        <p v-if="importResultText" class="mt-3 rounded-md bg-[#F3F6FB] px-3 py-2 text-[12px] leading-[1.8] text-[#5E5D56]" role="status">{{ importResultText }}</p>
+        <div class="mt-6 flex justify-end gap-2">
+          <button class="btn-secondary" :disabled="importing" @click="importModalOpen = false">{{ t('common.close') }}</button>
+          <button class="btn-primary" :disabled="importing" @click="runImportBrowserHistory">{{ importing ? t('dash.importing') : t('dash.startImport') }}</button>
         </div>
       </div>
-    </Teleport>
+    </div>
   </div>
 </template>

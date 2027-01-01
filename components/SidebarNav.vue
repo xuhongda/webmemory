@@ -1,94 +1,80 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import {
-  LayoutDashboard,
-  History,
-  Search,
-  DatabaseBackup,
-  Settings,
-  ShieldCheck,
-  X,
-  HardDrive,
-} from 'lucide-vue-next';
+import { LayoutDashboard, History, Compass, Settings, X, ShieldCheck } from 'lucide-vue-next';
 import type { AppSettings } from '../types';
+import { trackingService } from '../services/trackingService';
+import { t } from '../i18n';
 
-const props = defineProps<{
+defineProps<{
   mobileOpen: boolean;
   settings: AppSettings;
 }>();
 const emit = defineEmits<{ close: [] }>();
 const route = useRoute();
 
-const navItems = [
-  { to: '/dashboard', label: 'Dashboard', sub: '今日简报', icon: LayoutDashboard },
-  { to: '/history', label: 'History', sub: '历史记录', icon: History },
-  { to: '/search', label: 'Search', sub: '全文搜索', icon: Search },
-  { to: '/backup', label: 'Backup', sub: '导入与备份', icon: DatabaseBackup },
-  { to: '/settings', label: 'Settings', sub: '系统设置', icon: Settings },
-];
+const navItems = computed(() => [
+  { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
+  { to: '/history', label: t('nav.history'), icon: History },
+  { to: '/discover', label: t('nav.discover'), icon: Compass },
+  { to: '/settings', label: t('nav.settings'), icon: Settings },
+]);
 
-const isActive = (path: string) => route.path === path;
-const statusText = computed(() => (props.settings.recordingEnabled ? '自动记录已开启' : '自动记录已暂停'));
+const unreadUpdates = ref(0);
+async function loadUnread() {
+  try {
+    unreadUpdates.value = await trackingService.repository.countUnreadUpdates();
+  } catch {
+    unreadUpdates.value = 0;
+  }
+}
+onMounted(loadUnread);
+watch(() => route.fullPath, loadUnread);
+
+const isActive = (path: string) => route.path === path || (path === '/settings' && route.path === '/backup');
 </script>
 
 <template>
-  <div
-    v-if="mobileOpen"
-    class="fixed inset-0 z-30 bg-slate-900/30 backdrop-blur-[1px] lg:hidden"
-    @click="emit('close')"
-  />
+  <div v-if="mobileOpen" class="fixed inset-0 z-30 bg-black/15 lg:hidden" @click="emit('close')" />
   <aside
-    class="fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:static lg:translate-x-0"
+    class="fixed inset-y-0 left-0 z-40 flex w-[216px] shrink-0 flex-col border-r border-[#E8EEF5] bg-white px-5 pt-7 pb-6 transition-transform duration-200 lg:static lg:translate-x-0"
     :class="mobileOpen ? 'translate-x-0' : '-translate-x-full'"
   >
-    <div class="flex items-center justify-between px-5 pt-6 pb-5">
-      <div class="flex items-center gap-3">
-        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-lg font-bold text-white shadow-sm shadow-blue-200">
-          W
-        </div>
-        <div>
-          <div class="text-lg font-semibold tracking-tight text-slate-900">WebMemory</div>
-          <div class="text-xs text-slate-400">个人网页浏览记忆</div>
-        </div>
+    <div class="flex items-center justify-between pb-8">
+      <div class="flex items-baseline gap-1.5 text-[17px] text-[#1E293B]" style="font-weight: 650; letter-spacing: -0.02em">
+        <span>WebMemory</span>
+        <span class="text-[#3B6EC9]">·</span>
       </div>
-      <button class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label="关闭导航" @click="emit('close')">
-        <X class="h-5 w-5" />
+      <button class="rounded-md p-1 text-[#475569] hover:bg-[#F3F6FB] lg:hidden" :aria-label="t('nav.close')" @click="emit('close')">
+        <X class="h-4 w-4" :stroke-width="1.75" />
       </button>
     </div>
 
-    <nav class="flex-1 space-y-1.5 px-3">
+    <nav class="flex-1 space-y-1" :aria-label="t('nav.main')">
       <RouterLink
         v-for="item in navItems"
         :key="item.to"
         :to="item.to"
-        class="group flex items-center gap-3 rounded-xl px-3 py-2.5 transition"
-        :class="isActive(item.to) ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'"
+        class="flex h-[42px] items-center gap-2.5 rounded-[8px] px-3 text-[13px] font-medium transition-colors duration-120"
+        :class="isActive(item.to) ? 'bg-[#EBF3FE] text-[#3B6EC9]' : 'text-[#5E5D56] hover:bg-[#F3F6FB] hover:text-[#1E293B]'"
         @click="emit('close')"
       >
-        <component :is="item.icon" class="h-5 w-5 shrink-0" :class="isActive(item.to) ? 'text-blue-600' : 'text-slate-400 group-hover:text-slate-600'" />
-        <div class="min-w-0">
-          <div class="text-sm font-medium">{{ item.label }}</div>
-          <div class="text-[11px]" :class="isActive(item.to) ? 'text-blue-500/80' : 'text-slate-400'">{{ item.sub }}</div>
-        </div>
+        <component :is="item.icon" class="h-[17px] w-[17px] shrink-0" :stroke-width="1.75" />
+        <span class="flex-1">{{ item.label }}</span>
+        <span
+          v-if="item.to === '/discover' && unreadUpdates > 0"
+          class="rounded px-1.5 text-[11px] font-medium leading-5 text-[#3B6EC9] bg-[#EBF3FE]"
+          :title="t('nav.unreadUpdates')"
+        >{{ unreadUpdates > 99 ? '99+' : unreadUpdates }}</span>
       </RouterLink>
     </nav>
 
-    <div class="space-y-3 p-4">
-      <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-        <div class="flex items-center gap-2 text-xs font-medium text-slate-700">
-          <span class="h-2 w-2 rounded-full" :class="settings.recordingEnabled ? 'bg-emerald-500' : 'bg-amber-500'" />
-          {{ statusText }}
-        </div>
-        <div class="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500">
-          <HardDrive class="h-3.5 w-3.5" />
-          数据仅保存在当前浏览器
-        </div>
+    <div class="border-t border-[#E8EEF5] pt-4">
+      <div class="flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium text-[#1E293B]">
+        <ShieldCheck class="h-4 w-4 shrink-0 text-[#3B6EC9]" :stroke-width="1.75" />
+        <span>{{ t('nav.privacyBadge') }}</span>
       </div>
-      <div class="flex items-center gap-1.5 px-1 text-[11px] text-slate-400">
-        <ShieldCheck class="h-3.5 w-3.5 text-emerald-500" />
-        不上传 · 无账号 · 本地优先
-      </div>
+      <p class="mt-1 whitespace-nowrap pl-[22px] text-[11px] text-[#64748B]">{{ t('nav.privacySub') }}</p>
     </div>
   </aside>
 </template>

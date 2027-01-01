@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-vue-next';
 import { toasts, removeToast } from '../app/state';
+import { t } from '../i18n';
 </script>
 
 <template>
@@ -16,7 +17,7 @@ import { toasts, removeToast } from '../app/state';
         <AlertCircle v-else-if="toast.type === 'error'" class="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
         <Info v-else class="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
         <div class="flex-1 leading-relaxed text-slate-700">{{ toast.message }}</div>
-        <button class="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="关闭提示" @click="removeToast(toast.id)">
+        <button class="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" :aria-label="t('common.close')" @click="removeToast(toast.id)">
           <X class="h-4 w-4" />
         </button>
       </div>

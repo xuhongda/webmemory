@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
-import { RouterLink } from 'vue-router';
-import { Plus, Trash2, ShieldCheck, Database, Download, Upload, HardDrive, X, RefreshCw } from 'lucide-vue-next';
+import { useRoute } from 'vue-router';
+import { Plus, Trash2, ShieldCheck, HardDrive, X, RefreshCw } from 'lucide-vue-next';
 import type { AppSettings, HistoryStats } from '../types';
 import { DEFAULT_SETTINGS } from '../types';
 import { DEXIE_LIBRARY_VERSION } from '../database/db';
@@ -10,8 +10,12 @@ import { historyService } from '../services/historyService';
 import { importBrowserHistory } from '../services/browserImportService';
 import { pushToast, refreshData, refreshTick } from '../app/state';
 import { formatBytes, formatNumber } from '../utils/format';
+import { t } from '../i18n';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import BackupView from './BackupView.vue';
 
+const route = useRoute();
+const backupAnchor = ref<HTMLElement | null>(null);
 const settings = ref<AppSettings>({ ...DEFAULT_SETTINGS });
 const stats = ref<HistoryStats>({ totalRecords: 0, totalVisits: 0, todayRecords: 0, domainCount: 0, databaseSizeBytes: null });
 const domainInput = ref('');
@@ -31,7 +35,7 @@ async function load() {
     stats.value = nextStats;
     if (navigator.storage?.persisted) storagePersisted.value = await navigator.storage.persisted();
   } catch (err) {
-    pushToast('error', `读取设置失败：${err instanceof Error ? err.message : String(err)}`);
+    pushToast('error', t('settings.loadFailed', { msg: err instanceof Error ? err.message : String(err) }));
   }
 }
 
@@ -40,9 +44,9 @@ async function toggleAttentionTracking() {
   busyAttention.value = true;
   try {
     settings.value = await settingsService.setAttentionTracking(!settings.value.attentionTrackingEnabled);
-    pushToast('success', settings.value.attentionTrackingEnabled ? '已开启前台停留时长统计。' : '已关闭前台停留时长统计。');
+    pushToast('success', settings.value.attentionTrackingEnabled ? t('settings.attentionOnToast') : t('settings.attentionOffToast'));
   } catch (err) {
-    pushToast('error', `更新设置失败：${err instanceof Error ? err.message : String(err)}`);
+    pushToast('error', t('settings.updateFailed', { msg: err instanceof Error ? err.message : String(err) }));
   } finally {
     busyAttention.value = false;
   }
@@ -52,9 +56,9 @@ async function toggleRecording() {
   busySetting.value = true;
   try {
     settings.value = await settingsService.toggleRecording(!settings.value.recordingEnabled);
-    pushToast('success', settings.value.recordingEnabled ? '已开启自动浏览记录。' : '已暂停自动浏览记录。');
+    pushToast('success', settings.value.recordingEnabled ? t('settings.recOnToast') : t('settings.recOffToast'));
   } catch (err) {
-    pushToast('error', `更新设置失败：${err instanceof Error ? err.message : String(err)}`);
+    pushToast('error', t('settings.updateFailed', { msg: err instanceof Error ? err.message : String(err) }));
   } finally {
     busySetting.value = false;
   }
@@ -65,7 +69,7 @@ async function addDomain() {
   try {
     settings.value = await settingsService.addExcludedDomain(domainInput.value);
     domainInput.value = '';
-    pushToast('success', '已加入排除域名列表。');
+    pushToast('success', t('settings.excludeAdded'));
   } catch (err) {
     pushToast('error', err instanceof Error ? err.message : String(err));
   }
@@ -74,9 +78,9 @@ async function addDomain() {
 async function removeDomain(domain: string) {
   try {
     settings.value = await settingsService.removeExcludedDomain(domain);
-    pushToast('success', `已移除 ${domain} 的排除规则（已保存的历史不会自动删除）。`);
+    pushToast('success', t('settings.excludeRemoved', { domain }));
   } catch (err) {
-    pushToast('error', `移除失败：${err instanceof Error ? err.message : String(err)}`);
+    pushToast('error', t('settings.removeFailed', { msg: err instanceof Error ? err.message : String(err) }));
   }
 }
 
@@ -84,10 +88,10 @@ async function runBrowserImport() {
   importing.value = true;
   try {
     const result = await importBrowserHistory(importDays.value === 0 ? null : importDays.value);
-    pushToast('success', `导入完成：读取 ${result.fetched} 条，新增 ${result.added} 条，更新 ${result.updated} 条，排除 ${result.skippedExcluded} 条。`, 6500);
+    pushToast('success', t('settings.importResult', { fetched: result.fetched, added: result.added, updated: result.updated, skipped: result.skippedExcluded }), 6500);
     refreshData();
   } catch (err) {
-    pushToast('error', `浏览器历史导入失败：${err instanceof Error ? err.message : String(err)}`, 6500);
+    pushToast('error', t('settings.importFailed', { msg: err instanceof Error ? err.message : String(err) }), 6500);
   } finally {
     importing.value = false;
   }
@@ -98,10 +102,10 @@ async function clearAll() {
   try {
     await historyService.clearAll();
     clearDialogOpen.value = false;
-    pushToast('success', '已清除 WebMemory 中的全部浏览记录（系统设置保留）。');
+    pushToast('success', t('settings.clearSuccess'));
     refreshData();
   } catch (err) {
-    pushToast('error', `清除失败：${err instanceof Error ? err.message : String(err)}`);
+    pushToast('error', t('settings.clearFailed', { msg: err instanceof Error ? err.message : String(err) }));
   } finally {
     clearing.value = false;
   }
@@ -110,28 +114,35 @@ async function clearAll() {
 async function requestPersistence() {
   storageBusy.value = true;
   try {
-    if (!navigator.storage?.persist) throw new Error('当前浏览器不支持持久化存储申请接口。');
+    if (!navigator.storage?.persist) throw new Error(t('settings.persistUnsupported'));
     storagePersisted.value = await navigator.storage.persist();
     pushToast(
       storagePersisted.value ? 'success' : 'info',
-      storagePersisted.value ? '浏览器已授权持久化存储，降低磁盘紧张时被自动清理的风险。' : '浏览器未授予持久化存储，数据仍保存在本地，建议定期导出备份。',
+      storagePersisted.value ? t('settings.persistGranted') : t('settings.persistDenied'),
     );
   } catch (err) {
-    pushToast('error', `申请持久化存储失败：${err instanceof Error ? err.message : String(err)}`);
+    pushToast('error', t('settings.persistFailed', { msg: err instanceof Error ? err.message : String(err) }));
   } finally {
     storageBusy.value = false;
   }
 }
 
-onMounted(load);
+function scrollToBackup() {
+  backupAnchor.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+onMounted(() => {
+  void load();
+  if (route.query.section === 'import') window.setTimeout(scrollToBackup, 200);
+});
 watch(refreshTick, load);
 </script>
 
 <template>
   <div class="space-y-6">
     <div>
-      <h1 class="page-title">系统设置</h1>
-      <p class="muted mt-1">控制自动采集、隐私排除规则、数据清理与本地存储。</p>
+      <h1 class="page-title">{{ t('settings.title') }}</h1>
+      <p class="muted mt-1">{{ t('settings.subtitle') }}</p>
     </div>
 
     <div class="card p-6">
@@ -139,13 +150,13 @@ watch(refreshTick, load);
         <div class="flex items-start gap-3">
           <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><ShieldCheck class="h-5 w-5" /></div>
           <div>
-            <h2 class="text-base font-semibold text-slate-900">自动浏览记录</h2>
-            <p class="mt-1 text-sm text-slate-500">开启后后台自动监听新访问网页，并每 1 分钟执行一次增量对账以补齐延迟生成的网页标题并防止休眠遗漏。</p>
+            <h2 class="text-base font-semibold text-slate-900">{{ t('settings.autoRecTitle') }}</h2>
+            <p class="mt-1 text-sm text-slate-500">{{ t('settings.autoRecDesc') }}</p>
           </div>
         </div>
         <button
           role="switch"
-          aria-label="自动浏览记录"
+          :aria-label="t('settings.autoRecAria')"
           :aria-checked="settings.recordingEnabled"
           class="relative inline-flex h-7 w-12 cursor-pointer items-center rounded-full transition"
           :class="settings.recordingEnabled ? 'bg-blue-600' : 'bg-slate-300'"
@@ -158,14 +169,14 @@ watch(refreshTick, load);
 
       <div class="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5">
         <div>
-          <h3 class="text-sm font-semibold text-slate-900">前台停留时长估算（用于价值分与深度阅读分析）</h3>
+          <h3 class="text-sm font-semibold text-slate-900">{{ t('settings.attentionTitle') }}</h3>
           <p class="mt-1 text-xs leading-relaxed text-slate-500">
-            结合当前活动标签页、窗口焦点与系统空闲状态（60 秒无操作视为离开）估算有效阅读时间。数据只写入本地记录的 totalDwellMs 字段。
+            {{ t('settings.attentionDesc') }}
           </p>
         </div>
         <button
           role="switch"
-          aria-label="前台停留时长估算"
+          :aria-label="t('settings.attentionAria')"
           :aria-checked="settings.attentionTrackingEnabled"
           class="relative inline-flex h-7 w-12 cursor-pointer items-center rounded-full transition"
           :class="settings.attentionTrackingEnabled ? 'bg-blue-600' : 'bg-slate-300'"
@@ -177,86 +188,75 @@ watch(refreshTick, load);
       </div>
 
       <div class="mt-6 border-t border-slate-100 pt-5">
-        <label class="block text-sm font-semibold text-slate-900">排除指定域名</label>
-        <p class="mt-1 text-xs text-slate-500">匹配域名及其子域名。例如添加 example.com 会同时排除 news.example.com；暂停排除只影响后续采集。</p>
+        <label class="block text-sm font-semibold text-slate-900">{{ t('settings.excludeTitle') }}</label>
+        <p class="mt-1 text-xs text-slate-500">{{ t('settings.excludeDesc') }}</p>
         <form class="mt-3 flex flex-wrap gap-2" @submit.prevent="addDomain">
-          <input v-model="domainInput" class="input min-w-56 flex-1" placeholder="输入域名，例如 example.com" aria-label="排除域名" />
-          <button type="submit" class="btn-primary"><Plus class="h-4 w-4" />添加排除</button>
+          <input v-model="domainInput" class="input min-w-56 flex-1" :placeholder="t('settings.domainPlaceholder')" :aria-label="t('settings.domainAria')" />
+          <button type="submit" class="btn-primary"><Plus class="h-4 w-4" />{{ t('settings.addExclude') }}</button>
         </form>
         <div v-if="settings.excludedDomains.length > 0" class="mt-3 flex flex-wrap gap-2">
           <span v-for="domain in settings.excludedDomains" :key="domain" class="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-700">
             {{ domain }}
-            <button class="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-red-600" :aria-label="`移除 ${domain}`" @click="removeDomain(domain)">
+            <button class="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-red-600" :aria-label="t('settings.removeDomainAria', { domain })" @click="removeDomain(domain)">
               <X class="h-3.5 w-3.5" />
             </button>
           </span>
         </div>
-        <p v-else class="mt-3 text-xs text-slate-400">当前没有排除域名。</p>
+        <p v-else class="mt-3 text-xs text-slate-400">{{ t('settings.noExcluded') }}</p>
       </div>
     </div>
 
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <div class="card p-6">
-        <div class="flex items-center gap-2 text-base font-semibold text-slate-900">
-          <RefreshCw class="h-4.5 w-4.5 text-blue-600" />
-          浏览器历史初始化导入
+    <div ref="backupAnchor" class="space-y-4">
+      <div class="card flex flex-wrap items-center justify-between gap-4 p-5">
+        <div class="min-w-[240px] flex-1">
+          <h2 class="text-base font-semibold text-slate-900">{{ t('settings.importTitle') }}</h2>
+          <p class="mt-1 text-xs leading-relaxed text-slate-500">{{ t('settings.importDesc') }}</p>
         </div>
-        <p class="mt-2 text-sm leading-relaxed text-slate-500">读取 Chrome / Edge 已有历史并合并。数据范围受浏览器历史保留策略限制。</p>
-        <div class="mt-4 flex flex-wrap gap-2">
-          <select v-model.number="importDays" class="input flex-1" :disabled="importing" aria-label="导入范围">
-            <option :value="7">最近 7 天</option>
-            <option :value="30">最近 30 天</option>
-            <option :value="90">最近 90 天</option>
-            <option :value="365">最近 1 年</option>
-            <option :value="0">全部可用历史</option>
+        <div class="flex flex-wrap items-center gap-2">
+          <select v-model.number="importDays" class="input !w-36" :disabled="importing" :aria-label="t('settings.importRangeAria')">
+            <option :value="7">{{ t('settings.last7Days') }}</option>
+            <option :value="30">{{ t('settings.last30Days') }}</option>
+            <option :value="90">{{ t('settings.last90Days') }}</option>
+            <option :value="365">{{ t('settings.lastYear') }}</option>
+            <option :value="0">{{ t('settings.allAvailable') }}</option>
           </select>
-          <button class="btn-primary" :disabled="importing" @click="runBrowserImport">{{ importing ? '导入中…' : '立即导入' }}</button>
+          <button class="btn-secondary" :disabled="importing" @click="runBrowserImport"><RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': importing }" />{{ importing ? t('settings.importing') : t('settings.import') }}</button>
+          <button class="btn-danger-ghost ml-2" @click="clearDialogOpen = true"><Trash2 class="h-4 w-4" />{{ t('settings.clearAll') }}</button>
         </div>
       </div>
 
-      <div class="card p-6">
-        <div class="flex items-center gap-2 text-base font-semibold text-slate-900">
-          <Database class="h-4.5 w-4.5 text-blue-600" />
-          备份、导入与清理
-        </div>
-        <p class="mt-2 text-sm text-slate-500">定期导出 JSON 或 ZIP 备份，防止浏览器清理本地数据造成丢失。</p>
-        <div class="mt-4 flex flex-wrap gap-2">
-          <RouterLink to="/backup" class="btn-primary"><Download class="h-4 w-4" />数据导出</RouterLink>
-          <RouterLink :to="{ path: '/backup', query: { section: 'import' } }" class="btn-secondary"><Upload class="h-4 w-4" />数据导入</RouterLink>
-          <button class="btn-danger-ghost ml-auto" @click="clearDialogOpen = true"><Trash2 class="h-4 w-4" />清除全部记录</button>
-        </div>
-      </div>
+      <BackupView embedded />
     </div>
 
     <div class="card p-6">
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div class="flex items-center gap-2 text-base font-semibold text-slate-900">
           <HardDrive class="h-4.5 w-4.5 text-blue-600" />
-          数据库与本地存储
+          {{ t('settings.dbTitle') }}
         </div>
         <button class="btn-secondary" :disabled="storageBusy || storagePersisted === true" @click="requestPersistence">
-          {{ storagePersisted ? '已获得持久化存储保护' : storageBusy ? '申请中…' : '申请持久化存储保护' }}
+          {{ storagePersisted ? t('settings.persistProtected') : storageBusy ? t('settings.persistRequesting') : t('settings.persistRequest') }}
         </button>
       </div>
       <dl class="mt-4 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-6">
-        <div><dt class="text-xs text-slate-400">数据库名</dt><dd class="mt-1 font-medium text-slate-700">{{ info.databaseName }}</dd></div>
-        <div><dt class="text-xs text-slate-400">数据库 Schema</dt><dd class="mt-1 font-medium text-slate-700">v{{ info.schemaVersion }}</dd></div>
+        <div><dt class="text-xs text-slate-400">{{ t('settings.dbName') }}</dt><dd class="mt-1 font-medium text-slate-700">{{ info.databaseName }}</dd></div>
+        <div><dt class="text-xs text-slate-400">Schema</dt><dd class="mt-1 font-medium text-slate-700">v{{ info.schemaVersion }}</dd></div>
         <div><dt class="text-xs text-slate-400">Dexie.js</dt><dd class="mt-1 font-medium text-slate-700">v{{ DEXIE_LIBRARY_VERSION }}</dd></div>
-        <div><dt class="text-xs text-slate-400">历史记录数</dt><dd class="mt-1 font-medium text-slate-700">{{ formatNumber(stats.totalRecords) }}</dd></div>
-        <div><dt class="text-xs text-slate-400">数据表</dt><dd class="mt-1 font-medium text-slate-700">{{ info.tables.join(', ') }}</dd></div>
-        <div><dt class="text-xs text-slate-400">本地占用</dt><dd class="mt-1 font-medium text-slate-700">{{ formatBytes(stats.databaseSizeBytes) }}</dd></div>
+        <div><dt class="text-xs text-slate-400">{{ t('settings.historyCount') }}</dt><dd class="mt-1 font-medium text-slate-700">{{ formatNumber(stats.totalRecords) }}</dd></div>
+        <div><dt class="text-xs text-slate-400">{{ t('settings.dbTables') }}</dt><dd class="mt-1 font-medium text-slate-700">{{ info.tables.join(', ') }}</dd></div>
+        <div><dt class="text-xs text-slate-400">{{ t('settings.localUsage') }}</dt><dd class="mt-1 font-medium text-slate-700">{{ formatBytes(stats.databaseSizeBytes) }}</dd></div>
       </dl>
       <p class="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
         <ShieldCheck class="h-3.5 w-3.5 text-emerald-500" />
-        隐私承诺：不上传浏览记录、不调用外部 AI API、不要求注册账号。
+        {{ t('settings.privacyPromise') }}
       </p>
     </div>
 
     <ConfirmDialog
       :open="clearDialogOpen"
-      title="清除全部本地浏览记录？"
-      :description="`当前数据库中的 ${stats.totalRecords} 条浏览记录将被永久删除，域名排除等设置会保留。此操作不可撤销，请先导出备份！`"
-      confirm-text="确认全部清除"
+      :title="t('settings.clearDialogTitle')"
+      :description="t('settings.clearDialogDesc', { n: stats.totalRecords })"
+      :confirm-text="t('settings.confirmClearAll')"
       danger
       :loading="clearing"
       @cancel="clearDialogOpen = false"

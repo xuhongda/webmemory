@@ -35,6 +35,17 @@ export interface SearchPageResult {
   elapsedMs: number;
 }
 
+export type SearchMode = 'keyword' | 'semantic';
+
+/**
+ * 语义检索预留接口：后续接入纯本地向量/嵌入模型时实现此接口即可，无需改动页面或索引逻辑。
+ * candidates 已完成域名与日期过滤；实现方只需返回按相关度排序后的候选子集或完整列表。
+ */
+export interface SemanticSearchProvider {
+  readonly id: string;
+  search(query: string, candidates: HistoryRecord[]): Promise<HistoryRecord[]> | HistoryRecord[];
+}
+
 export function tokenizeForIndex(text: string): string[] {
   const tokens = new Set<string>();
   const segments = text.toLowerCase().match(/[\u4e00-\u9fff]+|[a-z0-9]+(?:[._:/-][a-z0-9]+)*/g) ?? [];
@@ -113,8 +124,17 @@ export class HistorySearchService {
   private index: MiniSearch<IndexedDocument> | null = null;
   private buildPromise: Promise<void> | null = null;
   private indexedAt = 0;
+  private semanticProvider: SemanticSearchProvider | null = null;
 
   constructor(private readonly provider: SearchDataProvider = historyService) {}
+
+  setSemanticProvider(provider: SemanticSearchProvider | null): void {
+    this.semanticProvider = provider;
+  }
+
+  getSemanticProvider(): SemanticSearchProvider | null {
+    return this.semanticProvider;
+  }
 
   get size(): number {
     return this.index?.documentCount ?? 0;
@@ -170,7 +190,7 @@ export class HistorySearchService {
     }
   }
 
-  async search(filters: SearchFilters, page: SearchPageOptions = {}): Promise<SearchPageResult> {
+  async search(filters: SearchFilters & { mode?: SearchMode }, page: SearchPageOptions = {}): Promise<SearchPageResult> {
     const start = performance.now();
     const offset = Math.max(0, page.offset ?? 0);
     const limit = Math.min(Math.max(1, page.limit ?? 50), 500);
@@ -182,6 +202,17 @@ export class HistorySearchService {
       (!domain || record.domain === domain) &&
       (startTime === undefined || record.lastVisitTime >= startTime) &&
       (endTime === undefined || record.lastVisitTime <= endTime);
+
+    if (query && filters.mode === 'semantic' && this.semanticProvider) {
+      const candidates = await this.provider.list({ limit: 100_000, sortBy: 'lastVisitTime', sortDirection: 'desc' });
+      const filtered = candidates.items.filter(matchesDateDomain);
+      const ranked = await this.semanticProvider.search(query, filtered);
+      return {
+        items: ranked.slice(offset, offset + limit),
+        total: ranked.length,
+        elapsedMs: performance.now() - start,
+      };
+    }
 
     if (!query) {
       const result = await this.provider.list({
