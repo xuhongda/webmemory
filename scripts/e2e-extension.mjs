@@ -278,7 +278,7 @@ try {
     if (msg.type() === 'error' || msg.type() === 'warning') console.log('[manager-console]', msg.type(), msg.text());
   });
   await managerPage.goto(`${managerUrl}#/dashboard`, { waitUntil: 'networkidle' });
-  await managerPage.getByRole('heading', { name: '今日记忆简报' }).waitFor({ state: 'visible' });
+  await managerPage.getByRole('heading', { name: '我的记忆' }).waitFor({ state: 'visible' });
   assert.equal(await managerPage.locator('nav a').count(), 4, '左侧导航应收敛为 4 个核心入口');
   assert.equal(await managerPage.locator('nav a').filter({ hasText: '全文搜索' }).count(), 0, '全文搜索不再占用侧边栏入口');
   assert.equal(await managerPage.locator('nav a').filter({ hasText: '备份' }).count(), 0, '备份恢复不再单独占用侧边栏入口');
@@ -353,7 +353,7 @@ try {
   await managerPage.locator('[data-topic-card]').first().waitFor({ state: 'visible', timeout: 15_000 });
   console.log('[E2E] ✓ History topic aggregation view verified (including direct reload)');
 
-  // Slim Dashboard entry + Discover tabs: discover / following / preferences.
+  // Slim Dashboard entry + Discover tabs: recommended / following & sources.
   await managerPage.goto(`${managerUrl}#/dashboard`);
   await managerPage.locator('[data-discovery-entry]').waitFor({ state: 'visible', timeout: 15_000 });
   assert.equal(await managerPage.locator('[data-recommendation-card]').count(), 0, '首页不应铺开外部推荐列表');
@@ -361,8 +361,8 @@ try {
   await managerPage.waitForURL(/#\/discover/, { timeout: 10_000 });
   await managerPage.getByRole('heading', { name: '为你发现' }).waitFor({ state: 'visible', timeout: 15_000 });
   assert.equal(await managerPage.locator('nav a').count(), 4, '左侧导航仍应保持 4 个核心入口');
-  assert.equal(await managerPage.getByRole('tablist', { name: '为你发现子模块' }).getByRole('tab').count(), 3, '为你发现应包含推荐内容/关注更新/订阅来源三个子入口');
-  console.log(`[E2E:${browserLabel}] ✓ Slim Dashboard links cleanly to dedicated Discover page with 3 tabs`);
+  assert.equal(await managerPage.getByRole('tablist', { name: '为你发现子模块' }).getByRole('tab').count(), 2, '为你发现应只包含推荐内容/关注与订阅两个子入口');
+  console.log(`[E2E:${browserLabel}] ✓ Slim Dashboard links cleanly to dedicated Discover page with 2 tabs`);
 
   const enableDiscoveryBtn = managerPage.locator('[data-action="enable-discovery"]');
   if (await enableDiscoveryBtn.isVisible()) {
@@ -380,6 +380,17 @@ try {
   await managerPage.getByText(/已关注「本地测试订阅源」/).waitFor({ state: 'visible', timeout: 30_000 });
   await managerPage.locator('[data-follow-item]').filter({ hasText: '本地测试订阅源' }).first().waitFor({ state: 'visible', timeout: 20_000 });
   console.log(`[E2E:${browserLabel}] ✓ Follow input auto-detected RSS feed and added it to unified follow list`);
+
+  // 候选源合并到「关注与订阅」的添加框下方：不再有独立的「订阅来源」tab。
+  const sourceMarket = managerPage.locator('[data-source-market]');
+  if (!(await sourceMarket.isVisible())) {
+    await managerPage.locator('[data-action="toggle-source-market"]').click();
+  }
+  await sourceMarket.waitFor({ state: 'visible', timeout: 10_000 });
+  assert.ok((await managerPage.locator('[data-source-candidate]').count()) > 0, '候选源面板应列出按兴趣挑出的源');
+  await managerPage.locator('[data-action="toggle-source-market"]').click();
+  await sourceMarket.waitFor({ state: 'hidden', timeout: 10_000 });
+  console.log(`[E2E:${browserLabel}] ✓ Source candidates live inside the follow input instead of a duplicate tab`);
 
   await managerPage.getByRole('tab', { name: /推荐内容/ }).click();
   await managerPage.getByText('Alpha Memory 本地检索深度解析').first().waitFor({ state: 'visible', timeout: 30_000 });
@@ -419,7 +430,8 @@ try {
   await managerPage.locator('[data-custom-interest]').filter({ hasText: '向量数据库' }).waitFor({ state: 'visible', timeout: 10_000 });
   console.log(`[E2E:${browserLabel}] ✓ Interest editor sits above the feed and accepts new topics`);
 
-  await managerPage.getByRole('tab', { name: /订阅来源/ }).click();
+  await managerPage.locator('[data-action="toggle-discover-preferences"]').click();
+  await managerPage.locator('#discover-preferences-panel').waitFor({ state: 'visible', timeout: 10_000 });
   assert.equal(
     await managerPage.locator('[role="switch"][data-setting]').count(),
     0,

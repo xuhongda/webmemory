@@ -120,7 +120,11 @@ describe('2.0 discovery precision, dedupe and instant reranking', () => {
 
 describe('2.0 dashboard 10-second activity brief', () => {
   it('summarizes deduped today pages and computes topic share shifts between recent and previous 7 days', async () => {
-    const now = Date.now();
+    // 用例用 now-1h/2h/3h 的访问算「今天」，直接取 Date.now() 在凌晨 0-3 点会跨过零点，
+    // todayPageCount 变成 0（与产品无关的时区依赖假失败）。锚定到当天中午保证稳定。
+    const anchor = new Date();
+    anchor.setHours(12, 0, 0, 0);
+    const now = anchor.getTime();
     const records = [
       rec(1, 'https://milvus.io/a?utm_source=x', 'Milvus 向量数据库文档', now - 2 * 3600_000),
       rec(2, 'https://milvus.io/a', 'Milvus 向量数据库文档', now - 3600_000),

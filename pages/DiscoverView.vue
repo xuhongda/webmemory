@@ -1,27 +1,31 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, Compass, Plus, Trash2 } from 'lucide-vue-next';
-import type { FeedRecord } from '../types';
+import { ArrowLeft, ChevronDown, Compass } from 'lucide-vue-next';
 import { discoveryService } from '../services/discoveryService';
 import { followingService } from '../services/followingService';
 import { requestCrawlPermissions } from '../services/permissionService';
 import { pushToast, refreshTick } from '../app/state';
-import { formatInterval } from '../utils/trackPage';
 import { t } from '../i18n';
 import DiscoverySection from '../components/DiscoverySection.vue';
 import FollowingSection from '../components/FollowingSection.vue';
 import DiscoverInterests from '../components/DiscoverInterests.vue';
 import DiscoverPreferences from '../components/DiscoverPreferences.vue';
 
-type DiscoverTab = 'discover' | 'following' | 'sources';
+/**
+ * 只保留两个一级入口：推荐内容、关注与订阅。
+ * 原来的「订阅来源」是「关注更新」的严格子集（同一个 feeds 集合、同样的开关与删除），
+ * 添加动作还要跳回另一个 tab，属于纯重复入口，已合并进「关注与订阅」的输入框下方。
+ */
+type DiscoverTab = 'discover' | 'following';
 
 const route = useRoute();
 const router = useRouter();
 
 function normalizeTab(value: unknown): DiscoverTab {
   if (value === 'following' || value === 'tracking') return 'following';
-  if (value === 'sources' || value === 'preferences' || value === 'feeds') return 'sources';
+  // 旧链接兼容：订阅来源 / 偏好设置 / 订阅三个历史入口统一落到「关注与订阅」，不留死路由。
+  if (value === 'sources' || value === 'preferences' || value === 'feeds') return 'following';
   return 'discover';
 }
 
@@ -32,8 +36,7 @@ const unreadCount = ref(0);
 const followingDefaultInterval = ref(360);
 const discoveryRefreshKey = ref(0);
 const enablingPermission = ref(false);
-const feedsList = ref<FeedRecord[]>([]);
-const feedsBusy = ref(false);
+const showPreferences = ref(false);
 
 async function loadSummary() {
   try {
@@ -43,7 +46,6 @@ async function loadSummary() {
     ]);
     hasPermission.value = overview.hasPermission;
     enabledSetting.value = overview.enabled;
-    feedsList.value = overview.feeds;
     unreadCount.value = following.unreadCount || overview.stats.unreadUpdates;
     followingDefaultInterval.value = overview.followingDefaultInterval;
   } catch (err) {
@@ -73,34 +75,6 @@ async function enablePermissionAndDiscover() {
     await loadSummary();
   } finally {
     enablingPermission.value = false;
-  }
-}
-
-async function toggleFeedSource(feed: FeedRecord) {
-  if (feedsBusy.value || feed.id === undefined) return;
-  feedsBusy.value = true;
-  try {
-    await discoveryService.toggleFeed(feed.id, !feed.enabled);
-    await loadSummary();
-    discoveryRefreshKey.value += 1;
-  } catch (err) {
-    pushToast('error', err instanceof Error ? err.message : String(err));
-  } finally {
-    feedsBusy.value = false;
-  }
-}
-
-async function removeFeedSource(feed: FeedRecord) {
-  if (feedsBusy.value || feed.id === undefined) return;
-  feedsBusy.value = true;
-  try {
-    await discoveryService.deleteFeed(feed.id);
-    await loadSummary();
-    pushToast('success', t('disc.feedRemoved', { title: feed.title || feed.url }));
-  } catch (err) {
-    pushToast('error', err instanceof Error ? err.message : String(err));
-  } finally {
-    feedsBusy.value = false;
   }
 }
 
@@ -176,15 +150,6 @@ onMounted(loadSummary);
           :class="activeTab === 'following' ? 'bg-[#EBF3FE] text-[#2F5CB0]' : 'bg-[#D8E6F7] text-[#2F5CB0]'"
         >{{ unreadCount }}</span>
       </button>
-      <button
-        role="tab"
-        :aria-selected="activeTab === 'sources'"
-        class="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-medium transition-colors"
-        :class="activeTab === 'sources' ? 'border-[#3B6EC9] text-[#1E293B]' : 'border-transparent text-[#64748B] hover:text-[#1E293B]'"
-        @click="switchTab('sources')"
-      >
-        {{ t('disc.tabSources') }}
-      </button>
     </div>
 
     <div v-if="activeTab === 'discover'" class="space-y-5">
@@ -196,76 +161,33 @@ onMounted(loadSummary);
         @tracked="handleDiscoveryChanged"
         @open-following="switchTab('following')"
       />
+
+      <section class="rounded-[12px] border border-[#E8EEF5] bg-white">
+        <button
+          type="button"
+          class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+          :aria-expanded="showPreferences"
+          aria-controls="discover-preferences-panel"
+          data-action="toggle-discover-preferences"
+          @click="showPreferences = !showPreferences"
+        >
+          <span class="min-w-0">
+            <span class="block text-[13px] font-medium text-[#1E293B]">{{ t('disc.preferencesToggle') }}</span>
+            <span class="mt-0.5 block text-[12px] text-[#64748B]">{{ t('disc.preferencesDesc') }}</span>
+          </span>
+          <ChevronDown class="h-4 w-4 shrink-0 text-[#94A3B8] transition-transform" :class="{ 'rotate-180': showPreferences }" />
+        </button>
+        <div v-if="showPreferences" id="discover-preferences-panel" class="border-t border-[#E8EEF5] px-5 pb-5 pt-4">
+          <DiscoverPreferences @changed="handlePreferencesChanged" />
+        </div>
+      </section>
     </div>
 
     <FollowingSection
-      v-else-if="activeTab === 'following'"
+      v-else
       :default-interval="followingDefaultInterval"
       @changed="loadSummary"
       @tracked-changed="loadSummary"
     />
-
-    <div v-else class="space-y-6">
-      <section class="space-y-4" :aria-label="t('disc.sourcesAria')">
-        <div class="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 class="section-title">{{ t('disc.tabSources') }}</h2>
-            <p class="mt-1 text-[12px] text-[#64748B]">{{ t('disc.sourcesCount', { n: feedsList.length }) }}</p>
-          </div>
-          <button class="btn-secondary" @click="switchTab('following')">
-            <Plus class="h-3.5 w-3.5" :stroke-width="1.75" />
-            {{ t('disc.addSource') }}
-          </button>
-        </div>
-        <div v-if="feedsList.length" class="rounded-[12px] border border-[#E8EEF5] bg-white px-5">
-          <ul class="divide-y divide-[#E8EEF5]">
-            <li v-for="feed in feedsList" :key="feed.id" class="flex flex-wrap items-center justify-between gap-4 py-4">
-              <div class="min-w-0 flex-1">
-                <div class="truncate text-[14px] font-medium text-[#1E293B]">{{ feed.title || feed.url }}</div>
-                <div class="truncate text-[12px] text-[#64748B]">
-                  {{ feed.url }} ·
-                  {{ feed.scheduleMode === 'manual'
-                    ? formatInterval(feed.intervalMinutes ?? 60)
-                    : `${t('follow.autoInterval')} · ${formatInterval(feed.effectiveIntervalMinutes ?? feed.intervalMinutes ?? 60)}` }}
-                </div>
-              </div>
-              <div class="flex items-center gap-3">
-                <button
-                  type="button"
-                  role="switch"
-                  :aria-checked="feed.enabled"
-                  :aria-label="`${t('disc.tabSources')} ${feed.title || feed.url}`"
-                  :disabled="feedsBusy"
-                  class="flex items-center gap-2 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors"
-                  :class="feed.enabled ? 'border-[#D8E6F7] bg-[#F4F8FE] text-[#2F5CB0]' : 'border-[#E8EEF5] bg-[#F8FAFC] text-[#64748B]'"
-                  @click="toggleFeedSource(feed)"
-                >
-                  <span class="relative inline-flex h-4 w-7 items-center rounded-full transition-colors" :class="feed.enabled ? 'bg-[#3B6EC9]' : 'bg-[#CBD5E1]'">
-                    <span class="inline-block h-3 w-3 transform rounded-full bg-white transition" :class="feed.enabled ? 'translate-x-3.5' : 'translate-x-0.5'" />
-                  </span>
-                  {{ feed.enabled ? t('disc.enabled') : t('disc.paused') }}
-                </button>
-                <button
-                  class="btn-danger-ghost !h-8 !px-2.5 !text-[12px]"
-                  :disabled="feedsBusy"
-                  :title="t('disc.remove')"
-                  :aria-label="t('disc.removeFeedAria', { title: feed.title || feed.url })"
-                  @click="removeFeedSource(feed)"
-                >
-                  <Trash2 class="h-3.5 w-3.5" :stroke-width="1.75" />
-                  {{ t('disc.remove') }}
-                </button>
-              </div>
-            </li>
-          </ul>
-        </div>
-        <div v-else class="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-dashed border-[#D6E0EC] bg-white px-5 py-6 text-[13px] text-[#475569]">
-          <span>{{ t('disc.noSources') }}</span>
-          <button class="btn-soft !h-8 !text-[12px]" @click="switchTab('following')">{{ t('disc.addSource') }}</button>
-        </div>
-      </section>
-
-      <DiscoverPreferences @changed="handlePreferencesChanged" />
-    </div>
   </div>
 </template>

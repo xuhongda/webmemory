@@ -9,8 +9,9 @@ import {
   Clock,
   AlertCircle,
   ChevronRight,
+  Sparkles,
 } from 'lucide-vue-next';
-import type { FollowingItem, FollowingOverview, PageUpdateRecord } from '../types';
+import type { FollowingAddResult, FollowingItem, FollowingOverview, PageUpdateRecord } from '../types';
 import { followingService } from '../services/followingService';
 import { trackingService } from '../services/trackingService';
 import { discoveryService } from '../services/discoveryService';
@@ -19,6 +20,9 @@ import { openOriginalUrl, pushToast, refreshData, refreshTick } from '../app/sta
 import { formatInterval } from '../utils/trackPage';
 import { sendTrackedUpdateNotification } from '../utils/notifications';
 import { t } from '../i18n';
+import { DEFAULT_DISCOVERY_SOURCES } from '../services/discoverConfig';
+import { selectSeedSources, type SeedSource } from '../analysis/sourceSelection';
+import type { InterestProfile } from '../analysis/interestProfile';
 import UpdateDetailModal from './UpdateDetailModal.vue';
 import ShareUrlButton from './ShareUrlButton.vue';
 
@@ -33,6 +37,40 @@ const checkingAll = ref(false);
 const checkingIds = ref<number[]>([]);
 const busyKeys = ref<string[]>([]);
 const selectedUpdate = ref<PageUpdateRecord | null>(null);
+
+const showSources = ref(false);
+const profileState = ref<InterestProfile | null>(null);
+const profileLoaded = ref(false);
+const addingSourceUrl = ref<string | null>(null);
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+/** 已订阅源的域名集合：候选源用它判断「已添加」，不靠 URL 全等（抓取后 URL 常被规范化）。 */
+const subscribedHosts = computed(() => {
+  const hosts = new Set<string>();
+  for (const item of overview.value?.items ?? []) {
+    if (item.kind !== 'feed') continue;
+    const host = (item.domain || hostOf(item.url)).toLowerCase().replace(/^www\./, '');
+    if (host) hosts.add(host);
+  }
+  return hosts;
+});
+
+/** 按用户自己的兴趣画像挑候选源；已经订阅过的照常列出但标「已添加」，不再重复添加。 */
+const candidateSources = computed(() =>
+  showSources.value
+    ? selectSeedSources(profileState.value, DEFAULT_DISCOVERY_SOURCES, 8).map((source) => ({
+        source,
+        subscribed: subscribedHosts.value.has(hostOf(source.url)),
+      }))
+    : [],
+);
 
 const hasRecentUpdates = computed(() => (overview.value?.updates.length ?? 0) > 0);
 const defaultIntervalLabel = computed(() => formatInterval(props.defaultInterval ?? 60));
@@ -87,18 +125,34 @@ async function load() {
   }
 }
 
-async function addFollow() {
-  const url = newUrl.value.trim();
-  if (!url || adding.value) return;
+async function loadProfileForSources() {
+  if (profileLoaded.value) return;
+  profileLoaded.value = true;
+  try {
+    profileState.value = await discoveryService.buildProfile();
+  } catch {
+    profileState.value = null;
+  }
+}
+
+/** 候选源只在用户主动点「看看推荐源」时展开，不在聚焦输入框时抢上来。 */
+async function toggleSources() {
+  showSources.value = !showSources.value;
+  if (showSources.value) await loadProfileForSources();
+}
+
+/** 粘贴网址和点选候选源共用这一条添加路径，不再维护两套写入逻辑。 */
+async function addUrl(rawUrl: string): Promise<FollowingAddResult | null> {
+  const url = rawUrl.trim();
+  if (!url || adding.value) return null;
   const granted = await requestCrawlPermissions();
   if (!granted) {
     pushToast('error', t('follow.permNeeded'));
-    return;
+    return null;
   }
   adding.value = true;
   try {
     const result = await followingService.addFollow(url);
-    newUrl.value = '';
     await load();
     emit('trackedChanged');
     if (result.kind === 'feed') {
@@ -118,10 +172,27 @@ async function addFollow() {
     } else {
       pushToast('success', t('follow.followPageToast', { title: result.title.slice(0, 28) }), 5000);
     }
+    return result;
   } catch (err) {
     pushToast('error', err instanceof Error ? err.message : String(err), 6000);
+    return null;
   } finally {
     adding.value = false;
+  }
+}
+
+async function addFollow() {
+  const result = await addUrl(newUrl.value);
+  if (result) newUrl.value = '';
+}
+
+async function addCandidate(source: SeedSource) {
+  if (adding.value || addingSourceUrl.value) return;
+  addingSourceUrl.value = source.url;
+  try {
+    await addUrl(source.url);
+  } finally {
+    addingSourceUrl.value = null;
   }
 }
 
@@ -304,10 +375,48 @@ defineExpose({ reload: load });
             <Plus class="h-4 w-4" />{{ adding ? t('follow.adding') : t('follow.add') }}
           </button>
         </div>
-        <p class="mt-2.5 text-[12px] leading-relaxed text-[#64748B]">
-          {{ t('follow.autoHint', { interval: defaultIntervalLabel }) }}
-        </p>
+        <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+          <p class="min-w-0 text-[12px] leading-relaxed text-[#64748B]">
+            {{ t('follow.autoHint', { interval: defaultIntervalLabel }) }}
+          </p>
+          <button
+            type="button"
+            class="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium text-[#2F5CB0] transition-colors hover:text-[#1E293B]"
+            :aria-expanded="showSources"
+            data-action="toggle-source-market"
+            @click="toggleSources"
+          >
+            <Sparkles class="h-3.5 w-3.5" :stroke-width="1.8" />{{ showSources ? t('follow.marketHide') : t('follow.marketShow') }}
+          </button>
+        </div>
       </form>
+
+      <section v-if="showSources" class="rounded-[12px] border border-[#E8EEF5] bg-white p-4" data-source-market>
+        <p class="text-[12px] leading-relaxed text-[#64748B]">{{ t('follow.marketIntro') }}</p>
+        <ul v-if="candidateSources.length" class="mt-2 divide-y divide-[#E8EEF5]">
+          <li
+            v-for="entry in candidateSources"
+            :key="entry.source.url"
+            class="flex flex-wrap items-center justify-between gap-3 py-2.5"
+            data-source-candidate
+          >
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-[13px] font-medium text-[#1E293B]">{{ entry.source.title }}</div>
+              <div class="truncate text-[11.5px] text-[#64748B]">{{ entry.source.url }}</div>
+            </div>
+            <span v-if="entry.subscribed" class="shrink-0 text-[12px] text-[#94A3B8]">{{ t('follow.marketAdded') }}</span>
+            <button
+              v-else
+              type="button"
+              class="btn-secondary !h-7 shrink-0 !px-2.5 !text-[12px]"
+              :disabled="adding"
+              data-action="add-source-candidate"
+              @click="addCandidate(entry.source)"
+            >{{ addingSourceUrl === entry.source.url ? t('follow.adding') : t('follow.marketAdd') }}</button>
+          </li>
+        </ul>
+        <p v-else class="mt-2 text-[12px] leading-relaxed text-[#64748B]">{{ t('follow.marketEmpty') }}</p>
+      </section>
 
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="text-[13px] text-[#475569]">
