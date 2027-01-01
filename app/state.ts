@@ -1,4 +1,5 @@
 import { reactive, ref } from 'vue';
+import { t } from '../i18n';
 
 export interface ToastItem {
   id: number;
@@ -30,7 +31,7 @@ export function removeToast(id: number): void {
 
 export function openOriginalUrl(url: string): void {
   if (!/^https?:\/\//i.test(url)) {
-    pushToast('error', '仅支持打开 http 或 https 网页。');
+    pushToast('error', t('common.httpOnly'));
     return;
   }
   if (typeof chrome !== 'undefined' && chrome.tabs?.create) {

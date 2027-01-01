@@ -303,11 +303,12 @@ export class HistoryRepository {
   }
 
   async clearAll(): Promise<void> {
-    await this.db.transaction('rw', [this.db.history, this.db.topics, this.db.topicPages, this.db.digests], async () => {
+    await this.db.transaction('rw', [this.db.history, this.db.topics, this.db.topicPages, this.db.digests, this.db.recommendations], async () => {
       await this.table.clear();
       await this.db.topics.clear();
       await this.db.topicPages.clear();
       await this.db.digests.clear();
+      await this.db.recommendations.clear();
     });
   }
 
@@ -326,12 +327,13 @@ export class HistoryRepository {
 
     let imported = 0;
     let merged = 0;
-    await this.db.transaction('rw', [this.db.history, this.db.topics, this.db.topicPages, this.db.digests], async () => {
+    await this.db.transaction('rw', [this.db.history, this.db.topics, this.db.topicPages, this.db.digests, this.db.recommendations], async () => {
       if (mode === 'replace') {
         await this.table.clear();
         await this.db.topics.clear();
         await this.db.topicPages.clear();
         await this.db.digests.clear();
+        await this.db.recommendations.clear();
       }
       for (let start = 0; start < filtered.length; start += CHUNK_SIZE) {
         const chunk = filtered.slice(start, start + CHUNK_SIZE);
@@ -401,6 +403,6 @@ export class HistoryRepository {
   }
 
   getDatabaseInfo() {
-    return { databaseName: DATABASE_NAME, schemaVersion: DATABASE_SCHEMA_VERSION, tables: ['history', 'settings', 'topics', 'topicPages', 'digests'] };
+    return { databaseName: DATABASE_NAME, schemaVersion: DATABASE_SCHEMA_VERSION, tables: ['history', 'settings', 'topics', 'topicPages', 'digests', 'feeds', 'recommendations', 'trackedPages', 'pageUpdates', 'favorites', 'pageSnapshots'] };
   }
 }

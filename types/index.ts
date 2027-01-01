@@ -87,6 +87,7 @@ export interface ExportMetadata {
 export interface ExportPayload extends ExportMetadata {
   records: HistoryRecord[];
   insights?: InsightsBackup;
+  discover?: DiscoverBackup;
 }
 
 export interface BackupManifest {
@@ -133,6 +134,7 @@ export interface ValidatedImport {
   preview: ImportPreview;
   records: HistoryInput[];
   insights?: InsightsBackup;
+  discover?: DiscoverBackup;
 }
 
 export interface ImportResult {
@@ -270,11 +272,244 @@ export interface DigestMetrics {
   topDomains: string[];
 }
 
+export type InterestTrendDirection = 'new' | 'rising' | 'steady' | 'cooling';
+
+export interface InterestShiftItem {
+  topicKey: string;
+  title: string;
+  recentCount: number;
+  previousCount: number;
+  share: number;
+  shareDelta: number;
+  direction: InterestTrendDirection;
+}
+
+export interface ActivityBrief {
+  todayPageCount: number;
+  todayDwellMs: number;
+  activeTopicCount: number;
+  interestShifts: InterestShiftItem[];
+  headline: string;
+}
+
 export interface DashboardInsightData {
   digest: DigestRecord;
   metrics: DigestMetrics;
   cards: InsightCard[];
   topics: TopicBundle[];
+  activity: ActivityBrief;
   lastComputedAt: number;
   stale: boolean;
+}
+
+export type FeedRecordSourceType = 'auto' | 'custom';
+
+export interface FeedRecord {
+  id?: number;
+  url: string;
+  siteUrl: string;
+  title: string;
+  domain: string;
+  sourceType: FeedRecordSourceType;
+  enabled: boolean;
+  topicKey?: string;
+  lastFetchedAt: number;
+  lastStatus: 'ok' | 'error' | 'never';
+  lastError?: string;
+  itemCount: number;
+  intervalMinutes?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface RecommendationRecord {
+  id?: number;
+  externalId: string;
+  url: string;
+  title: string;
+  summary: string;
+  sourceTitle: string;
+  sourceDomain: string;
+  publishedAt: number;
+  sourceType: 'rss' | 'search';
+  score: number;
+  relevance?: number;
+  reasons: string[];
+  matchedTopicTitle?: string;
+  topicKey?: string;
+  discoveredAt?: number;
+  fetchedAt: number;
+  feedId?: number;
+  feedback?: FeedbackValue;
+}
+
+export interface FavoriteRecord {
+  id?: number;
+  externalId: string;
+  url: string;
+  title: string;
+  summary: string;
+  sourceTitle: string;
+  sourceDomain: string;
+  publishedAt: number;
+  sourceType: 'rss' | 'search';
+  matchedTopicTitle?: string;
+  savedAt: number;
+}
+
+export interface TrackedPageRecord {
+  id?: number;
+  url: string;
+  title: string;
+  domain: string;
+  intervalMinutes: number;
+  enabled: boolean;
+  lastCheckedAt: number;
+  nextCheckAt: number;
+  lastContentHash: string;
+  lastContentText: string;
+  lastStatus: 'never' | 'ok' | 'error';
+  lastError?: string;
+  lastChangeAt?: number;
+  changeCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PageSnapshotRecord {
+  id?: number;
+  trackedPageId: number;
+  url: string;
+  title: string;
+  contentHash: string;
+  text: string;
+  capturedAt: number;
+}
+
+export interface PageUpdateRecord {
+  id?: number;
+  trackedPageId: number;
+  url: string;
+  title: string;
+  summary: string;
+  changedAt: number;
+  read: boolean;
+  important?: boolean;
+  beforeSnapshotId?: number;
+  afterSnapshotId?: number;
+}
+
+export interface UpdateDiff {
+  before?: PageSnapshotRecord;
+  after?: PageSnapshotRecord;
+  added: string[];
+  removed: string[];
+}
+
+export interface TrackCheckOutcome {
+  pageId: number;
+  url: string;
+  status: 'changed' | 'unchanged' | 'error';
+  summary?: string;
+  error?: string;
+  important?: boolean;
+  notified?: boolean;
+}
+
+export type DiscoverCategoryId = 'all' | 'ai' | 'software' | 'science' | 'industry' | 'other';
+export type DiscoverViewMode = 'card' | 'list';
+export type DiscoverSortMode = 'recommended' | 'latest' | 'relevance';
+export type SearchEngineId = 'duckduckgo' | 'bing';
+
+export interface DiscoverPreferences {
+  discoveryEnabled: boolean;
+  autoDiscoveryEnabled: boolean;
+  updateNotificationsEnabled: boolean;
+  viewMode: DiscoverViewMode;
+  defaultSearchEngine: SearchEngineId;
+  followingDefaultInterval: number;
+  blockedTopicKeys: string[];
+  customInterests: string[];
+  hasPermission: boolean;
+}
+
+export interface DiscoveryStats {
+  discoveredToday: number;
+  featuredCount: number;
+  freshCount: number;
+  unreadUpdates: number;
+  totalStored: number;
+  latestDiscoveredAt: number;
+}
+
+export interface DiscoveryOverview {
+  hasPermission: boolean;
+  enabled: boolean;
+  feeds: FeedRecord[];
+  recommendations: RecommendationRecord[];
+  favorites: FavoriteRecord[];
+  suggestedQueries: string[];
+  lastAutoRefreshAt: number;
+  stats: DiscoveryStats;
+  latestUnreadUpdate: PageUpdateRecord | null;
+  viewMode: DiscoverViewMode;
+  defaultSearchEngine: SearchEngineId;
+  followingDefaultInterval: number;
+  blockedTopicKeys: string[];
+  customInterests: string[];
+  topInterests?: Array<{ key: string; title: string; confidence: number; evidence: string }>;
+}
+
+export interface TrackingOverview {
+  hasPermission: boolean;
+  pages: TrackedPageRecord[];
+  updates: PageUpdateRecord[];
+  unreadCount: number;
+}
+
+export type FollowItemKind = 'page' | 'feed';
+export type FollowStatus = 'updated' | 'ok' | 'paused' | 'error' | 'pending';
+
+export interface FollowingItem {
+  kind: FollowItemKind;
+  id: number;
+  title: string;
+  url: string;
+  domain: string;
+  enabled: boolean;
+  status: FollowStatus;
+  statusText: string;
+  statusDetail: string;
+  sourceLabel: string;
+  lastCheckedAt: number;
+  nextCheckAt?: number;
+  intervalMinutes: number;
+  unreadUpdates: number;
+  changeCount?: number;
+  itemCount?: number;
+  lastError?: string;
+  createdAt: number;
+}
+
+export interface FollowingOverview {
+  hasPermission: boolean;
+  items: FollowingItem[];
+  updates: PageUpdateRecord[];
+  unreadCount: number;
+}
+
+export interface FollowingAddResult {
+  kind: FollowItemKind;
+  id: number;
+  title: string;
+  url: string;
+  sourceLabel: string;
+  firstStatus: 'ok' | 'error' | 'never';
+  error?: string;
+}
+
+export interface DiscoverBackup {
+  favorites: FavoriteRecord[];
+  feeds: FeedRecord[];
+  trackedPages: TrackedPageRecord[];
 }

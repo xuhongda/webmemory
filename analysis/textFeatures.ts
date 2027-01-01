@@ -29,7 +29,7 @@ export function cleanTitleForAnalysis(title: string): string {
   return trimmed.replace(/[-_](知乎|百度|CSDN|掘金|博客园|简书|SegmentFault|微信公众号|腾讯云|阿里云).*$/i, '').trim();
 }
 
-const BOUNDARY_CHARS = new Set(['的', '了', '是', '在', '和', '与', '或', '及', '对', '为', '以', '从', '到', '有', '无', '不', '也', '都', '就', '还', '把', '被', '让', '向']);
+const BOUNDARY_CHARS = new Set(['的', '了', '是', '在', '和', '与', '或', '及', '对', '为', '以', '从', '到', '有', '无', '不', '也', '都', '就', '还', '把', '被', '让']);
 
 function isValidToken(token: string): boolean {
   const lower = token.toLowerCase();
@@ -45,34 +45,40 @@ function isValidToken(token: string): boolean {
   return lower.length <= 32;
 }
 
-export function tokenize(text: string): string[] {
+/**
+ * 返回词项及其相对权重：ICU 分词器给出的完整词权重视为 1，
+ * 补充的 CJK 二元组（用于召回跨词复合概念）权重为 0.4，避免“量数/据库”等跨词碎片盖过真实词。
+ */
+export function tokenizeWeighted(text: string): Map<string, number> {
   const clean = text.toLowerCase();
   const seg = getSegmenter();
-  const result = new Set<string>();
+  const weighted = new Map<string, number>();
   if (seg) {
     for (const item of seg.segment(clean)) {
       const value = item.segment.toLowerCase();
-      if (item.isWordLike && isValidToken(value)) result.add(value);
+      if (item.isWordLike && isValidToken(value)) weighted.set(value, 1);
     }
   }
-  // Add overlapping CJK bigrams to capture domain compounds like 向量数据库 / 向量检索 despite ICU segmenter splits.
   const cjkRuns = clean.match(/[\u4e00-\u9fa5]{2,}/g) ?? [];
   for (const run of cjkRuns) {
     for (let i = 0; i < run.length - 1; i += 1) {
       const bigram = run.slice(i, i + 2);
-      if (isValidToken(bigram)) result.add(bigram);
+      if (isValidToken(bigram) && !weighted.has(bigram)) weighted.set(bigram, 0.4);
     }
   }
-  if (result.size === 0 && !seg) {
+  if (weighted.size === 0 && !seg) {
     const matches = clean.match(/[\u4e00-\u9fa5]{2,6}|[a-z][a-z0-9+#.-]{1,31}/g) ?? [];
-    for (const item of matches) if (isValidToken(item)) result.add(item);
+    for (const item of matches) if (isValidToken(item)) weighted.set(item, 1);
   }
-  // Also ensure latin identifiers are captured if segmenter merged them with punctuation.
-  if (result.size === 0) {
+  if (weighted.size === 0) {
     const latin = clean.match(/[a-z][a-z0-9+#.-]{1,31}/g) ?? [];
-    for (const item of latin) if (isValidToken(item)) result.add(item);
+    for (const item of latin) if (isValidToken(item)) weighted.set(item, 1);
   }
-  return Array.from(result);
+  return weighted;
+}
+
+export function tokenize(text: string): string[] {
+  return Array.from(tokenizeWeighted(text).keys());
 }
 
 export function domainTokens(domain: string): string[] {
@@ -90,12 +96,12 @@ export interface TermInput {
 
 export function buildRawTermCounts(input: TermInput): Map<string, number> {
   const counts = new Map<string, number>();
-  const add = (tokens: string[], weight: number) => {
-    for (const token of tokens) counts.set(token, (counts.get(token) ?? 0) + weight);
+  const addWeighted = (weighted: Map<string, number>, weight: number) => {
+    for (const [token, w] of weighted) counts.set(token, (counts.get(token) ?? 0) + weight * w);
   };
-  add(tokenize(cleanTitleForAnalysis(input.title)), 3);
-  add(domainTokens(input.domain), 1.5);
-  if (input.searchQuery) add(tokenize(input.searchQuery), 4);
+  addWeighted(tokenizeWeighted(cleanTitleForAnalysis(input.title)), 3);
+  for (const domainToken of domainTokens(input.domain)) counts.set(domainToken, (counts.get(domainToken) ?? 0) + 1.5);
+  if (input.searchQuery) addWeighted(tokenizeWeighted(input.searchQuery), 4);
   return counts;
 }
 

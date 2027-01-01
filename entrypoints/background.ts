@@ -9,11 +9,16 @@ import { createLiveVisitQueue } from '../collectors/liveCollector';
 import { createAttentionTracker } from '../collectors/attentionTracker';
 import { historyService } from '../services/historyService';
 import { insightService } from '../services/insightService';
+import { trackingService } from '../services/trackingService';
+import { discoveryService } from '../services/discoveryService';
 import { notifyDataChanged } from '../utils/events';
+import { sendTrackedUpdateNotification } from '../utils/notifications';
 import type { ExtensionMessage } from '../types';
 
 const SYNC_ALARM = 'webmemory-history-sync';
 const ATTENTION_ALARM = 'webmemory-attention-heartbeat';
+const DISCOVERY_ALARM = 'webmemory-discovery-sync';
+const NOTIFICATION_URLS_KEY = 'webmemoryNotificationUrls';
 
 export function openManagerPage(route = ''): Promise<chrome.tabs.Tab> {
   const baseUrl = chrome.runtime.getURL('manager.html');
@@ -38,16 +43,19 @@ export default defineBackground(() => {
     return next;
   };
 
+  const msgText = (name: string, fallback: string) =>
+    chrome.i18n?.getMessage ? chrome.i18n.getMessage(name) || fallback : fallback;
+
   const showErrorBadge = (error: unknown) => {
     console.error('[WebMemory] History collection error:', error);
     void chrome.action.setBadgeBackgroundColor({ color: '#dc2626' });
     void chrome.action.setBadgeText({ text: '!' });
-    void chrome.action.setTitle({ title: `WebMemory 采集异常：${error instanceof Error ? error.message : String(error)}` });
+    void chrome.action.setTitle({ title: `WebMemory ${msgText('collectionError', 'Collection error')}: ${error instanceof Error ? error.message : String(error)}` });
   };
 
   const clearErrorBadge = () => {
     void chrome.action.setBadgeText({ text: '' });
-    void chrome.action.setTitle({ title: '打开 WebMemory' });
+    void chrome.action.setTitle({ title: msgText('actionTitle', 'Open WebMemory') });
   };
 
   const runSync = (mode: 'initial' | 'incremental' | 'manual', days?: number | null) =>
@@ -82,7 +90,32 @@ export default defineBackground(() => {
   void runSync('incremental').catch(() => undefined);
   void attentionTracker.checkpoint().catch(() => undefined);
 
+  const sendUpdateNotification = sendTrackedUpdateNotification;
+
+  chrome.notifications?.onClicked?.addListener((notificationId) => {
+    void (async () => {
+      try {
+        const map = ((await chrome.storage.session.get(NOTIFICATION_URLS_KEY))[NOTIFICATION_URLS_KEY] ?? {}) as Record<string, string>;
+        const url = map[notificationId];
+        if (url) {
+          await chrome.tabs.create({ url });
+          delete map[notificationId];
+          await chrome.storage.session.set({ [NOTIFICATION_URLS_KEY]: map });
+        }
+      } catch {
+        // Ignore notification cleanup failures.
+      }
+    })();
+  });
+
   chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === DISCOVERY_ALARM) {
+      void trackingService
+        .checkDuePages(5, sendUpdateNotification)
+        .then(() => discoveryService.runScheduledRefresh())
+        .catch((error) => console.error('[WebMemory] Discovery/tracking tick failed:', error));
+      return;
+    }
     if (alarm.name === ATTENTION_ALARM) {
       void attentionTracker.checkpoint().catch(() => undefined);
       return;
@@ -101,6 +134,7 @@ export default defineBackground(() => {
     attentionTracker.setupIdle();
     void chrome.alarms.create(SYNC_ALARM, { periodInMinutes: 1 });
     void chrome.alarms.create(ATTENTION_ALARM, { periodInMinutes: 0.5 });
+    void chrome.alarms.create(DISCOVERY_ALARM, { periodInMinutes: 15 });
     void runSync('initial').catch(() => undefined);
   });
 
@@ -108,10 +142,12 @@ export default defineBackground(() => {
     attentionTracker.setupIdle();
     void chrome.alarms.create(SYNC_ALARM, { periodInMinutes: 1 });
     void chrome.alarms.create(ATTENTION_ALARM, { periodInMinutes: 0.5 });
+    void chrome.alarms.create(DISCOVERY_ALARM, { periodInMinutes: 15 });
     void runSync('incremental').catch(() => undefined);
   });
 
   void Promise.resolve(chrome.alarms.create(ATTENTION_ALARM, { periodInMinutes: 0.5 })).catch(() => undefined);
+  void Promise.resolve(chrome.alarms.create(DISCOVERY_ALARM, { periodInMinutes: 15 })).catch(() => undefined);
 
   chrome.runtime.onSuspend.addListener(() => {
     void liveQueue.flush();

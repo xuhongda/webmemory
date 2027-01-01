@@ -1,4 +1,5 @@
 import type {
+  ActivityBrief,
   DashboardInsightData,
   DigestMetrics,
   DigestRecord,
@@ -18,6 +19,7 @@ import { analyzeHistory, localDayKey, type ClusterPageDraft, type TopicAggregate
 import { cosineSimilarity } from '../analysis/textFeatures';
 import { buildRecommendations } from '../analysis/recommendations';
 import { buildDigestSummary } from '../analysis/digest';
+import { buildActivityBrief } from '../analysis/activityBrief';
 import { canonicalizeUrl } from '../analysis/canonical';
 import { HistoryRepository } from '../database/historyRepository';
 import { notifyDataChanged } from '../utils/events';
@@ -102,6 +104,8 @@ export class InsightService {
   }
 
   async getTopicBundles(): Promise<TopicBundle[]> {
+    // 若已有重建任务在跑，先等待其提交事务，避免读到重建中途的空快照。
+    if (this.rebuildInFlight) await this.rebuildInFlight.catch(() => undefined);
     const bundles = await this.repository.listBundles(true);
     const digest = await this.repository.getDigest('daily', this.periodKey());
     const latest = await this.historyRepository.query({ limit: 1, sortBy: 'lastVisitTime', sortDirection: 'desc' });
@@ -244,6 +248,8 @@ export class InsightService {
       await this.settingsRepository.setValue(PENDING_TOPIC_META_KEY, remaining);
     }
     const allBundles = await this.repository.listBundles(true);
+    const activeBundles = allBundles.filter((bundle) => bundle.topic.status !== 'archived');
+    const activity = await this.buildActivityBrief(analysis.todayDwellMs, activeBundles, now);
 
     return {
       digest: { ...digestBase, createdAt: now },
@@ -252,10 +258,16 @@ export class InsightService {
         ...card,
         topicId: card.topicKey ? idByKey.get(card.topicKey) : undefined,
       })),
-      topics: allBundles.filter((bundle) => bundle.topic.status !== 'archived'),
+      topics: activeBundles,
+      activity,
       lastComputedAt: now,
       stale: false,
     };
+  }
+
+  private async buildActivityBrief(todayDwellMs: number, bundles: TopicBundle[], now: number): Promise<ActivityBrief> {
+    const records = await this.historyRepository.getRecentSince(now - 14 * 86_400_000, 15_000);
+    return buildActivityBrief(records, bundles, todayDwellMs, now);
   }
 
   private async buildCachedData(digest: DigestRecord, stale: boolean): Promise<DashboardInsightData> {
@@ -298,11 +310,15 @@ export class InsightService {
       topicId: card.topicKey ? bundles.find((b) => b.topic.key === card.topicKey)?.topic.id : undefined,
     }));
 
+    const now = Date.now();
+    const activity = await this.buildActivityBrief(metrics.todayDwellMs, activeBundles, now);
+
     return {
       digest,
       metrics,
       cards,
       topics: activeBundles,
+      activity,
       lastComputedAt: digest.createdAt,
       stale,
     };

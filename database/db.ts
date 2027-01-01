@@ -1,8 +1,20 @@
 import Dexie, { type Table } from 'dexie';
-import type { DigestRecord, HistoryRecord, SettingRecord, TopicPageRecord, TopicRecord } from '../types';
+import type {
+  DigestRecord,
+  FavoriteRecord,
+  FeedRecord,
+  HistoryRecord,
+  PageSnapshotRecord,
+  PageUpdateRecord,
+  RecommendationRecord,
+  SettingRecord,
+  TopicPageRecord,
+  TopicRecord,
+  TrackedPageRecord,
+} from '../types';
 
 export const DATABASE_NAME = 'WebMemoryDB';
-export const DATABASE_SCHEMA_VERSION = 3;
+export const DATABASE_SCHEMA_VERSION = 5;
 export const DEXIE_LIBRARY_VERSION =
   (Dexie as unknown as { semVer?: string }).semVer ?? String(Dexie.version);
 
@@ -14,6 +26,12 @@ export class WebMemoryDatabase extends Dexie {
   topics!: Table<TopicRecord, number>;
   topicPages!: Table<TopicPageRecord, number>;
   digests!: Table<DigestRecord, number>;
+  feeds!: Table<FeedRecord, number>;
+  recommendations!: Table<RecommendationRecord, number>;
+  trackedPages!: Table<TrackedPageRecord, number>;
+  pageUpdates!: Table<PageUpdateRecord, number>;
+  favorites!: Table<FavoriteRecord, number>;
+  pageSnapshots!: Table<PageSnapshotRecord, number>;
 
   constructor(name = DATABASE_NAME) {
     super(name);
@@ -33,6 +51,16 @@ export class WebMemoryDatabase extends Dexie {
       topics: '++id, &key, lastActiveAt, heatScore, status',
       topicPages: '++id, &canonicalUrl, topicId, [topicId+valueScore]',
       digests: '++id, &[type+periodKey], createdAt',
+    });
+    this.version(4).stores({
+      feeds: '++id, &url, domain, enabled',
+      recommendations: '++id, &externalId, publishedAt, score',
+      trackedPages: '++id, &url, nextCheckAt, enabled',
+      pageUpdates: '++id, trackedPageId, changedAt, read',
+    });
+    this.version(5).stores({
+      favorites: '++id, &externalId, savedAt',
+      pageSnapshots: '++id, trackedPageId, capturedAt',
     });
   }
 }

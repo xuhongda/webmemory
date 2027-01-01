@@ -1,0 +1,300 @@
+import { canonicalizeUrl, isSearchEngineUrl } from './canonical';
+import { buildRawTermCounts, cosineSimilarity, normalizeVector, tokenizeWeighted } from './textFeatures';
+import { cosineMatchProfile, type InterestProfile, type TopicInterestVector } from './interestProfile';
+import { isSafePublicHttpUrl } from '../utils/urlSafety';
+
+export interface RawCandidateItem {
+  externalId: string;
+  url: string;
+  title: string;
+  summary: string;
+  sourceTitle: string;
+  sourceDomain: string;
+  publishedAt: number;
+  sourceType: 'rss' | 'search';
+}
+
+export interface ScoredCandidate extends RawCandidateItem {
+  score: number;
+  relevance?: number;
+  reasons: string[];
+  matchedTopicTitle?: string;
+  topicKey?: string;
+}
+
+interface InternalScored extends ScoredCandidate {
+  vector: Record<string, number>;
+}
+
+interface ItemSignals {
+  vector: Record<string, number>;
+  relevance: number;
+  topic?: TopicInterestVector;
+  intentBoost: number;
+  bestIntentQuery: string;
+  negativePenalty: number;
+  domainAffinity: number;
+  freshness: number;
+  explicitSearchBonus: number;
+}
+
+const LOW_QUALITY_PATH_PATTERN = /\/(tag|tags|category|categories|author|login|signin|signup|register)(\/|$)/i;
+
+export function isLowQualityCandidate(item: Pick<RawCandidateItem, 'url' | 'title' | 'summary'>): boolean {
+  const title = item.title.replace(/\s+/g, ' ').trim();
+  if (title.length < 6 || title.length > 200) return true;
+  try {
+    const path = new URL(item.url).pathname;
+    if (LOW_QUALITY_PATH_PATTERN.test(path)) return true;
+  } catch {
+    return true;
+  }
+  if (/^(点击|详情|阅读全文|全文|最新|列表)/.test(title) && title.length < 12) return true;
+  return false;
+}
+
+function computeItemVector(title: string, summary: string): { vector: Record<string, number>; tokens: Set<string> } {
+  const titleCounts = buildRawTermCounts({ title, domain: '' });
+  const summaryWeighted = tokenizeWeighted(summary.slice(0, 400));
+  const counts = new Map<string, number>();
+  for (const [term, w] of titleCounts) counts.set(term, w * 2);
+  for (const [term, w] of summaryWeighted) counts.set(term, (counts.get(term) ?? 0) + w * 0.6);
+  const raw: Record<string, number> = {};
+  for (const [term, weight] of Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 45)) {
+    raw[term] = 1 + Math.log(weight);
+  }
+  const vector = normalizeVector(raw);
+  return { vector, tokens: new Set(counts.keys()) };
+}
+
+function hashExternalId(url: string): string {
+  let h = 0x811c9dc5;
+  const key = canonicalizeUrl(url);
+  for (let i = 0; i < key.length; i += 1) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `ext_${(h >>> 0).toString(36)}_${key.length}`;
+}
+
+export function makeExternalId(url: string): string {
+  return hashExternalId(url);
+}
+
+function normalizeTitleKey(title: string): string {
+  return title.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+
+function titleBigrams(key: string): Set<string> {
+  const grams = new Set<string>();
+  if (key.length < 2) {
+    if (key) grams.add(key);
+    return grams;
+  }
+  for (let i = 0; i < key.length - 1; i += 1) grams.add(key.slice(i, i + 2));
+  return grams;
+}
+
+function isNearDuplicateTitle(aKey: string, bKey: string): boolean {
+  if (aKey.length < 6 || bKey.length < 6) return false;
+  if (aKey === bKey) return true;
+  const aGrams = titleBigrams(aKey);
+  const bGrams = titleBigrams(bKey);
+  let inter = 0;
+  for (const gram of aGrams) if (bGrams.has(gram)) inter += 1;
+  const union = aGrams.size + bGrams.size - inter;
+  return union > 0 && inter / union >= 0.68;
+}
+
+function computeSignals(item: RawCandidateItem, profile: InterestProfile, now: number): ItemSignals {
+  const { vector, tokens } = computeItemVector(item.title, item.summary);
+  const { score: relevance, topic } = cosineMatchProfile(vector, profile);
+
+  let intentBoost = 0;
+  let bestIntentQuery = '';
+  for (const q of profile.unresolvedQueries) {
+    if (q.terms.length === 0) continue;
+    let matched = 0;
+    for (const t of q.terms) if (tokens.has(t)) matched += 1;
+    const ratio = matched / Math.min(3, q.terms.length);
+    if (ratio >= 0.6 && q.query.length >= 2) {
+      const boost = Math.min(18, ratio * 14 + Math.min(4, q.count ?? 0));
+      if (boost > intentBoost) {
+        intentBoost = boost;
+        bestIntentQuery = q.query;
+      }
+    }
+  }
+
+  let negativePenalty = 0;
+  for (const [term, value] of Object.entries(vector)) {
+    const neg = profile.negativeWeights[term];
+    if (neg) negativePenalty += Math.min(0.5, neg * 0.2) * value;
+  }
+  negativePenalty = Math.min(45, negativePenalty * 60);
+
+  const ageDays = item.publishedAt > 0 ? Math.max(0, (now - item.publishedAt) / 86_400_000) : null;
+  // 新鲜度只作微调，不再让“新发布”把低相关内容抬进推荐列表。
+  const freshness = ageDays === null ? 3 : 12 * Math.exp(-ageDays / 10);
+  const domainAffinity = Math.min(6, Math.max(0, profile.preferredDomains[item.sourceDomain] ?? 0) * 2.5);
+  const explicitSearchBonus = item.sourceType === 'search' ? 8 : 0;
+
+  return { vector, relevance, topic, intentBoost, bestIntentQuery, negativePenalty, domainAffinity, freshness, explicitSearchBonus };
+}
+
+function naturalReason(item: RawCandidateItem, s: ItemSignals, fallback?: string): string {
+  if (s.bestIntentQuery) return `正好贴合你最近在找的「${s.bestIntentQuery}」`;
+  if (s.topic && s.relevance >= 0.12) {
+    return s.topic.key.startsWith('custom_')
+      ? `契合你主动添加的兴趣「${s.topic.title}」`
+      : `你最近在关注「${s.topic.title}」，这篇正好接着这个话题`;
+  }
+  if (s.domainAffinity >= 2 && s.relevance >= 0.08) return `来自你常看的 ${item.sourceDomain}，主题也与你的兴趣相符`;
+  if (item.sourceType === 'search') return '来自你确认的公开搜索，与你的兴趣方向接近';
+  return fallback && fallback.length > 0 ? fallback : '与你的近期阅读兴趣比较接近';
+}
+
+function canonicalOf(url: string): string | null {
+  try {
+    return canonicalizeUrl(url);
+  } catch {
+    return null;
+  }
+}
+
+export function scoreCandidates(
+  items: RawCandidateItem[],
+  profile: InterestProfile,
+  knownCanonicalUrls: Set<string>,
+  now = Date.now(),
+): ScoredCandidate[] {
+  const internal: InternalScored[] = [];
+  const seenCanonical = new Set<string>();
+  const seenTitleKeys: string[] = [];
+
+  for (const item of items) {
+    if (!item.url || isSearchEngineUrl(item.url)) continue;
+    if (!isSafePublicHttpUrl(item.url)) continue;
+    if (isLowQualityCandidate(item)) continue;
+    const canonical = canonicalOf(item.url);
+    if (!canonical || knownCanonicalUrls.has(canonical) || seenCanonical.has(canonical)) continue;
+    seenCanonical.add(canonical);
+
+    const titleKey = normalizeTitleKey(item.title);
+    if (titleKey.length >= 6 && seenTitleKeys.some((prev) => isNearDuplicateTitle(prev, titleKey))) continue;
+
+    const s = computeSignals(item, profile, now);
+    const relevanceTerm = s.relevance * 80;
+    const isSearch = item.sourceType === 'search';
+    const passesRelevanceGate = isSearch
+      ? s.relevance >= 0.06 || s.intentBoost > 0
+      : s.relevance >= 0.14 || s.intentBoost >= 9 || (s.domainAffinity >= 2.5 && s.relevance >= 0.08);
+    if (!passesRelevanceGate) continue;
+
+    const rawScore = relevanceTerm + s.intentBoost + s.freshness + s.domainAffinity + s.explicitSearchBonus - s.negativePenalty;
+    const score = Math.max(0, Math.min(100, Math.round(rawScore)));
+    // 精确率由上方 passesRelevanceGate 把关；分数下限只剔除低分噪声，
+    // 避免与 0.14 相关性门槛冲突（0.14*80 + 新鲜度 12 的理论下限仅约 23 分）。
+    if (score < (isSearch ? 10 : 20)) continue;
+
+    if (titleKey.length >= 6) seenTitleKeys.push(titleKey);
+    internal.push({
+      ...item,
+      externalId: item.externalId || hashExternalId(item.url),
+      score,
+      relevance: Math.max(0, Math.min(100, Math.round(s.relevance * 100))),
+      reasons: [naturalReason(item, s)],
+      matchedTopicTitle: s.topic?.title,
+      topicKey: s.topic?.key,
+      vector: s.vector,
+    });
+  }
+
+  internal.sort((a, b) => b.score - a.score || b.publishedAt - a.publishedAt);
+  return internal;
+}
+
+type StoredCandidateInput = RawCandidateItem & {
+  score: number;
+  relevance?: number;
+  reasons: string[];
+  topicKey?: string;
+  matchedTopicTitle?: string;
+  feedback?: 'up' | 'down';
+};
+
+/**
+ * 对已缓存候选做即时重排：混合“入库时的原始分”与“当前兴趣画像实时分”，叠加点赞/点踩反馈。
+ * 已读过的 URL、被屏蔽的主题仍会被过滤，因此用户纠正兴趣后立刻生效，无需等下次联网抓取。
+ */
+export function rerankStoredCandidates<T extends StoredCandidateInput>(
+  items: T[],
+  profile: InterestProfile,
+  knownCanonicalUrls: Set<string>,
+  now = Date.now(),
+): Array<T & { score: number; relevance: number; reasons: string[] }> {
+  const hasPositiveProfile = Object.keys(profile.termWeights).length > 0;
+  const seenCanonical = new Set<string>();
+  const result: Array<T & { score: number; relevance: number; reasons: string[] }> = [];
+
+  for (const item of items) {
+    if (!item.url || isSearchEngineUrl(item.url) || !isSafePublicHttpUrl(item.url)) continue;
+    const canonical = canonicalOf(item.url);
+    if (!canonical || knownCanonicalUrls.has(canonical) || seenCanonical.has(canonical)) continue;
+    seenCanonical.add(canonical);
+
+    const s = computeSignals(item, profile, now);
+    const freshScore = Math.max(0, Math.min(100, s.relevance * 80 + s.intentBoost + s.freshness + s.domainAffinity + s.explicitSearchBonus - s.negativePenalty));
+    const base = hasPositiveProfile ? 0.55 * item.score + 0.45 * freshScore : item.score - s.negativePenalty * 0.5;
+    const feedbackBoost = item.feedback === 'up' ? 12 : 0;
+    const score = Math.max(0, Math.min(100, Math.round(base + feedbackBoost)));
+    const matchedFresh = s.topic && s.relevance >= 0.12 ? s.topic : undefined;
+
+    result.push({
+      ...item,
+      score,
+      relevance: Math.max(0, Math.min(100, Math.round(s.relevance * 100))),
+      reasons: [naturalReason(item, s, item.reasons[0])],
+      ...(matchedFresh ? { topicKey: matchedFresh.key, matchedTopicTitle: matchedFresh.title } : {}),
+    });
+  }
+
+  return result.sort((a, b) => b.score - a.score || b.publishedAt - a.publishedAt);
+}
+
+export function selectDiverseRecommendations<T extends ScoredCandidate>(scored: T[], limit = 12, lambda = 0.72): T[] {
+  const pool: Array<T & { vector: Record<string, number> }> = scored.map((item) => ({
+    ...item,
+    vector: computeItemVector(item.title, item.summary).vector,
+  }));
+  const selected: Array<T & { vector: Record<string, number> }> = [];
+  const domainCounts = new Map<string, number>();
+  const remaining = new Set(pool);
+
+  while (selected.length < limit && remaining.size > 0) {
+    let best: (typeof pool)[number] | null = null;
+    let bestMmr = -Infinity;
+    for (const candidate of remaining) {
+      const domainCount = domainCounts.get(candidate.sourceDomain) ?? 0;
+      if (domainCount >= 3) continue;
+      let maxSim = 0;
+      for (const prev of selected) {
+        const sim = cosineSimilarity(candidate.vector, prev.vector);
+        if (sim > maxSim) maxSim = sim;
+      }
+      const mmr = lambda * (candidate.score / 100) - (1 - lambda) * maxSim;
+      if (mmr > bestMmr) {
+        bestMmr = mmr;
+        best = candidate;
+      }
+    }
+    if (!best) break;
+    selected.push(best);
+    domainCounts.set(best.sourceDomain, (domainCounts.get(best.sourceDomain) ?? 0) + 1);
+    remaining.delete(best);
+  }
+  return selected.map((item) => {
+    const { vector: _vector, ...rest } = item;
+    return rest as unknown as T;
+  });
+}
