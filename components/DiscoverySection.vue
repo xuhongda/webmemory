@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { RefreshCw, ChevronDown, Search, Columns2, Rows3, Compass } from 'lucide-vue-next';
 import type {
   DiscoverCategoryId,
@@ -49,9 +49,14 @@ const platformSearchMessages = ref<Record<string, string>>({});
 const activeCategory = ref<CategoryFilter>('all');
 const sortMode = ref<DiscoverSortMode>('recommended');
 const favoriteBusy = ref<string[]>([]);
-/** 渐进展示：首屏 12 条，「再看 12 篇」继续展开；不做无底洞式无限滚动。 */
+/**
+ * 滚动即续：首屏 12 条，快滑到底时自动再续 12 条，全程不需要用户选“看多少”。
+ * 池子见底就自然收尾，不无限供给。
+ */
 const FEED_PAGE_SIZE = 12;
 const visibleCount = ref(FEED_PAGE_SIZE);
+const feedSentinel = ref<HTMLElement | null>(null);
+const hasMore = computed(() => visibleCount.value < items.value.length);
 
 const viewMode = computed<DiscoverViewMode>(() => overview.value?.viewMode ?? 'card');
 const platformExplorations = computed<PlatformExploration[]>(
@@ -175,15 +180,38 @@ const summaryText = computed(() => {
 type FeedEntry = { key: string; item?: DisplayItem; platform?: PlatformExploration };
 
 const visibleItems = computed(() => items.value.slice(0, visibleCount.value));
-const remainingCount = computed(() => Math.max(0, items.value.length - visibleItems.value.length));
 
 watch([activeCategory, sortMode], () => {
   visibleCount.value = FEED_PAGE_SIZE;
 });
 
-function loadMore() {
-  visibleCount.value += FEED_PAGE_SIZE;
+function revealMore(): void {
+  if (!hasMore.value) return;
+  visibleCount.value = Math.min(items.value.length, visibleCount.value + FEED_PAGE_SIZE);
 }
+
+let fillFrame = 0;
+
+/** 哨兵进入“视口下方 600px”就续一批；页面不够长时继续补齐，直到哨兵离开缓冲带或池子见底。 */
+function fillViewport(): void {
+  if (fillFrame) return;
+  fillFrame = requestAnimationFrame(() => {
+    fillFrame = 0;
+    const el = feedSentinel.value;
+    if (!el || !hasMore.value) return;
+    if (el.getBoundingClientRect().top <= window.innerHeight + 600) {
+      revealMore();
+      fillViewport();
+    }
+  });
+}
+
+function onFeedScroll(): void {
+  fillViewport();
+}
+
+watch(visibleCount, () => fillViewport());
+watch(feedSentinel, () => fillViewport());
 
 // 常访平台探索不再单列一整块，而是按间隔插进瀑布流，和内容卡共用一套卡片语言。
 const feedEntries = computed<FeedEntry[]>(() => {
@@ -482,6 +510,9 @@ function formatTimeLabel(item: DisplayItem): string {
 watch(() => props.refreshKey, () => void load());
 watch(refreshTick, () => void load());
 onMounted(async () => {
+  window.addEventListener('scroll', onFeedScroll, { passive: true });
+  window.addEventListener('resize', onFeedScroll);
+  fillViewport();
   await load();
   const current = overview.value;
   if (props.hasPermission && current && current.feeds.length > 0 && current.stats.totalStored === 0) {
@@ -492,6 +523,12 @@ onMounted(async () => {
       // 保留手动刷新入口
     }
   }
+});
+
+onUnmounted(() => {
+  window.removeEventListener('scroll', onFeedScroll);
+  window.removeEventListener('resize', onFeedScroll);
+  if (fillFrame) cancelAnimationFrame(fillFrame);
 });
 defineExpose({ reload: load });
 </script>
@@ -670,7 +707,7 @@ defineExpose({ reload: load });
     <div v-if="loading" class="rounded-[18px] bg-white py-16 text-center text-[13px] text-[#94A3B8] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">{{ t('discover.loading') }}</div>
 
     <div
-      v-else-if="items.length"
+      v-if="!loading && items.length"
       :class="viewMode === 'card' ? 'columns-1 gap-3.5 md:columns-2 2xl:columns-3' : 'mx-auto max-w-[800px] space-y-3'"
     >
       <template v-for="entry in feedEntries" :key="entry.key">
@@ -697,18 +734,15 @@ defineExpose({ reload: load });
       </template>
     </div>
 
-    <div v-if="items.length" class="mt-6 flex flex-col items-center gap-2">
-      <p class="text-[12px] text-[#94A3B8]">{{ t('discover.feedProgress', { shown: visibleItems.length, total: items.length }) }}</p>
-      <button
-        v-if="remainingCount > 0"
-        type="button"
-        class="btn-secondary !h-9 !px-4 !text-[13px]"
-        data-action="load-more"
-        @click="loadMore"
-      >{{ t('discover.loadMore', { n: Math.min(FEED_PAGE_SIZE, remainingCount) }) }}</button>
+    <div v-if="!loading && items.length" class="mt-2">
+      <div ref="feedSentinel" class="h-px w-full" aria-hidden="true"></div>
+      <p v-if="!hasMore" class="py-8 text-center text-[13px] leading-[1.8] text-[#94A3B8]">
+        {{ t('discover.feedEndTitle') }}<br />
+        <span class="text-[12px]">{{ t('discover.feedEndHint') }}</span>
+      </p>
     </div>
 
-    <div v-else class="rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center text-[14px] leading-[1.8] text-[#64748B]">
+    <div v-if="!loading && !items.length" class="rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center text-[14px] leading-[1.8] text-[#64748B]">
       <p class="mx-auto max-w-md">{{ emptyMessage }}</p>
       <div class="mt-5 flex flex-wrap justify-center gap-3">
         <button v-if="activeCategory !== 'all'" class="btn-secondary" @click="activeCategory = 'all'">{{ t('discover.viewAll') }}</button>

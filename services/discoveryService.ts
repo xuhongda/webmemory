@@ -23,6 +23,7 @@ import {
 import {
   makeExternalId,
   rerankStoredCandidates,
+  resolvePerDomainCap,
   scoreCandidates,
   selectDiverseRecommendations,
   type RawCandidateItem,
@@ -73,8 +74,10 @@ import {
 const LOW_FEED_DOMAIN_PATTERN = /(^|\.)(google\.[a-z.]+|bing\.com|baidu\.com|duckduckgo\.com|so\.com|sogou\.com)$/i;
 /** 推荐池深度：够翻三四批，又不至于把低频内容也塞进来。 */
 const FEED_POOL_LIMIT = 60;
-/** 单域名上限：压住同站灌屏，但比原来的 3 条略宽松。 */
+/** 单域名上限：源多时压住同站灌屏，源少时按域名数自动放宽（见 perDomainCap）。 */
 const FEED_MAX_PER_DOMAIN = 4;
+/** 单域名放宽的硬顶：再少源也不让同一个站铺满整条信息流。 */
+const FEED_MAX_PER_DOMAIN_CEIL = 12;
 
 function sanitizeViewMode(value: unknown): DiscoverViewMode {
   return value === 'list' ? 'list' : 'card';
@@ -380,9 +383,18 @@ export class DiscoveryService {
         item.feedback !== 'down' &&
         !(item.topicKey && blockedSet.has(item.topicKey)),
     );
-    // 池子放深（60 条候选、单域名最多 4 条），前端按 12 条一批渐进展示：
-    // 既不会一屏堆满，也不会让人以为“永远只有 8 篇”。
-    const diverse = selectDiverseRecommendations(normalized, FEED_POOL_LIMIT, 0.78, FEED_MAX_PER_DOMAIN);
+    // 池子放深（60 条候选），单域名额度按可用域名数自动摊：源少时单个源多给几条，
+    // 源多时自动收紧，避免某个站把整条信息流刷满。前端滚动即续，不询问用户“看多少条”。
+    const domainCount = new Set(
+      normalized.map((item) => item.sourceDomain?.toLowerCase() ?? ''),
+    ).size;
+    const perDomainCap = resolvePerDomainCap(
+      domainCount,
+      FEED_POOL_LIMIT,
+      FEED_MAX_PER_DOMAIN,
+      FEED_MAX_PER_DOMAIN_CEIL,
+    );
+    const diverse = selectDiverseRecommendations(normalized, FEED_POOL_LIMIT, 0.78, perDomainCap);
 
     const todayStart = getLocalDayStart(now);
     const freshCutoff = now - 48 * 3_600_000;

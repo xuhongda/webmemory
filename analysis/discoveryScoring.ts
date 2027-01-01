@@ -332,6 +332,20 @@ export function rerankStoredCandidates<T extends StoredCandidateInput>(
     });
 }
 
+/**
+ * 信息流的单域名额度：候选来自的站越少，每个站给得越多（否则 3 个源 × 4 条就只剩 12 篇）。
+ * 但即便只有一两个源，也压在 ceil 以内，不让同一个站铺满整条流。
+ */
+export function resolvePerDomainCap(
+  domainCount: number,
+  poolLimit: number,
+  base = 4,
+  ceil = 12,
+): number {
+  if (!Number.isFinite(domainCount) || domainCount <= 0) return base;
+  return Math.max(base, Math.min(ceil, Math.ceil(poolLimit / domainCount)));
+}
+
 export function selectDiverseRecommendations<T extends ScoredCandidate>(
   scored: T[],
   limit = 12,
