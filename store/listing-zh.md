@@ -1,11 +1,13 @@
 # Edge 加载项商店提交信息（1.0.0，逐字段对照）
 
 > 提交入口：https://partner.microsoft.com/dashboard/microsoftedge/public/login
-> 扩展 id：`324f751e-27e7-453c-a171-86aeab721083` · Store ID `0RDCKCS18N37` · CRX ID `memogbekhmgfmnnnafnenimaklmncjcc`
+> 扩展 id：`4207a467-ada9-45ff-971e-4506ccaebf63` · Store ID `0RDCKCHQ3JXT` · CRX ID `pahaipinaheepkpeenpgnogkhiiehppc`
+> 后台地址：https://partner.microsoft.com/en-us/dashboard/microsoftedge/4207a467-ada9-45ff-971e-4506ccaebf63/packages/dashboard
 > 包文件：`release/WebMemory-1.0.0.zip`（391,580 字节，SHA-256 `a57bbe88fad9fa169d4a284f943a515a14df1839c034b1d368384155ac848584`，根目录含 manifest.json）
 > 版本口径：仓库对外版本号统一为 **1.0.0**（`wxt.config.ts` / `package.json` / `package-lock.json` / README），定位为第一个可见版本；本次是「合并订阅来源 tab」后的第一版 1.0.0，与上一轮作废的 1.0.0 包内容和指纹都不同。
 
-> ✅ 2027-01-02：以本包提交，后台状态 **In review**（约 7 个工作日）。同日先 Cancel 了审核中的旧提交（取消生效需 5–10 分钟），再上传本包、核对四页信息与中英两个一览后 Publish。
+> ✅ 2027-01-02：以本包提交，后台状态 **In review**（约 7 个工作日），版本 1.0.0，可见性 Public，语言 Chinese (China) + English。
+> ⚠️ 取消一个**从未发布过**的扩展的审核中提交后，旧产品身份（`324f751e…`）会不可访问，后台只剩一个 In draft 的新身份产品（即上面这组新 id），四页信息与两个语言一览都要从零重填。这次就是这么重填并提审的，下次别再随意 Cancel。
 
 ## 首个版本内含的改动（相对作废的旧 1.0.0 包）
 
@@ -155,12 +157,13 @@ https://xuhongda.github.io/webmemory/privacy.html
 
 ## 认证备注（Notes for certification）
 
-选择「No, testers can access and test all functionality without any additional info」。该选项下备注框为只读，无需填写；扩展完全离线、无账号，测试者打开侧边栏即可看到基于本机历史的简报与主题，右键菜单项可在任意 http/https 页面直接验证。
+选择「No, testers can access and test all functionality without any additional info」。该选项下备注框为只读（灰显），无需填写；扩展完全离线、无账号，测试者打开侧边栏即可看到基于本机历史的简报与主题，右键菜单项可在任意 http/https 页面直接验证。（页面提示「每次提交都必须有认证备注」是通用文案，选 No 时该项不再可填，实测仍可正常 Publish 并进入 In review。）
 
 ## 提交前后注意事项
 
 1. **走通一次完整更新表单的顺序**（2027-01-02 实测）：总览页 `Update` → Packages 上传新 zip（校验 Status 变 Complete）→ Availability / Properties / Privacy / Store listings 四页内容会从上一版自动带入，只需确认 → 认证页选「No, testers can access…」→ Publish。
    - 若上一版仍在 **In review**，Publish 会报 `Your extension is in-review. Update cannot be published right now`；此时先去概览页把仍在审核的那张卡片 `Cancel submission`（后台提示取消需 5–10 分钟生效），生效后回来点 Publish 即可，**草稿里的商店一览与截图不会被清空**，不必重填。
+   - 「Duplicate … for all languages」只同步**图片**（图标、两张磁贴、截图），**不同步描述与搜索词**；英文一览必须单独填英文描述 + 7 个英文搜索词，否则状态停在 Incomplete，Publish 按钮不可用。7 个英文词：`browsing history / web memory / local first / topic clustering / history search / personalized feed / reading recommendations`。
 2. 通过后商店页地址形如 `https://microsoftedge.microsoft.com/addons/detail/<id>`；未发布前后台「Extension identity → URL」显示 Will be available once the extension is published。
 3. 后续更新：改 `wxt.config.ts` 与 `package.json`（顺带 `package-lock.json`）版本号 → `npm run release` → 按上面第 1 条走 → Publish，manifest 版本必须递增。
 4. 新增权限必须同步在隐私页补一条理由，否则会被退回。本版权限为 `history, tabs, idle, storage, alarms, downloads, notifications, contextMenus`。
