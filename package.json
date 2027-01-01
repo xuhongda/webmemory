@@ -2,7 +2,7 @@
   "name": "webmemory",
   "description": "Local-first personal web browsing memory manager",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "wxt",
