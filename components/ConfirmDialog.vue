@@ -1,0 +1,42 @@
+<script setup lang="ts">
+import { AlertTriangle } from 'lucide-vue-next';
+
+withDefaults(defineProps<{
+  open: boolean;
+  title: string;
+  description: string;
+  confirmText?: string;
+  danger?: boolean;
+  loading?: boolean;
+}>(), {
+  confirmText: '确认',
+  danger: false,
+  loading: false,
+});
+
+const emit = defineEmits<{ confirm: []; cancel: [] }>();
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-4 backdrop-blur-[1px]" @click.self="!loading && emit('cancel')">
+      <div role="dialog" aria-modal="true" :aria-label="title" class="card w-full max-w-md p-6 shadow-xl">
+        <div class="flex items-start gap-3">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" :class="danger ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600'">
+            <AlertTriangle class="h-5 w-5" />
+          </div>
+          <div>
+            <h3 class="text-base font-semibold text-slate-900">{{ title }}</h3>
+            <p class="mt-2 text-sm leading-relaxed text-slate-600">{{ description }}</p>
+          </div>
+        </div>
+        <div class="mt-6 flex justify-end gap-2.5">
+          <button class="btn-secondary" :disabled="loading" @click="emit('cancel')">取消</button>
+          <button :class="danger ? 'btn-danger' : 'btn-primary'" :disabled="loading" @click="emit('confirm')">
+            {{ loading ? '处理中…' : confirmText }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </Teleport>
+</template>

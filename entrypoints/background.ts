@@ -1,0 +1,153 @@
+import { defineBackground } from 'wxt/utils/define-background';
+import {
+  createChromeHistorySource,
+  createHistoryCollector,
+  DEFAULT_INITIAL_IMPORT_DAYS,
+  type CollectSummary,
+} from '../collectors/historyCollector';
+import { createLiveVisitQueue } from '../collectors/liveCollector';
+import { createAttentionTracker } from '../collectors/attentionTracker';
+import { historyService } from '../services/historyService';
+import { insightService } from '../services/insightService';
+import { notifyDataChanged } from '../utils/events';
+import type { ExtensionMessage } from '../types';
+
+const SYNC_ALARM = 'webmemory-history-sync';
+const ATTENTION_ALARM = 'webmemory-attention-heartbeat';
+
+export function openManagerPage(route = ''): Promise<chrome.tabs.Tab> {
+  const baseUrl = chrome.runtime.getURL('manager.html');
+  return chrome.tabs.create({ url: route ? `${baseUrl}#/${route.replace(/^#?\/?/, '')}` : baseUrl });
+}
+
+export default defineBackground(() => {
+  const collector = createHistoryCollector(createChromeHistorySource(), historyService);
+  const liveQueue = createLiveVisitQueue(collector);
+  const attentionTracker = createAttentionTracker({
+    getSettings: () => historyService.getSettings(),
+    addDwellTime: (url, deltaMs) => historyService.addDwellTime(url, deltaMs),
+    storageArea: chrome.storage?.session ?? null,
+  });
+  attentionTracker.registerListeners();
+
+  let syncChain: Promise<unknown> = Promise.resolve();
+
+  const runExclusive = <T>(task: () => Promise<T>): Promise<T> => {
+    const next = syncChain.then(task, task);
+    syncChain = next.then(() => undefined, () => undefined);
+    return next;
+  };
+
+  const showErrorBadge = (error: unknown) => {
+    console.error('[WebMemory] History collection error:', error);
+    void chrome.action.setBadgeBackgroundColor({ color: '#dc2626' });
+    void chrome.action.setBadgeText({ text: '!' });
+    void chrome.action.setTitle({ title: `WebMemory 采集异常：${error instanceof Error ? error.message : String(error)}` });
+  };
+
+  const clearErrorBadge = () => {
+    void chrome.action.setBadgeText({ text: '' });
+    void chrome.action.setTitle({ title: '打开 WebMemory' });
+  };
+
+  const runSync = (mode: 'initial' | 'incremental' | 'manual', days?: number | null) =>
+    runExclusive(async () => {
+      try {
+        let result: CollectSummary;
+        if (mode === 'manual') {
+          result = await collector.importBrowserHistory({ days: days === undefined ? DEFAULT_INITIAL_IMPORT_DAYS : days });
+        } else {
+          const settings = await historyService.getSettings();
+          if (!settings.initialImportCompleted) {
+            result = await collector.importBrowserHistory({ days: DEFAULT_INITIAL_IMPORT_DAYS });
+          } else if (mode === 'incremental') {
+            result = await collector.syncIncremental();
+          } else {
+            return null;
+          }
+        }
+        clearErrorBadge();
+        if (result.added > 0 || result.updated > 0) notifyDataChanged('collector');
+        return result;
+      } catch (error) {
+        showErrorBadge(error);
+        throw error;
+      }
+    });
+
+  chrome.history.onVisited.addListener((item) => {
+    liveQueue.push(item);
+  });
+
+  void runSync('incremental').catch(() => undefined);
+  void attentionTracker.checkpoint().catch(() => undefined);
+
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === ATTENTION_ALARM) {
+      void attentionTracker.checkpoint().catch(() => undefined);
+      return;
+    }
+    if (alarm.name === SYNC_ALARM) {
+      void attentionTracker.checkpoint()
+        .catch(() => undefined)
+        .then(() => liveQueue.flush())
+        .then(() => runSync('incremental'))
+        .then(() => insightService.rebuildIfStale())
+        .catch((error) => console.error('[WebMemory] Scheduled sync failed:', error));
+    }
+  });
+
+  chrome.runtime.onInstalled.addListener(() => {
+    attentionTracker.setupIdle();
+    void chrome.alarms.create(SYNC_ALARM, { periodInMinutes: 1 });
+    void chrome.alarms.create(ATTENTION_ALARM, { periodInMinutes: 0.5 });
+    void runSync('initial').catch(() => undefined);
+  });
+
+  chrome.runtime.onStartup.addListener(() => {
+    attentionTracker.setupIdle();
+    void chrome.alarms.create(SYNC_ALARM, { periodInMinutes: 1 });
+    void chrome.alarms.create(ATTENTION_ALARM, { periodInMinutes: 0.5 });
+    void runSync('incremental').catch(() => undefined);
+  });
+
+  void Promise.resolve(chrome.alarms.create(ATTENTION_ALARM, { periodInMinutes: 0.5 })).catch(() => undefined);
+
+  chrome.runtime.onSuspend.addListener(() => {
+    void liveQueue.flush();
+    void attentionTracker.checkpoint();
+  });
+
+  chrome.action.onClicked.addListener(() => {
+    void openManagerPage();
+  });
+
+  chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+    if (typeof message !== 'object' || message === null) return false;
+    const msg = message as ExtensionMessage;
+    if (msg.type === 'WEBMEMORY_OPEN_MANAGER') {
+      void openManagerPage(msg.route);
+      return false;
+    }
+    if (msg.type === 'WEBMEMORY_SETTINGS_CHANGED') {
+      void attentionTracker.checkpoint().catch(() => undefined);
+      return false;
+    }
+    if (msg.type === 'WEBMEMORY_IMPORT_HISTORY') {
+      const payload = (msg.payload ?? {}) as { days?: number | null };
+      void liveQueue
+        .flush()
+        .then(() => runSync('manual', payload.days))
+        .then((data) => sendResponse({ ok: true, data }))
+        .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) }));
+      return true;
+    }
+    if (msg.type === 'WEBMEMORY_HISTORY_STATUS') {
+      void historyService.getSettings().then((settings) => {
+        sendResponse({ ok: true, data: settings });
+      });
+      return true;
+    }
+    return false;
+  });
+});

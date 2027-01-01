@@ -1,0 +1,27 @@
+# 依赖与构建产物
+node_modules/
+.wxt/
+.output/
+coverage/
+dist/
+
+# 工具临时目录与截图
+.screenshots/
+.trae-html-share-packages/
+
+# 压缩包（只保留发布目录下的安装包）
+*.zip
+!release/*.zip
+
+# 视频渲染产物、帧预览与音频素材（可用 video/scripts 重新生成）
+video/out/
+video/previews/
+video/assets/*.wav
+*.mp4
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
