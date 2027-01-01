@@ -1,15 +1,17 @@
-# Edge 加载项商店提交信息（1.1.0，逐字段对照）
+# Edge 加载项商店提交信息（1.0.0，逐字段对照）
 
 > 提交入口：https://partner.microsoft.com/dashboard/microsoftedge/public/login
 > 扩展 id：`324f751e-27e7-453c-a171-86aeab721083` · Store ID `0RDCKCS18N37` · CRX ID `memogbekhmgfmnnnafnenimaklmncjcc`
-> 包文件：`release/WebMemory-1.1.0.zip`（354,324 字节，SHA-256 `299658f1b7c70331dd530e3798cdfd0288381329fdd76358b6c8f1b051aee5fb`，根目录含 manifest.json）
-> 本次提交：2027-01-01，版本 1.1.0，状态 In review（官方口径 7 个工作日）
+> 包文件：`release/WebMemory-1.0.0.zip`（357,943 字节，SHA-256 `7324e6b1b9804dd8252270524253b219ed1ca37a1aeb20058b57b5e52f42faea`，根目录含 manifest.json）
+> 版本口径：仓库对外版本号已统一为 **1.0.0**（`wxt.config.ts` / `package.json` / README），定位为第一个可见版本。
+
+> ⚠️ 商店后台的真实状态：上一轮提交的是 **1.1.0** 包，仍在 In review。Edge 要求新提交版本号必须高于已发布版本，若 1.1.0 通过审核，后续就只能继续往上加版本号；要保住 1.0.0 作为首个公开版本，需在审核出结果前 `Cancel submission`，再用本文件的 1.0.0 口径重填（取消会清空商店一览）。
 
 ## 语言与分类
 
 | 字段 | 值 |
 | --- | --- |
-| 商店一览语言 | English、Chinese (China)（包内 `_locales` 为 en + zh_CN，两个语言都需填完才能发布） |
+| 商店一览语言 | English、Chinese (China)（包内 `_locales` 为 en + zh_CN，两个语言都要填完才能发布） |
 | 类别 | Productivity |
 | 可见性 | Public |
 | 市场 | 全部 241 个市场，并勾选「自动覆盖未来新增市场」 |
@@ -21,8 +23,10 @@
 | 扩展名称 | `__MSG_appName__` → WebMemory |
 | 简短说明 | `__MSG_appDescription__`（中英文两个版本随浏览器语言切换） |
 | default_locale | en |
+| version | 1.0.0 |
+| permissions | `history, tabs, idle, storage, alarms, downloads, notifications, contextMenus` |
 
-## 英文详细描述（en-US，已提交，1802 字符）
+## 英文详细描述（en-US）
 
 WebMemory is a local-first browsing memory manager. It quietly records the pages you visit, merges repeat visits, and turns scattered tabs into topics you can actually go back to — everything stays inside your own browser.
 
@@ -33,10 +37,11 @@ WHAT IT DOES
 • Full-text search — instant search over the titles, domains and URLs of your local records.
 • History management and export — browse by topic, clean up records, export a JSON copy whenever you want.
 • Backup and restore — one-click ZIP backup with integrity checking and atomic restore, so a new laptop or a reinstall does not wipe your memory.
-• Optional feeds and page tracking — subscribe to public RSS feeds and track pages you choose to follow; updates are compared locally and can notify you. These features run only after you grant site access, and nothing is fetched before that.
+• Track any page from the right-click menu — a single "Track this page" entry on any web page; the record is saved immediately, the baseline snapshot is fetched in the background, and later checks use conditional requests so an unchanged page costs no download. Repeated clicks never duplicate the record, paused pages resume, and nothing is fetched before you grant the site permission.
+• Optional feeds — subscribe to public RSS feeds; when you have none yet, a small set of well-known public sources is added so the list is never empty, and recommendation matching falls back to already-fetched sources by freshness when nothing fits your interests.
 
 PRIVACY
-No account, no server, no external AI service. Your history never leaves the device: it is stored in your local browser database and you can delete or export it at any time. WebMemory does not collect passwords, form entries or any personal identity information.
+No account, no server, no external AI service. Your history never leaves the device: it is stored in your local browser database and you can delete or export it at any time. WebMemory does not collect passwords, form entries or any personal identity information. Recording runs continuously once installed — there is no switch to turn it off, only domain exclusions.
 
 LANGUAGES
 English and Simplified Chinese interface, following your browser language.
@@ -44,7 +49,7 @@ English and Simplified Chinese interface, following your browser language.
 SUITABLE FOR
 People who accumulate research trails, reading lists and "I read that somewhere" moments, and who would rather not hand their browsing history to a cloud service.
 
-## 中文详细描述（zh-CN，已提交）
+## 中文详细描述（zh-CN）
 
 WebMemory 是一款纯本地运行的浏览记忆管理工具，帮你在不交出隐私的前提下，重新找回「我前几天到底看过什么」。
 
@@ -56,9 +61,10 @@ WebMemory 是一款纯本地运行的浏览记忆管理工具，帮你在不交�
 • 全文搜索：对本地记录的标题、域名、URL 做即时搜索。
 • 历史管理与导出：按主题浏览、清理记录，随时导出 JSON 明细。
 • 完整备份与恢复：一键 ZIP 备份，导入时校验完整性并原子恢复，换电脑或重装都不丢数据。
-• 可选的订阅与页面跟踪：订阅公开 RSS、跟踪你主动关注的页面，更新只在本地比对并可发送通知；这些功能只在你授权站点访问后运行，未授权前不抓取任何内容。
+• 右键跟踪任意网页：任意网页的右键菜单里只有一个「跟踪此网页」入口；点一下立即保存记录，基准快照在后台异步抓取，之后的检查走条件请求，页面没变就不下载正文。重复点击不会重复跟踪，已暂停的页面会直接恢复，未授权前不会发出任何请求。
+• 可选的订阅源：支持订阅公开 RSS；还没有任何订阅时自动补充一组知名公开源，列表不会空白；兴趣匹配为零时按新鲜度从已抓取来源补位。
 
-隐私：无账号、无服务器、不接外部 AI 接口。浏览记录只保存在本机浏览器数据库中，你随时可以删除或导出；扩展不采集账号密码、表单内容或任何身份信息。
+隐私：无账号、无服务器、不接外部 AI 接口。浏览记录只保存在本机浏览器数据库中，你随时可以删除或导出；扩展不采集账号密码、表单内容或任何身份信息。安装后持续记录，不提供关闭开关，只能用排除域名限制范围。
 
 界面语言：简体中文与英文，跟随浏览器语言自动切换。
 
@@ -80,17 +86,18 @@ WebMemory 是一款纯本地运行的浏览记忆管理工具，帮你在不交�
 
 ### 单一用途说明
 
-记录并整理用户在浏览器中的访问历史，在本地生成主题聚类、今日简报、价值评分与意图推荐，并提供全文搜索、订阅更新提醒与备份恢复能力。
+记录并整理用户在浏览器中的访问历史，在本地生成主题聚类、今日简报、价值评分与意图推荐，并提供全文搜索、右键跟踪页面更新与备份恢复能力。
 
-### 权限理由（与 manifest 的 7 项权限一一对应）
+### 权限理由（与 manifest 的 8 项权限一一对应）
 
-- history：读取浏览器历史以生成本地访问记录与主题聚类。用户可在扩展内随时关闭记录，或限定导入的时间范围（7/30/90/180/365 天）。数据仅保存在本地，不上传。
+- history：读取浏览器历史以生成本地访问记录与主题聚类。用户可限定导入的时间范围（7/30/90/180/365 天），也可用排除域名限制记录范围。数据仅保存在本地，不上传。
 - tabs：获取当前标签页地址与切换事件，用于实时记录访问并计算页面停留时长，作为价值评分与简报的依据。
 - idle：检测用户空闲状态，空闲期间暂停停留计时，避免时长虚高。
-- storage：在本地保存扩展设置与运行状态（如记录开关、导入范围、备份配置）。
-- alarms：定时触发本地数据整理、简报刷新与订阅更新检查，避免持续轮询。
+- storage：在本地保存扩展设置与运行状态（如导入范围、备份配置）。
+- alarms：定时触发本地数据整理、简报刷新与关注页面检查，避免持续轮询。
 - downloads：仅当用户主动点击「备份数据」时，把生成的 ZIP/JSON 备份文件保存到下载目录，不访问其他下载内容。
-- notifications：当用户主动跟踪的页面出现更新时，在系统通知中心提示用户；通知内容仅包含页面标题与本地生成的摘要。
+- notifications：当用户主动跟踪的页面出现重要更新时提示用户，以及右键跟踪结果的状态反馈；通知内容仅包含页面标题与本地生成的摘要。
+- contextMenus：在网页右键菜单中提供唯一一个「跟踪此网页」入口，不添加其他菜单项，也不注入任何页面脚本。
 
 ### 远程代码
 
@@ -100,7 +107,7 @@ WebMemory 是一款纯本地运行的浏览记忆管理工具，帮你在不交�
 
 勾选：**Web history（浏览历史）** + **Website content（网站内容）**。
 
-口径：访问历史仅在本机读取并保存于本地 IndexedDB，不上传、不传输、不与任何第三方共享；网站内容仅在用户主动订阅源或跟踪页面后于本地比对使用。用户可随时删除或通过卸载清除。
+口径：访问历史仅在本机读取并保存于本地 IndexedDB，不上传、不传输、不与任何第三方共享；网站内容仅在用户主动订阅源或右键跟踪页面后于本地比对使用。用户可随时删除或通过卸载清除。
 
 ### 隐私政策 URL
 
@@ -124,14 +131,15 @@ https://xuhongda.github.io/webmemory/privacy.html
 | 大型促销磁贴（可选） | `store/promo-large-1400x560.png` | 1400×560 |
 | 小型促销磁贴（可选） | `store/promo-small-440x280.png` | 440×280 |
 
-> 中英两个语言页面的图标、6 张截图、两张磁贴均通过「Duplicate … for all languages」同步，提交后只需维护英文页再同步。
+> 中英两个语言页面的图标、6 张截图、两张磁贴都可以用「Duplicate … for all languages」同步，之后只维护英文页再同步即可。注意：1.0.0 去掉了「记录开关」、新增了右键跟踪，若截图里还是旧界面，需要重新截取。
 
 ## 认证备注（Notes for certification）
 
-选择「No, testers can access and test all functionality without any additional info」。该选项下备注框为只读，无需填写；扩展完全离线、无账号，测试者打开侧边栏即可看到基于本机历史的简报与主题。
+选择「No, testers can access and test all functionality without any additional info」。该选项下备注框为只读，无需填写；扩展完全离线、无账号，测试者打开侧边栏即可看到基于本机历史的简报与主题，右键菜单项可在任意 http/https 页面直接验证。
 
 ## 提交前后注意事项
 
 1. **改包必须先在总览页 `Cancel submission`**，取消会清空当前提交里的商店一览（描述、图标、截图、搜索词），需要重新填写；同时 7 个工作日的审核队列会重新计时。
 2. 通过后商店页地址形如 `https://microsoftedge.microsoft.com/addons/detail/<id>`；未发布前后台「Extension identity → URL」显示 Will be available once the extension is published。
 3. 后续更新：改 `wxt.config.ts` 与 `package.json` 版本号 → `npm run release` → 在「包」页 Replace 上传新 zip → 补充一览 → Publish，manifest 版本必须递增。
+4. 新增权限必须同步在隐私页补一条理由，否则会被退回。相对上一轮 1.1.0 提交，本版本新增的是 `contextMenus`。
