@@ -398,6 +398,8 @@ export const zhCN: Record<MessageKey, string> = {
   'discover.summaryEmpty': '为你精选与近期兴趣真正相关的新文章。',
   'discover.summaryFilteredEmpty': '当前筛选条件下暂时没有新推荐，可以刷新来源或调整下方兴趣。',
   'discover.summaryCount': '为你挑出 {n} 篇内容',
+  'discover.feedProgress': '已展示 {shown} / 共 {total} 篇',
+  'discover.loadMore': '再看 {n} 篇',
   'discover.statToday': '今日新增',
   'discover.statFeatured': '精选',
   'discover.statFresh': '近期发布',

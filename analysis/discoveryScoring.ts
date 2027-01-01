@@ -332,7 +332,13 @@ export function rerankStoredCandidates<T extends StoredCandidateInput>(
     });
 }
 
-export function selectDiverseRecommendations<T extends ScoredCandidate>(scored: T[], limit = 12, lambda = 0.72): T[] {
+export function selectDiverseRecommendations<T extends ScoredCandidate>(
+  scored: T[],
+  limit = 12,
+  lambda = 0.72,
+  /** 单个来源域名最多贡献多少条；信息流需要更深的池子，但同站灌屏仍要被压住。 */
+  maxPerDomain = 3,
+): T[] {
   const pool: Array<T & { vector: Record<string, number> }> = scored.map((item) => ({
     ...item,
     vector: computeItemVector(item.title, item.summary).vector,
@@ -346,7 +352,7 @@ export function selectDiverseRecommendations<T extends ScoredCandidate>(scored: 
     let bestMmr = -Infinity;
     for (const candidate of remaining) {
       const domainCount = domainCounts.get(candidate.sourceDomain) ?? 0;
-      if (domainCount >= 3) continue;
+      if (domainCount >= maxPerDomain) continue;
       let maxSim = 0;
       for (const prev of selected) {
         const sim = cosineSimilarity(candidate.vector, prev.vector);

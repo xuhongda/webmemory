@@ -71,6 +71,10 @@ import {
 } from '../utils/searchEngines';
 
 const LOW_FEED_DOMAIN_PATTERN = /(^|\.)(google\.[a-z.]+|bing\.com|baidu\.com|duckduckgo\.com|so\.com|sogou\.com)$/i;
+/** 推荐池深度：够翻三四批，又不至于把低频内容也塞进来。 */
+const FEED_POOL_LIMIT = 60;
+/** 单域名上限：压住同站灌屏，但比原来的 3 条略宽松。 */
+const FEED_MAX_PER_DOMAIN = 4;
 
 function sanitizeViewMode(value: unknown): DiscoverViewMode {
   return value === 'list' ? 'list' : 'card';
@@ -376,7 +380,9 @@ export class DiscoveryService {
         item.feedback !== 'down' &&
         !(item.topicKey && blockedSet.has(item.topicKey)),
     );
-    const diverse = selectDiverseRecommendations(normalized, 40, 0.78);
+    // 池子放深（60 条候选、单域名最多 4 条），前端按 12 条一批渐进展示：
+    // 既不会一屏堆满，也不会让人以为“永远只有 8 篇”。
+    const diverse = selectDiverseRecommendations(normalized, FEED_POOL_LIMIT, 0.78, FEED_MAX_PER_DOMAIN);
 
     const todayStart = getLocalDayStart(now);
     const freshCutoff = now - 48 * 3_600_000;

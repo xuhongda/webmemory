@@ -49,6 +49,9 @@ const platformSearchMessages = ref<Record<string, string>>({});
 const activeCategory = ref<CategoryFilter>('all');
 const sortMode = ref<DiscoverSortMode>('recommended');
 const favoriteBusy = ref<string[]>([]);
+/** 渐进展示：首屏 12 条，「再看 12 篇」继续展开；不做无底洞式无限滚动。 */
+const FEED_PAGE_SIZE = 12;
+const visibleCount = ref(FEED_PAGE_SIZE);
 
 const viewMode = computed<DiscoverViewMode>(() => overview.value?.viewMode ?? 'card');
 const platformExplorations = computed<PlatformExploration[]>(
@@ -171,9 +174,20 @@ const summaryText = computed(() => {
 
 type FeedEntry = { key: string; item?: DisplayItem; platform?: PlatformExploration };
 
+const visibleItems = computed(() => items.value.slice(0, visibleCount.value));
+const remainingCount = computed(() => Math.max(0, items.value.length - visibleItems.value.length));
+
+watch([activeCategory, sortMode], () => {
+  visibleCount.value = FEED_PAGE_SIZE;
+});
+
+function loadMore() {
+  visibleCount.value += FEED_PAGE_SIZE;
+}
+
 // 常访平台探索不再单列一整块，而是按间隔插进瀑布流，和内容卡共用一套卡片语言。
 const feedEntries = computed<FeedEntry[]>(() => {
-  const list = items.value;
+  const list = visibleItems.value;
   if (!list.length) return [];
   const platforms = platformExplorations.value;
   if (!platforms.length) {
@@ -681,6 +695,17 @@ defineExpose({ reload: load });
           @public-search="searchPlatformPublic(platformOf(entry))"
         />
       </template>
+    </div>
+
+    <div v-if="items.length" class="mt-6 flex flex-col items-center gap-2">
+      <p class="text-[12px] text-[#94A3B8]">{{ t('discover.feedProgress', { shown: visibleItems.length, total: items.length }) }}</p>
+      <button
+        v-if="remainingCount > 0"
+        type="button"
+        class="btn-secondary !h-9 !px-4 !text-[13px]"
+        data-action="load-more"
+        @click="loadMore"
+      >{{ t('discover.loadMore', { n: Math.min(FEED_PAGE_SIZE, remainingCount) }) }}</button>
     </div>
 
     <div v-else class="rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center text-[14px] leading-[1.8] text-[#64748B]">

@@ -396,6 +396,8 @@ export const en = {
   'discover.summaryEmpty': 'Curated fresh articles truly related to your recent interests.',
   'discover.summaryFilteredEmpty': 'No new recommendations under current filters. Refresh sources or adjust your interests below.',
   'discover.summaryCount': '{n} picks for you',
+  'discover.feedProgress': 'Showing {shown} of {total}',
+  'discover.loadMore': 'Load {n} more',
   'discover.statToday': 'New today',
   'discover.statFeatured': 'Curated',
   'discover.statFresh': 'Recent',
