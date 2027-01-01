@@ -117,7 +117,7 @@ describe('FollowingService unified follow flow', () => {
     expect(overview.items.filter((item) => item.kind === 'page').length).toBe(2);
     expect(overview.items.some((item) => item.sourceLabel === 'GitHub Release')).toBe(true);
     const article = overview.items.find((item) => item.url === 'http://webmemory.test:4312/article/1');
-    expect(article).toMatchObject({ status: 'ok', statusText: '正常监控', intervalMinutes: 360 });
+    expect(article).toMatchObject({ status: 'ok', statusText: '正常监控', intervalMinutes: 60, scheduleMode: 'auto' });
   });
 
   it('reports failed first page fetch as pending/error detail without losing the follow item', async () => {

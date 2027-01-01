@@ -20,6 +20,7 @@ import { formatInterval } from '../utils/trackPage';
 import { sendTrackedUpdateNotification } from '../utils/notifications';
 import { t } from '../i18n';
 import UpdateDetailModal from './UpdateDetailModal.vue';
+import ShareUrlButton from './ShareUrlButton.vue';
 
 const props = defineProps<{ refreshSignal?: number; defaultInterval?: number }>();
 const emit = defineEmits<{ changed: []; trackedChanged: [] }>();
@@ -33,8 +34,8 @@ const checkingIds = ref<number[]>([]);
 const busyKeys = ref<string[]>([]);
 const selectedUpdate = ref<PageUpdateRecord | null>(null);
 
-const enabledCount = computed(() => overview.value?.items.filter((item) => item.enabled).length ?? 0);
-const defaultIntervalLabel = computed(() => formatInterval(props.defaultInterval ?? 360));
+const hasRecentUpdates = computed(() => (overview.value?.updates.length ?? 0) > 0);
+const defaultIntervalLabel = computed(() => formatInterval(props.defaultInterval ?? 60));
 
 function itemKey(item: FollowingItem): string {
   return `${item.kind}-${item.id}`;
@@ -52,9 +53,21 @@ function sourceLabel(item: FollowingItem): string {
   return item.kind === 'page' && item.sourceLabel === '网页更新' ? t('follow.pageSource') : item.sourceLabel;
 }
 
-function statusDetail(item: FollowingItem): string {
-  if (item.status === 'paused') return t('follow.statusPausedDetail');
-  return item.statusDetail;
+function scheduleValue(item: FollowingItem): string {
+  return item.scheduleMode === 'manual' ? String(item.intervalMinutes) : 'auto';
+}
+
+function scheduleTitle(item: FollowingItem): string | undefined {
+  if (item.scheduleMode === 'manual') return undefined;
+  const interval = formatInterval(item.effectiveIntervalMinutes ?? item.intervalMinutes);
+  return `${t('follow.autoIntervalTitle')}（${interval}）`;
+}
+
+function errorDetail(item: FollowingItem): string {
+  if (item.status !== 'error') return '';
+  const message = item.lastError || t('follow.retryLater');
+  if (!item.nextCheckAt || !item.enabled) return message;
+  return `${message} · ${t('follow.retryIn', { time: formatRelative(item.nextCheckAt) })}`;
 }
 
 let loadToken = 0;
@@ -186,17 +199,24 @@ async function toggleItem(item: FollowingItem) {
   }
 }
 
-async function changeInterval(item: FollowingItem, event: Event) {
-  const minutes = Number((event.target as HTMLSelectElement).value);
-  if (!Number.isFinite(minutes) || minutes === item.intervalMinutes) return;
+async function changeSchedule(item: FollowingItem, event: Event) {
+  const value = (event.target as HTMLSelectElement).value;
   const key = itemKey(item);
   if (busyKeys.value.includes(key)) return;
+  if (value === scheduleValue(item)) return;
   busyKeys.value.push(key);
   try {
-    await followingService.setInterval(item.kind, item.id, minutes);
+    if (value === 'auto') {
+      await followingService.setAutoInterval(item.kind, item.id);
+      pushToast('success', t('follow.autoIntervalToast'));
+    } else {
+      const minutes = Number(value);
+      if (!Number.isFinite(minutes)) return;
+      await followingService.setInterval(item.kind, item.id, minutes);
+      pushToast('success', t('follow.intervalToast', { interval: formatInterval(minutes) }));
+    }
     await load();
     emit('changed');
-    pushToast('success', t('follow.intervalToast', { interval: formatInterval(minutes) }));
   } catch (err) {
     pushToast('error', err instanceof Error ? err.message : String(err));
     await load();
@@ -260,13 +280,6 @@ function statusDotClass(status: FollowingItem['status']): string {
   return 'bg-slate-300';
 }
 
-function detailClass(item: FollowingItem): string {
-  if (item.status === 'error') return 'text-red-500';
-  if (item.status === 'updated') return 'text-amber-700';
-  if (item.status === 'ok') return 'text-emerald-600';
-  return 'text-slate-400';
-}
-
 watch(() => props.refreshSignal, () => void load());
 watch(refreshTick, () => void load());
 onMounted(load);
@@ -298,7 +311,7 @@ defineExpose({ reload: load });
 
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="text-[13px] text-[#475569]">
-          {{ t('follow.followingCount', { n: overview?.items.length ?? 0, enabled: enabledCount }) }}
+          {{ t('follow.followingCount', { n: overview?.items.length ?? 0 }) }}
         </div>
         <div v-if="overview?.items.length || overview?.unreadCount" class="flex flex-wrap gap-2">
           <button
@@ -317,8 +330,8 @@ defineExpose({ reload: load });
         </div>
       </div>
 
-      <div class="grid grid-cols-1 gap-6 xl:grid-cols-5">
-        <div class="xl:col-span-3">
+      <div class="grid grid-cols-1 gap-6" :class="hasRecentUpdates ? 'xl:grid-cols-5' : ''">
+        <div :class="hasRecentUpdates ? 'xl:col-span-3' : ''">
           <h2 class="mb-2.5 text-sm font-semibold text-slate-700">{{ t('follow.listTitle') }}</h2>
           <div v-if="loading && !overview" class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">{{ t('follow.loadingList') }}</div>
           <div v-else-if="overview?.items.length" class="border-b border-[#E8EEF5]">
@@ -341,18 +354,68 @@ defineExpose({ reload: load });
                     :title="item.url"
                     @click="openOriginalUrl(item.url)"
                   >{{ item.title }}</button>
-                  <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                  <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-slate-400">
                     <span>{{ t('follow.lastChecked', { time: formatRelative(item.lastCheckedAt) }) }}</span>
-                    <span v-if="item.kind === 'page' && item.nextCheckAt" class="inline-flex items-center gap-1">
+                    <span v-if="item.enabled && item.nextCheckAt" class="inline-flex items-center gap-1">
                       <Clock class="h-3 w-3" />{{ t('follow.nextCheck', { time: formatRelative(item.nextCheckAt) }) }}
                     </span>
                     <span v-if="item.kind === 'page' && item.changeCount">{{ t('follow.capturedChanges', { n: item.changeCount }) }}</span>
                     <span v-if="item.kind === 'feed' && item.itemCount !== undefined">{{ t('follow.readItems', { n: item.itemCount }) }}</span>
+                    <ShareUrlButton
+                      :url="item.url"
+                      :title="item.title"
+                      :domain="item.domain"
+                      variant="sm"
+                      data-action="share-follow-url"
+                      class="rounded p-1 text-slate-400 transition hover:bg-white hover:text-blue-600"
+                    />
+                    <span class="ml-auto inline-flex items-center gap-2">
+                      <button
+                        role="switch"
+                        :aria-label="item.enabled ? t('follow.pauseAria', { title: item.title }) : t('follow.resumeAria', { title: item.title })"
+                        :aria-checked="item.enabled"
+                        class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition disabled:opacity-50"
+                        :class="item.enabled ? 'bg-blue-600' : 'bg-slate-300'"
+                        :disabled="busyKeys.includes(itemKey(item))"
+                        data-action="toggle-follow"
+                        @click="toggleItem(item)"
+                      >
+                        <span class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition" :class="item.enabled ? 'translate-x-4' : 'translate-x-0.5'" />
+                      </button>
+                      <select
+                        :value="scheduleValue(item)"
+                        :title="scheduleTitle(item)"
+                        class="max-w-[112px] rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] text-slate-600"
+                        :aria-label="t('follow.intervalAria', { title: item.title })"
+                        @change="changeSchedule(item, $event)"
+                      >
+                        <option value="auto">{{ t('follow.autoInterval') }}</option>
+                        <option :value="15">{{ t('follow.every15m') }}</option>
+                        <option :value="30">{{ t('follow.every30m') }}</option>
+                        <option :value="60">{{ t('follow.every1h') }}</option>
+                        <option :value="360">{{ t('follow.every6h') }}</option>
+                        <option :value="1440">{{ t('follow.every24h') }}</option>
+                        <option :value="10080">{{ t('follow.every7d') }}</option>
+                      </select>
+                    </span>
                   </div>
+                  <p
+                    v-if="errorDetail(item)"
+                    class="mt-1.5 flex items-start gap-1 text-[11px] leading-relaxed text-red-500"
+                    :title="item.lastError"
+                  >
+                    <AlertCircle class="mt-px h-3 w-3 shrink-0" />
+                    <span class="min-w-0 truncate">{{ errorDetail(item) }}</span>
+                  </p>
                 </div>
                 <div class="flex shrink-0 flex-col items-end gap-1.5">
-                  <span class="inline-flex items-center gap-1.5 text-[12px]" :class="statusPillClass(item.status)">
-                    <span class="h-1.5 w-1.5 rounded-full" :class="statusDotClass(item.status)" />{{ statusText(item) }}
+                  <span
+                    class="inline-flex items-center gap-1.5 text-[12px]"
+                    :class="statusPillClass(item.status)"
+                    :title="item.status === 'ok' ? statusText(item) : undefined"
+                  >
+                    <span class="h-1.5 w-1.5 rounded-full" :class="statusDotClass(item.status)" />
+                    <span v-if="item.status !== 'ok'">{{ statusText(item) }}</span>
                     <span v-if="item.unreadUpdates > 0" class="font-medium text-[#3B6EC9]">({{ item.unreadUpdates }})</span>
                   </span>
                   <div class="flex items-center gap-1">
@@ -376,39 +439,6 @@ defineExpose({ reload: load });
                   </div>
                 </div>
               </div>
-
-              <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-50 pt-2.5">
-                <div class="flex flex-wrap items-center gap-2.5">
-                  <button
-                    role="switch"
-                    :aria-label="item.enabled ? t('follow.pauseAria', { title: item.title }) : t('follow.resumeAria', { title: item.title })"
-                    :aria-checked="item.enabled"
-                    class="relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full transition disabled:opacity-50"
-                    :class="item.enabled ? 'bg-blue-600' : 'bg-slate-300'"
-                    :disabled="busyKeys.includes(itemKey(item))"
-                    data-action="toggle-follow"
-                    @click="toggleItem(item)"
-                  >
-                    <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition" :class="item.enabled ? 'translate-x-5' : 'translate-x-1'" />
-                  </button>
-                  <span class="text-[11px] text-slate-500">{{ item.enabled ? t('follow.monitoring') : t('follow.paused') }}</span>
-                  <select
-                    :value="item.intervalMinutes"
-                    class="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600"
-                    :aria-label="t('follow.intervalAria', { title: item.title })"
-                    @change="changeInterval(item, $event)"
-                  >
-                    <option :value="30">{{ t('follow.every30m') }}</option>
-                    <option :value="60">{{ t('follow.every1h') }}</option>
-                    <option :value="360">{{ t('follow.every6h') }}</option>
-                    <option :value="1440">{{ t('follow.every24h') }}</option>
-                  </select>
-                </div>
-                <span class="inline-flex items-center gap-1 text-[11px]" :class="detailClass(item)" :title="statusDetail(item)">
-                  <AlertCircle v-if="item.status === 'error'" class="h-3 w-3 shrink-0" />
-                  <span class="max-w-[220px] truncate">{{ statusDetail(item) }}</span>
-                </span>
-              </div>
             </div>
           </div>
           <div v-else class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs leading-relaxed text-slate-400">
@@ -416,11 +446,11 @@ defineExpose({ reload: load });
           </div>
         </div>
 
-        <div class="xl:col-span-2">
+        <aside v-if="hasRecentUpdates" class="xl:col-span-2">
           <h2 class="mb-2.5 text-sm font-semibold text-slate-700">{{ t('follow.recentTitle') }}</h2>
-          <div v-if="overview?.updates.length" class="max-h-[480px] overflow-y-auto border-b border-[#E8EEF5]">
+          <div class="max-h-[480px] overflow-y-auto border-b border-[#E8EEF5]">
             <div
-              v-for="update in overview.updates"
+              v-for="update in overview?.updates ?? []"
               :key="update.id"
               class="border-t border-[#E8EEF5] py-3.5"
               data-page-update-item
@@ -432,6 +462,13 @@ defineExpose({ reload: load });
                 <div class="flex items-center gap-3">
                   <span class="text-[12px] text-[#64748B]">{{ update.important === false ? t('follow.normalUpdate') : t('follow.importantUpdate') }}</span>
                   <button v-if="!update.read" class="text-slate-400 hover:text-blue-600" data-action="mark-update-read" @click="markOneRead(update)">{{ t('follow.markRead') }}</button>
+                  <ShareUrlButton
+                    :url="update.url"
+                    :title="update.title"
+                    variant="xs"
+                    data-action="share-update-url"
+                    class="rounded p-1 text-slate-400 transition hover:bg-white hover:text-blue-600"
+                  />
                   <button class="text-slate-400 hover:text-blue-600" :aria-label="t('follow.openUpdateAria', { title: update.title })" @click="openOriginalUrl(update.url)">
                     <ExternalLink class="h-3 w-3" />
                   </button>
@@ -451,10 +488,7 @@ defineExpose({ reload: load });
               >{{ t('follow.viewDiff') }}<ChevronRight class="h-3 w-3" /></button>
             </div>
           </div>
-          <div v-else class="rounded-xl bg-slate-50 p-6 text-center text-xs leading-relaxed text-slate-400">
-            {{ t('follow.emptyUpdates') }}
-          </div>
-        </div>
+        </aside>
       </div>
     </div>
 

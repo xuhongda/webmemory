@@ -20,10 +20,15 @@ import {
 } from './discoverConfig';
 import { getDomainFromUrl } from '../utils/url';
 import { assertSafePublicHttpUrl } from '../utils/urlSafety';
-
-function clampInterval(minutes: number): number {
-  return Math.max(5, Math.min(10_080, Math.round(minutes)));
-}
+import {
+  clampPollInterval,
+  getAdaptiveIntervalMinutes,
+  getEffectiveIntervalMinutes,
+  getFailureBackoffMinutes,
+  getScheduleMode,
+  nextAdaptiveCheckAt,
+  nextRecentWindowStart,
+} from '../utils/schedule';
 
 export type TrackChangeNotifier = (page: TrackedPageRecord, update: PageUpdateRecord) => Promise<void> | void;
 
@@ -54,7 +59,7 @@ export class TrackingService {
       throw new Error('需要先授权网站抓取权限，才能定期检查页面更新。');
     }
     const url = canonicalizeUrl(trimmed);
-    const boundedInterval = clampInterval(intervalMinutes);
+    const boundedInterval = clampPollInterval(intervalMinutes);
     const now = Date.now();
 
     let snapshot: Awaited<ReturnType<typeof crawlPageSnapshot>> | null = null;
@@ -73,6 +78,12 @@ export class TrackingService {
       title: snapshot?.title || trimmed,
       domain,
       intervalMinutes: boundedInterval,
+      scheduleMode: 'auto',
+      effectiveIntervalMinutes: boundedInterval,
+      failureCount: 0,
+      unchangedCheckCount: 0,
+      recentChangeCount: 0,
+      recentWindowStartAt: now,
       enabled: true,
       lastCheckedAt: now,
       nextCheckAt: now + boundedInterval * 60_000,
@@ -105,7 +116,7 @@ export class TrackingService {
     const configured =
       input.intervalMinutes ??
       (await this.settingsRepository.getValue<number>(FOLLOWING_INTERVAL_KEY, DEFAULT_FOLLOWING_INTERVAL_MINUTES));
-    const boundedInterval = clampInterval(Number.isFinite(configured) ? configured : DEFAULT_FOLLOWING_INTERVAL_MINUTES);
+    const boundedInterval = clampPollInterval(Number.isFinite(configured) ? configured : DEFAULT_FOLLOWING_INTERVAL_MINUTES);
     const title = (input.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) || url;
     return this.repository.quickTrackPage({
       url,
@@ -130,10 +141,23 @@ export class TrackingService {
   }
 
   async setInterval(id: number, intervalMinutes: number): Promise<void> {
-    const bounded = clampInterval(intervalMinutes);
+    const bounded = clampPollInterval(intervalMinutes);
     await this.repository.updateTrackedPage(id, {
       intervalMinutes: bounded,
+      scheduleMode: 'manual',
+      effectiveIntervalMinutes: bounded,
       nextCheckAt: Date.now() + bounded * 60_000,
+    });
+  }
+
+  async setAutoInterval(id: number): Promise<void> {
+    const page = await this.repository.getTrackedPage(id);
+    if (!page) return;
+    const effective = getEffectiveIntervalMinutes(page);
+    await this.repository.updateTrackedPage(id, {
+      scheduleMode: 'auto',
+      effectiveIntervalMinutes: effective,
+      nextCheckAt: Date.now() + 60_000,
     });
   }
 
@@ -169,11 +193,18 @@ export class TrackingService {
       const failedAt = Date.now();
       const current = await this.repository.getTrackedPage(id);
       if (!current) return { pageId: id, url: initial.url, status: 'error', error: '跟踪记录已取消' };
+      const failureCount = (current.failureCount ?? 0) + 1;
+      const retryMinutes = getFailureBackoffMinutes(
+        failureCount,
+        message,
+        getEffectiveIntervalMinutes(current),
+      );
       await this.repository.updateTrackedPage(id, {
         lastCheckedAt: failedAt,
-        nextCheckAt: failedAt + Math.min(current.intervalMinutes, 60) * 60_000,
+        nextCheckAt: failedAt + retryMinutes * 60_000,
         lastStatus: 'error',
         lastError: message,
+        failureCount,
       });
       return { pageId: id, url: initial.url, status: 'error', error: message };
     }
@@ -182,18 +213,18 @@ export class TrackingService {
     if (!current) return { pageId: id, url: initial.url, status: 'error', error: '跟踪记录已取消' };
     const page = current;
     const now = Date.now();
-    const nextCheckAt = now + page.intervalMinutes * 60_000;
     const httpEtag = snapshot.etag || '';
     const httpLastModified = snapshot.lastModified || '';
     const validators = { httpEtag, httpLastModified };
 
     if (snapshot.notModified) {
+      const schedule = this.buildSuccessSchedule(page, now, { hasUpdate: false });
       await this.repository.updateTrackedPage(id, {
         lastCheckedAt: now,
-        nextCheckAt,
         lastStatus: 'ok',
         lastError: '',
         ...validators,
+        ...schedule,
       });
       return { pageId: id, url: page.url, status: 'unchanged' };
     }
@@ -202,15 +233,19 @@ export class TrackingService {
     const nextTitle = snapshot.title || page.title;
 
     if (!page.lastContentHash) {
+      const schedule = this.buildSuccessSchedule(page, now, {
+        hasUpdate: false,
+        countUnchanged: false,
+      });
       await this.repository.updateTrackedPage(id, {
         title: nextTitle,
         lastContentHash: normalizedHash,
         lastContentText: snapshot.text,
         lastCheckedAt: now,
-        nextCheckAt,
         lastStatus: 'ok',
         lastError: '',
         ...validators,
+        ...schedule,
       });
       const existingSnapshot = await this.repository.getLatestPageSnapshot(id);
       if (!existingSnapshot && (await this.repository.getTrackedPage(id))) {
@@ -233,32 +268,37 @@ export class TrackingService {
 
       if (!analysis.meaningful) {
         // 动态时间/计数等噪声变化不生成更新记录，只静默刷新基准。
+        const schedule = this.buildSuccessSchedule(page, now, { hasUpdate: false });
         await this.repository.updateTrackedPage(id, {
           title: nextTitle,
           lastContentHash: normalizedHash,
           lastContentText: snapshot.text,
           lastCheckedAt: now,
-          nextCheckAt,
           lastStatus: 'ok',
           lastError: '',
           ...validators,
+          ...schedule,
         });
         return { pageId: id, url: page.url, status: 'unchanged' };
       }
 
+      const schedule = this.buildSuccessSchedule(page, now, {
+        hasUpdate: true,
+        lastActivityAt: now,
+      });
       const updatedPage: TrackedPageRecord = {
         ...page,
         title: nextTitle,
         lastContentHash: normalizedHash,
         lastContentText: snapshot.text,
         lastCheckedAt: now,
-        nextCheckAt,
         lastStatus: 'ok',
         lastError: '',
         lastChangeAt: now,
         changeCount: page.changeCount + 1,
         updatedAt: now,
         ...validators,
+        ...schedule,
       };
       const beforeSnapshot = await this.repository.getLatestPageSnapshot(id);
       const eventRecord = await this.repository.savePageUpdateAndTrackedPage(
@@ -298,15 +338,58 @@ export class TrackingService {
       };
     }
 
+    const schedule = this.buildSuccessSchedule(page, now, { hasUpdate: false });
     await this.repository.updateTrackedPage(id, {
       title: nextTitle,
       lastCheckedAt: now,
-      nextCheckAt,
       lastStatus: 'ok',
       lastError: '',
       ...validators,
+      ...schedule,
     });
     return { pageId: id, url: page.url, status: 'unchanged' };
+  }
+
+  private buildSuccessSchedule(
+    page: TrackedPageRecord,
+    now: number,
+    options: { hasUpdate: boolean; countUnchanged?: boolean; lastActivityAt?: number },
+  ) {
+    const hasUpdate = options.hasUpdate;
+    const unchangedCheckCount = hasUpdate
+      ? 0
+      : options.countUnchanged === false
+        ? (page.unchangedCheckCount ?? 0)
+        : (page.unchangedCheckCount ?? 0) + 1;
+
+    let recentWindowStartAt = page.recentWindowStartAt;
+    let recentChangeCount = page.recentChangeCount ?? 0;
+    if (hasUpdate) {
+      const previousWindowStart = recentWindowStartAt;
+      recentWindowStartAt = nextRecentWindowStart(previousWindowStart, now);
+      recentChangeCount = (recentWindowStartAt === previousWindowStart ? recentChangeCount : 0) + 1;
+    }
+
+    const effectiveIntervalMinutes = getAdaptiveIntervalMinutes({
+      mode: page.scheduleMode,
+      baseIntervalMinutes: page.intervalMinutes,
+      effectiveIntervalMinutes: page.effectiveIntervalMinutes,
+      unchangedCheckCount,
+      recentChangeCount,
+      lastActivityAt: options.lastActivityAt ?? page.lastChangeAt ?? page.createdAt,
+      createdAt: page.createdAt,
+      now,
+      hasUpdate,
+    });
+
+    return {
+      nextCheckAt: nextAdaptiveCheckAt(now, effectiveIntervalMinutes),
+      effectiveIntervalMinutes,
+      failureCount: 0,
+      unchangedCheckCount,
+      recentChangeCount,
+      recentWindowStartAt,
+    };
   }
 
   async getUpdateDiff(update: PageUpdateRecord): Promise<UpdateDiff> {

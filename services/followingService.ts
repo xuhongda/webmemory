@@ -20,6 +20,12 @@ import {
 } from './discoverConfig';
 import { getDomainFromUrl, isSupportedWebUrl } from '../utils/url';
 import { assertSafePublicHttpUrl } from '../utils/urlSafety';
+import {
+  DEFAULT_POLL_INTERVAL_MINUTES,
+  getEffectiveIntervalMinutes,
+  getFailureBackoffMinutes,
+  getScheduleMode,
+} from '../utils/schedule';
 
 const GITHUB_RESERVED_OWNERS = new Set([
   'about', 'apps', 'codespaces', 'collections', 'contact', 'copilot', 'customer-stories', 'enterprise', 'events',
@@ -188,6 +194,9 @@ export class FollowingService {
       lastCheckedAt: page.lastCheckedAt,
       nextCheckAt: page.nextCheckAt,
       intervalMinutes: page.intervalMinutes,
+      effectiveIntervalMinutes: getEffectiveIntervalMinutes(page),
+      scheduleMode: getScheduleMode(page.scheduleMode),
+      failureCount: page.failureCount,
       unreadUpdates: unread,
       changeCount: page.changeCount,
       lastError: page.lastError,
@@ -196,6 +205,17 @@ export class FollowingService {
   }
 
   private mapFeedItem(feed: FeedRecord): FollowingItem {
+    const effectiveIntervalMinutes = getEffectiveIntervalMinutes(
+      feed,
+      DEFAULT_FEED_INTERVAL_MINUTES,
+    );
+    const retryMinutes = feed.lastStatus === 'error'
+      ? getFailureBackoffMinutes(feed.failureCount ?? 0, feed.lastError, effectiveIntervalMinutes)
+      : effectiveIntervalMinutes;
+    const nextCheckAt = feed.enabled && feed.lastFetchedAt > 0
+      ? feed.lastFetchedAt + retryMinutes * 60_000
+      : undefined;
+
     let status: FollowingItem['status'];
     let statusText: string;
     let statusDetail: string;
@@ -228,7 +248,11 @@ export class FollowingService {
       statusDetail,
       sourceLabel: getFeedSourceLabel(feed.url),
       lastCheckedAt: feed.lastFetchedAt,
+      nextCheckAt,
       intervalMinutes: feed.intervalMinutes ?? DEFAULT_FEED_INTERVAL_MINUTES,
+      effectiveIntervalMinutes,
+      scheduleMode: getScheduleMode(feed.scheduleMode),
+      failureCount: feed.failureCount,
       unreadUpdates: 0,
       itemCount: feed.itemCount,
       lastError: feed.lastError,
@@ -340,6 +364,11 @@ export class FollowingService {
   async setInterval(kind: FollowItemKind, id: number, intervalMinutes: number): Promise<void> {
     if (kind === 'page') await this.tracking.setInterval(id, intervalMinutes);
     else await this.discovery.setFeedInterval(id, intervalMinutes);
+  }
+
+  async setAutoInterval(kind: FollowItemKind, id: number): Promise<void> {
+    if (kind === 'page') await this.tracking.setAutoInterval(id);
+    else await this.discovery.setFeedAutoInterval(id);
   }
 
   async remove(kind: FollowItemKind, id: number): Promise<void> {

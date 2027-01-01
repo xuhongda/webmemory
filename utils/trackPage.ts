@@ -6,6 +6,9 @@ import { t } from '../i18n';
 
 export function formatInterval(minutes: number): string {
   if (minutes < 60) return t('interval.minutes', { n: minutes });
+  if (minutes >= 1440 && minutes % 1440 === 0) {
+    return t('interval.days', { n: minutes / 1440 });
+  }
   if (minutes % 60 === 0) return t('interval.hours', { n: minutes / 60 });
   return t('interval.hours', { n: (minutes / 60).toFixed(1) });
 }
