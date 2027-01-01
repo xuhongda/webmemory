@@ -32,7 +32,7 @@
   <tr><td>浏览器访问历史（URL、页面标题、访问时间、访问次数）</td><td>生成本地访问记录、主题聚类、今日简报、价值评分与意图推荐</td><td>否</td></tr>
   <tr><td>标签页地址与切换事件</td><td>实时记录当前访问、计算页面停留时长</td><td>否</td></tr>
   <tr><td>用户空闲状态（idle）</td><td>用户离开电脑时暂停计时，避免停留时长虚高</td><td>否</td></tr>
-  <tr><td>扩展设置（记录开关、备份配置等）</td><td>保存你的偏好</td><td>否</td></tr>
+  <tr><td>扩展设置（排除域名、备份配置等）</td><td>保存你的偏好</td><td>否</td></tr>
   <tr><td>订阅源与网页正文快照（<strong>仅在你主动开启并授权后</strong>）</td><td>生成订阅更新与页面变化摘要，用于本地提醒</td><td>否</td></tr>
 </table>
 <p>默认情况下，WebMemory <strong>不读取网页正文内容</strong>，只使用浏览器已有的历史记录中的标题、URL 与访问时间。只有当你主动开启「订阅 / 页面跟踪」功能并同意站点访问权限后，扩展才会对相应页面提取正文文本，用于本地生成变化摘要。</p>
@@ -47,11 +47,12 @@
   <tr><td><code>storage</code></td><td>本地保存设置与运行状态</td></tr>
   <tr><td><code>alarms</code></td><td>定时整理数据、刷新简报与订阅更新</td></tr>
   <tr><td><code>downloads</code></td><td>仅在你主动点击「备份数据」时，把生成的 ZIP/JSON 备份文件保存到下载目录</td></tr>
-  <tr><td><code>notifications</code></td><td>当被你跟踪的页面出现更新时，在系统通知中心提示你；通知内容仅包含页面标题与本地生成的摘要</td></tr>
+  <tr><td><code>notifications</code></td><td>当被你跟踪的页面出现更新或右键跟踪结果发生变化时，在系统通知中心提示你；通知内容仅包含页面标题与本地生成的摘要或状态</td></tr>
+  <tr><td><code>contextMenus</code></td><td>在网页右键菜单中提供唯一一个「跟踪此网页」入口，不会在其他位置注入菜单或脚本</td></tr>
 </table>
 
 <h2>4. 可选站点访问权限（http / https）</h2>
-<p>扩展在清单中以<strong>可选权限</strong>（optional host permission）形式声明了 <code>http://*/*</code> 与 <code>https://*/*</code>，<strong>默认不生效</strong>。只有当你主动点击开启「订阅发现 / 网页跟踪」时，浏览器才会弹出授权提示，你同意后扩展才会获得访问网站的权限。</p>
+<p>扩展在清单中以<strong>可选权限</strong>（optional host permission）形式声明了 <code>http://*/*</code> 与 <code>https://*/*</code>，<strong>默认不生效</strong>。只有当你主动点击开启「订阅发现 / 网页跟踪」或右键「跟踪此网页」时，浏览器才会弹出授权提示，你同意后扩展才会获得访问网站的权限。</p>
 <p>获得授权后，扩展会在你的浏览器里<strong>直接向目标网站发起请求</strong>，用于：</p>
 <ul>
   <li>读取你订阅的 RSS / Atom 订阅源，获取最新条目；</li>
@@ -86,7 +87,7 @@
 <p class="sub">Last updated: January 1, 2027</p>
 <p>WebMemory is a <strong>local-first</strong> browser extension. All browsing records, topic clusters, insights, feed and page-tracking summaries, and settings are stored solely in your own browser storage (IndexedDB) and are <strong>never uploaded to any server or shared with any third party</strong>. There is no backend service, no external AI API call, and no account registration.</p>
 <p><strong>Data accessed:</strong> browsing history (URL, title, visit time/count), tab URLs and tab-switch events, user idle state, extension settings, and — <strong>only after you explicitly enable and grant site access</strong> — feed items and page text snapshots used to build local change summaries. Keyboard input, form data, credentials, cookies and personal identity information are never collected. By default the extension does not read page body content.</p>
-<p><strong>Permissions:</strong> <code>history</code> (read browsing history to build local records), <code>tabs</code> (track active tab and dwell time), <code>idle</code> (pause dwell timing while idle), <code>storage</code> (save settings locally), <code>alarms</code> (scheduled local aggregation and feed refresh), <code>downloads</code> (save a backup file only when you click "Back up"), <code>notifications</code> (notify you locally when a page you track changes).</p>
+<p><strong>Permissions:</strong> <code>history</code> (read browsing history to build local records), <code>tabs</code> (track active tab and dwell time), <code>idle</code> (pause dwell timing while idle), <code>storage</code> (save settings locally), <code>alarms</code> (scheduled local aggregation and feed refresh), <code>downloads</code> (save a backup file only when you click "Back up"), <code>notifications</code> (notify you locally when a page you track changes or a right-click tracking status updates), <code>contextMenus</code> (add a single "Track this page" entry to the page context menu).</p>
 <p><strong>Optional host permissions</strong> (<code>http://*/*</code>, <code>https://*/*</code>) are declared as optional and are inactive by default. Only after you enable subscription discovery or page tracking and approve the browser prompt does the extension request RSS/Atom feeds, page snapshots, or public search result pages <strong>directly from your browser</strong>. Requests never pass through the developer or any intermediary server; fetched content and summaries stay in local storage and are never uploaded or used for advertising. You can revoke the permission at any time in the browser's extension settings.</p>
 <p><strong>Storage &amp; retention:</strong> data stays on your device; you can delete records, clear all data, or uninstall the extension at any time, which removes the local data.</p>
 <p><strong>Sharing:</strong> none. No transmission, sale or disclosure to the developer or any third party; no tracking, advertising or remote analytics code.</p>

@@ -82,8 +82,6 @@ Schema v3 沿用了 v2 的 `history` 定义（未新增索引）：
 
 | `key` | `value` 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `recordingEnabled` | `boolean` | `true` | 是否开启自动浏览记录 |
-| `attentionTrackingEnabled` | `boolean` | `true` | 是否开启前台停留时长估算 |
 | `excludedDomains` | `string[]` | `[]` | 排除域名规则列表（小写，无重复；规则同时匹配其子域名） |
 | `initialImportCompleted` | `boolean` | `false` | 首次自动历史导入是否完成 |
 | `lastSyncTime` | `number` | `0` | 上次自动/手动增量同步完成时间戳 |
@@ -100,7 +98,7 @@ Schema v3 沿用了 v2 的 `history` 定义（未新增索引）：
 | `discoveryBlockedTopicKeys` | `string[]` | `[]` | 「减少推荐」的主题 key 列表（最多 50 项，单项最长 120 字符） |
 | `discoveryCustomInterests` | `string[]` | `[]` | 用户补充的自定义兴趣关键词（最多 20 项，单项最长 40 字符） |
 | `discoveryLastAutoRefreshAt` | `number` | `0` | 上次后台自动轮询 RSS 的时间戳（默认 45 分钟节流） |
-| `discoveryTriedDomains` | `Record<string, number>` | `{}` | 自动发现订阅源时最近尝试过的域名与时间戳（24 小时内不重复探测失败域名） |
+| `discoveryTriedDomains` | `Record<string, number>` | `{}` | 自动发现订阅源时最近尝试过的域名/内置源地址与时间戳（站点域名 24 小时内不重复探测，内置源失败 10 分钟后可重试） |
 
 数据库升级时还会写入一条 `key = "schemaUpgradedAt"`、`value` 为时间戳的记录，用于记录 v1 升级到 v2 的时间。
 
@@ -114,7 +112,7 @@ Schema v3 沿用了 v2 的 `history` 定义（未新增索引）：
 
 - `feeds`：`id`、`url`（订阅源地址，唯一索引）、`siteUrl`、`title`、`domain`、`sourceType`（`auto | custom`）、`enabled`、`topicKey?`、`lastFetchedAt`、`lastStatus`（`ok | error | never`）、`lastError?`、`itemCount`、`intervalMinutes?`、`createdAt`、`updatedAt`。索引：`++id, &url, domain, enabled`。
 - `recommendations`：`id`、`externalId`（由规范化 URL 哈希生成，唯一索引）、`url`、`title`、`summary`、`sourceTitle`、`sourceDomain`、`publishedAt`、`sourceType`（`rss | search`）、`score`（0–100）、`relevance?`（0–100，纯相关性排序用）、`reasons[]`（自然语言推荐理由）、`matchedTopicTitle?`、`topicKey?`、`discoveredAt?`、`fetchedAt`、`feedback?`（`up | down`）。表上限 300 条、超过 21 天的普通项自动清理。刷新合并时保留已有 `discoveredAt` / `feedback` / `id`。索引：`++id, &externalId, publishedAt, score`。
-- `trackedPages`：`id`、`url`（规范化 URL，唯一索引）、`title`、`domain`、`intervalMinutes`、`enabled`、`lastCheckedAt`、`nextCheckAt`（到期查询索引）、`lastContentHash`（正文 SHA-256）、`lastContentText`（截断至 30,000 字符的清洗正文，用于下次差异摘要）、`lastStatus`（`never | ok | error`）、`lastError?`、`lastChangeAt?`、`changeCount`、`createdAt`、`updatedAt`。索引：`++id, &url, nextCheckAt, enabled`。
+- `trackedPages`：`id`、`url`（规范化 URL，唯一索引）、`title`、`domain`、`intervalMinutes`、`enabled`、`lastCheckedAt`、`nextCheckAt`（到期查询索引）、`lastContentHash`（正文 SHA-256）、`lastContentText`（截断至 30,000 字符的清洗正文，用于下次差异摘要）、`lastStatus`（`never | ok | error`）、`lastError?`、`lastChangeAt?`、`changeCount`、`createdAt`、`updatedAt`；可选 `httpEtag?`、`httpLastModified?` 保存上次响应的 HTTP 条件请求校验器（仅增量字段，不新增索引，Schema 版本保持 v5）。检查时携带 `If-None-Match` / `If-Modified-Since`，收到 304 只刷新 `lastCheckedAt` / `nextCheckAt` / `lastStatus` 与校验器，不下载正文、不写入新快照。索引：`++id, &url, nextCheckAt, enabled`。
 - `pageUpdates`：`id`、`trackedPageId`、`url`、`title`、`summary`（新增/移除内容摘要）、`changedAt`、`read`、`important?`（是否重要更新，缺省视为重要兼容旧记录）、`beforeSnapshotId?`、`afterSnapshotId?`。每个跟踪页面最多保留最近 20 条更新记录；动态时间/浏览量等噪声变化不生成更新，轻微变化生成一般更新且不弹系统通知。索引：`++id, trackedPageId, changedAt, read`。
 
 ### v5 新增表字段与索引摘要

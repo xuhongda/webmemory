@@ -85,6 +85,8 @@ WebMemory 支持 **JSON 数据导出**、**ZIP 完整备份导出** 以及 **JSO
         "lastContentHash": "…",
         "lastContentText": "清洗后的正文…",
         "lastStatus": "ok",
+        "httpEtag": "\"v2\"",
+        "httpLastModified": "Wed, 01 Jan 2026 00:00:00 GMT",
         "changeCount": 2,
         "createdAt": 1798712000000,
         "updatedAt": 1798712900000
@@ -248,7 +250,7 @@ URL 是唯一业务键（对应数据库唯一索引 `url`）。文件内重复�
 
 用于将本地数据库完整回滚到备份时刻的状态。扩展会弹出明确的危险二次确认框，提示当前记录数和备份有效记录数。
 
-替换模式在写入历史记录时会清空 `history` 及 `topics` / `topicPages` / `digests` / `recommendations` 派生与推荐缓存；备份中的 `insights` 元数据覆盖本地 `urlFeedback`、`dismissedTopicKeys` 与待恢复主题元数据，在下一次打开简报或重建分析时按新历史聚类并应用。系统设置（自动记录、停留时长开关、排除域名等）保持不变；当前本地的 `favorites` / `feeds` / `trackedPages` / `pageUpdates` / `pageSnapshots` 也保留，备份中携带的 `discover` 数据按上面的合并语义补齐或更新（不会删除当前已有收藏与关注）。仅含 `discover`/`insights` 且没有历史记录的替换导入不会清空推荐缓存。
+替换模式在写入历史记录时会清空 `history` 及 `topics` / `topicPages` / `digests` / `recommendations` 派生与推荐缓存；备份中的 `insights` 元数据覆盖本地 `urlFeedback`、`dismissedTopicKeys` 与待恢复主题元数据，在下一次打开简报或重建分析时按新历史聚类并应用。系统设置（排除域名等）保持不变；当前本地的 `favorites` / `feeds` / `trackedPages` / `pageUpdates` / `pageSnapshots` 也保留，备份中携带的 `discover` 数据按上面的合并语义补齐或更新（不会删除当前已有收藏与关注）。仅含 `discover`/`insights` 且没有历史记录的替换导入不会清空推荐缓存。
 
 可选开关 **“导入时应用当前排除域名规则”**：
 

@@ -53,7 +53,7 @@
   - `HistoryView.vue`：时间线与按主题聚合双视图、筛选、批量删除。
   - `SearchView.vue`：MiniSearch 关键词检索、域名/日期筛选、索引重建、删除。
   - `BackupView.vue`：JSON/ZIP 导出、拖拽导入预检与合并/替换恢复。
-  - `SettingsView.vue`：自动记录、停留时长、排除域名、存储持久化、导入历史、清空数据。
+  - `SettingsView.vue`：排除域名、存储持久化、导入历史、清空数据。
 - 关键组件（`components/`）：
   - 框架：`SidebarNav.vue`（中英双行导航）、`TopBar.vue`（全局搜索 + 状态胶囊 + 刷新）、`ToastStack.vue`、`ConfirmDialog.vue`。
   - 简报/主题：`InsightCard.vue`（显示“可解释评分”数值）、`TopicCard.vue`、`TopicDetailModal.vue`。
