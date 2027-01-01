@@ -93,9 +93,33 @@ describe('import validation and atomic recovery', () => {
       schemaVersion: 3,
       recordCount: 3,
       records: [
-        { ...baseRecord, url: 'https://a.example/x', lastVisitTime: 1000, totalDwellMs: 5000, activeDays: 2, lastDwellDay: '2026-12-30' },
-        { ...baseRecord, url: 'https://a.example/x', lastVisitTime: 2000, totalDwellMs: 9000, activeDays: 3, lastDwellDay: '2026-12-31' },
-        { ...baseRecord, url: 'https://b.example/y', lastVisitTime: 1500, totalDwellMs: -1, activeDays: 0, lastDwellDay: 'bad' },
+        {
+          ...baseRecord,
+          url: 'https://a.example/x',
+          lastVisitTime: 1000,
+          totalDwellMs: 5000,
+          dailyDwellMs: { '2026-12-30': 5000 },
+          activeDays: 2,
+          lastDwellDay: '2026-12-30',
+        },
+        {
+          ...baseRecord,
+          url: 'https://a.example/x',
+          lastVisitTime: 2000,
+          totalDwellMs: 9000,
+          dailyDwellMs: { '2026-12-30': 9000, '2026-12-31': 3000 },
+          activeDays: 3,
+          lastDwellDay: '2026-12-31',
+        },
+        {
+          ...baseRecord,
+          url: 'https://b.example/y',
+          lastVisitTime: 1500,
+          totalDwellMs: -1,
+          dailyDwellMs: { 'bad-date': 1000, '2026-01-01': -5 },
+          activeDays: 0,
+          lastDwellDay: 'bad',
+        },
       ],
       insights: {
         topicMeta: [
@@ -109,8 +133,14 @@ describe('import validation and atomic recovery', () => {
     };
     const validated = await validateAndPreviewImport(await makeBlobFile(JSON.stringify(payload), 'dwell-insights.json'));
     expect(validated.records).toHaveLength(2);
-    expect(validated.records[0]).toMatchObject({ totalDwellMs: 9000, activeDays: 3, lastDwellDay: '2026-12-31' });
+    expect(validated.records[0]).toMatchObject({
+      totalDwellMs: 9000,
+      dailyDwellMs: { '2026-12-30': 9000, '2026-12-31': 3000 },
+      activeDays: 3,
+      lastDwellDay: '2026-12-31',
+    });
     expect(validated.records[1]?.totalDwellMs).toBeUndefined();
+    expect(validated.records[1]?.dailyDwellMs).toBeUndefined();
     expect(validated.records[1]?.activeDays).toBeUndefined();
     expect(validated.records[1]?.lastDwellDay).toBeUndefined();
     expect(validated.insights).toEqual({

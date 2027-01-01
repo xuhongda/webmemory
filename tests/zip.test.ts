@@ -48,7 +48,7 @@ describe('ZIP full backup', () => {
 
   it('embeds insights metadata and derived table counts in ZIP backups', async () => {
     const records: HistoryRecord[] = [
-      { id: 1, url: 'https://example.com', title: 'Example', domain: 'example.com', firstVisitTime: 100, lastVisitTime: 200, visitCount: 3, createdAt: 100, updatedAt: 200, totalDwellMs: 9000, activeDays: 2, lastDwellDay: '2026-12-31' },
+      { id: 1, url: 'https://example.com', title: 'Example', domain: 'example.com', firstVisitTime: 100, lastVisitTime: 200, visitCount: 3, createdAt: 100, updatedAt: 200, totalDwellMs: 9000, dailyDwellMs: { '2026-12-31': 9000 }, activeDays: 2, lastDwellDay: '2026-12-31' },
     ];
     const insights = {
       topicMeta: [
@@ -73,7 +73,12 @@ describe('ZIP full backup', () => {
     };
     const data = JSON.parse(await readText('data.json'));
     expect(data.insights).toEqual(insights);
-    expect(data.records[0]).toMatchObject({ totalDwellMs: 9000, activeDays: 2, lastDwellDay: '2026-12-31' });
+    expect(data.records[0]).toMatchObject({
+      totalDwellMs: 9000,
+      dailyDwellMs: { '2026-12-31': 9000 },
+      activeDays: 2,
+      lastDwellDay: '2026-12-31',
+    });
     const dbInfo = JSON.parse(await readText('database-info.json'));
     expect(dbInfo.tables.topics.count).toBe(2);
     expect(dbInfo.tables.topicPages.count).toBe(5);

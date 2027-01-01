@@ -14,6 +14,7 @@ import type {
 } from '../types';
 import { DATABASE_SCHEMA_VERSION } from '../database/db';
 import { mergeDwellFields, normalizeHistoryInput } from '../database/historyRepository';
+import { normalizeDailyDwellMs } from '../utils/dwell';
 import { sha256Hex } from './checksum';
 import { isSafePublicHttpUrl } from '../utils/urlSafety';
 import { getDomainFromUrl } from '../utils/url';
@@ -45,6 +46,30 @@ function finitePositive(value: unknown, fallback: number): number {
 function clampDiscoverInterval(value: unknown, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
   return Math.max(5, Math.min(10_080, Math.round(value)));
+}
+
+function parseAdaptiveState(item: Record<string, unknown>, intervalMinutes: number) {
+  const parseCount = (value: unknown) => Math.min(
+    9999,
+    Math.floor(finiteNonNegative(value, 0)),
+  );
+  const recentWindowStartAt = finitePositive(item.recentWindowStartAt, 0);
+  return {
+    scheduleMode: item.scheduleMode === 'manual' ? 'manual' as const : 'auto' as const,
+    effectiveIntervalMinutes: clampDiscoverInterval(item.effectiveIntervalMinutes, intervalMinutes),
+    failureCount: parseCount(item.failureCount),
+    unchangedCheckCount: parseCount(item.unchangedCheckCount),
+    recentChangeCount: parseCount(item.recentChangeCount),
+    ...(recentWindowStartAt > 0 ? { recentWindowStartAt } : {}),
+  };
+}
+
+function parseFeedScheduleState(item: Record<string, unknown>, intervalMinutes: number) {
+  const lastNewItemAt = finitePositive(item.lastNewItemAt, 0);
+  return {
+    ...parseAdaptiveState(item, intervalMinutes),
+    ...(lastNewItemAt > 0 ? { lastNewItemAt } : {}),
+  };
 }
 
 function parseDiscoverFavorites(raw: unknown): FavoriteRecord[] {
@@ -92,6 +117,7 @@ function parseDiscoverFeeds(raw: unknown): FeedRecord[] {
     const lastError = boundedText(item.lastError, 300);
     const lastStatus = item.lastStatus === 'ok' || item.lastStatus === 'error' ? item.lastStatus : 'never';
     const createdAt = finitePositive(item.createdAt, Date.now());
+    const intervalMinutes = clampDiscoverInterval(item.intervalMinutes, 60);
     result.push({
       url,
       siteUrl,
@@ -104,7 +130,8 @@ function parseDiscoverFeeds(raw: unknown): FeedRecord[] {
       lastStatus,
       ...(lastError ? { lastError } : {}),
       itemCount: Math.round(finiteNonNegative(item.itemCount)),
-      intervalMinutes: clampDiscoverInterval(item.intervalMinutes, 60),
+      intervalMinutes,
+      ...parseFeedScheduleState(item, intervalMinutes),
       createdAt,
       updatedAt: finitePositive(item.updatedAt, createdAt),
     });
@@ -123,6 +150,7 @@ function parseDiscoverTrackedPages(raw: unknown): TrackedPageRecord[] {
     seen.add(url);
     const domain = getDomainFromUrl(url) || boundedText(item.domain, 200);
     const intervalMinutes = clampDiscoverInterval(item.intervalMinutes, 60);
+    const schedule = parseAdaptiveState(item, intervalMinutes);
     const createdAt = finitePositive(item.createdAt, Date.now());
     const lastCheckedAt = finiteNonNegative(item.lastCheckedAt);
     const lastError = boundedText(item.lastError, 300);
@@ -135,9 +163,13 @@ function parseDiscoverTrackedPages(raw: unknown): TrackedPageRecord[] {
       title: boundedText(item.title, 200) || url,
       domain,
       intervalMinutes,
+      ...schedule,
       enabled: item.enabled !== false,
       lastCheckedAt,
-      nextCheckAt: finitePositive(item.nextCheckAt, Date.now() + intervalMinutes * 60_000),
+      nextCheckAt: finitePositive(
+        item.nextCheckAt,
+        Date.now() + schedule.effectiveIntervalMinutes * 60_000,
+      ),
       lastContentHash: boundedText(item.lastContentHash, 256),
       lastContentText: boundedText(item.lastContentText, 30_000),
       lastStatus,
@@ -328,6 +360,7 @@ export async function validateAndPreviewImport(file: Blob, fileName = 'backup.js
       visitCount: typeof raw.visitCount === 'number' ? raw.visitCount : 1,
       totalDwellMs:
         typeof raw.totalDwellMs === 'number' && Number.isFinite(raw.totalDwellMs) && raw.totalDwellMs > 0 ? raw.totalDwellMs : undefined,
+      dailyDwellMs: normalizeDailyDwellMs(raw.dailyDwellMs),
       activeDays:
         typeof raw.activeDays === 'number' && Number.isFinite(raw.activeDays) && raw.activeDays >= 1 ? raw.activeDays : undefined,
       lastDwellDay:

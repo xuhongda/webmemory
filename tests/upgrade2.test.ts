@@ -134,11 +134,11 @@ describe('2.0 dashboard 10-second activity brief', () => {
       { ...bundles[0]!.pages[0]!, id: 2, url: 'https://milvus.io/a', canonicalUrl: 'https://milvus.io/a', domain: 'milvus.io' },
       { ...bundles[0]!.pages[0]!, id: 3, url: 'https://qdrant.tech/c', canonicalUrl: 'https://qdrant.tech/c', domain: 'qdrant.tech' },
     );
-    const brief = buildActivityBrief(records, bundles, 120_000, now);
+    const brief = buildActivityBrief(records, bundles, now);
     expect(brief.todayPageCount).toBe(2);
     expect(brief.interestShifts.length).toBe(1);
     expect(brief.interestShifts[0]!.direction).toBe('rising');
-    expect(buildActivityBrief(records.slice(0, 3), bundles, 120_000, now).interestShifts[0]!.direction).toBe('new');
+    expect(buildActivityBrief(records.slice(0, 3), bundles, now).interestShifts[0]!.direction).toBe('new');
     expect(brief.headline).toContain('向量数据库');
 
     // Service integration returns activity in both fresh rebuild and cached path.

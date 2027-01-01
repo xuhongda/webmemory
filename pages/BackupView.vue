@@ -16,7 +16,6 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 
 withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
 const route = useRoute();
-const info = historyService.getDatabaseInfo();
 const count = ref(0);
 const exportingJson = ref(false);
 const exportingZip = ref(false);
@@ -161,7 +160,7 @@ async function executeImport() {
     <div v-if="!embedded" class="card flex flex-wrap items-center gap-4 p-5">
       <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Database class="h-5 w-5" /></div>
       <div class="flex-1">
-        <div class="font-semibold text-slate-900">{{ info.databaseName }} · Schema v{{ info.schemaVersion }}</div>
+        <div class="font-semibold text-slate-900">{{ t('settings.dbTitle') }}</div>
         <div class="text-sm text-slate-500">{{ t('backup.dbSummary', { n: formatNumber(count) }) }}</div>
       </div>
     </div>
@@ -251,12 +250,11 @@ async function executeImport() {
           <span class="rounded-lg bg-white px-2.5 py-1 text-xs font-medium uppercase text-blue-700 ring-1 ring-blue-100">{{ previewData.preview.format }}</span>
         </div>
 
-        <dl class="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
+        <dl class="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-4">
           <div><dt class="text-xs text-slate-500">{{ t('backup.fileRecords') }}</dt><dd class="mt-1 text-lg font-semibold text-slate-800">{{ formatNumber(previewData.preview.recordCount) }}</dd></div>
           <div><dt class="text-xs text-slate-500">{{ t('backup.validRecords') }}</dt><dd class="mt-1 text-lg font-semibold text-blue-700">{{ formatNumber(previewData.preview.validRecordCount) }}</dd></div>
           <div><dt class="text-xs text-slate-500">{{ t('backup.overlap') }}</dt><dd class="mt-1 text-lg font-semibold text-slate-700">{{ formatNumber(previewData.preview.overlapWithExisting ?? 0) }}</dd></div>
           <div><dt class="text-xs text-slate-500">{{ t('backup.skippedDup') }}</dt><dd class="mt-1 text-sm font-medium text-slate-700">{{ previewData.preview.duplicateCount }} / {{ previewData.preview.invalidRecordCount }}</dd></div>
-          <div><dt class="text-xs text-slate-500">{{ t('backup.schemaFormat') }}</dt><dd class="mt-1 text-sm font-medium text-slate-700">v{{ previewData.preview.schemaVersion }} / format v1</dd></div>
         </dl>
         <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-slate-500">
           <span v-if="previewData.preview.exportedAt">{{ t('backup.exportedAt', { time: previewData.preview.exportedAt }) }}</span>
