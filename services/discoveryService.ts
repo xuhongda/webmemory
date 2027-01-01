@@ -89,12 +89,13 @@ export class DiscoveryService {
   }
 
   async buildProfile() {
-    const [bundles, feedback, blockedTopicKeys, customInterests, stored] = await Promise.all([
+    const [bundles, feedback, blockedTopicKeys, customInterests, stored, favorites] = await Promise.all([
       this.insightRepository.listBundles(true),
       this.getFeedbackMap(),
       this.settingsRepository.getValue<string[]>(DISCOVERY_BLOCKED_TOPICS_KEY, []),
       this.settingsRepository.getValue<string[]>(DISCOVERY_CUSTOM_INTERESTS_KEY, []),
       this.repository.listStoredRecommendations(),
+      this.repository.listFavorites(),
     ]);
     const recommendationFeedback = stored
       .filter((item): item is RecommendationRecord & { feedback: 'up' | 'down' } => Boolean(item.feedback))
@@ -108,6 +109,11 @@ export class DiscoveryService {
       blockedTopicKeys,
       customInterests,
       recommendationFeedback,
+      favorites: favorites.map((item) => ({
+        title: item.title,
+        summary: item.summary,
+        sourceDomain: item.sourceDomain,
+      })),
     });
   }
 

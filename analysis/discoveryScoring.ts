@@ -259,7 +259,17 @@ export function rerankStoredCandidates<T extends StoredCandidateInput>(
     });
   }
 
-  return result.sort((a, b) => b.score - a.score || b.publishedAt - a.publishedAt);
+  const seenTitleKeys: string[] = [];
+  return result
+    .sort((a, b) => b.score - a.score || b.publishedAt - a.publishedAt)
+    .filter((item) => {
+      // 被点踩的条目随后会被隐藏，不应占用标题去重名额。
+      if (item.feedback === 'down') return true;
+      const titleKey = normalizeTitleKey(item.title);
+      if (titleKey.length >= 6 && seenTitleKeys.some((prev) => isNearDuplicateTitle(prev, titleKey))) return false;
+      if (titleKey.length >= 6) seenTitleKeys.push(titleKey);
+      return true;
+    });
 }
 
 export function selectDiverseRecommendations<T extends ScoredCandidate>(scored: T[], limit = 12, lambda = 0.72): T[] {

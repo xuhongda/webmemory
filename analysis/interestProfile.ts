@@ -25,10 +25,17 @@ export interface RecommendationFeedbackSignal {
   sourceDomain?: string;
 }
 
+export interface FavoriteSignal {
+  title: string;
+  summary?: string;
+  sourceDomain?: string;
+}
+
 export interface InterestProfileOptions {
   blockedTopicKeys?: string[];
   customInterests?: string[];
   recommendationFeedback?: RecommendationFeedbackSignal[];
+  favorites?: FavoriteSignal[];
 }
 
 export function buildInterestProfile(
@@ -47,7 +54,15 @@ export function buildInterestProfile(
     const topic = bundle.topic;
     if (topic.status === 'archived' || blockedTopics.has(topic.key)) continue;
     const statusFactor = topic.status === 'active' ? 1 : 0.35;
-    const baseWeight = statusFactor * (0.6 + Math.log2(1 + Math.max(1, topic.heatScore) / 20));
+    const baseConfidence = Math.min(
+      0.85,
+      0.3 + Math.min(0.3, topic.uniqueUrlCount * 0.05) + Math.min(0.25, topic.totalDwellMs / 3_600_000),
+    );
+    const explicitMeta = Boolean(topic.goalNote.trim() || topic.isCustomTitle);
+    const confidence = Math.min(0.95, baseConfidence + (explicitMeta ? 0.15 : 0));
+    // 低证据主题（如单页访问）按置信度降权，避免与长期主题同权稀释画像。
+    const baseWeight =
+      statusFactor * (0.6 + Math.log2(1 + Math.max(1, topic.heatScore) / 20)) * (0.35 + 0.65 * confidence);
 
     const vec: Record<string, number> = { ...topic.centroid };
     for (const kw of topic.keywords) vec[kw] = (vec[kw] ?? 0) + baseWeight * 0.35;
@@ -55,12 +70,6 @@ export function buildInterestProfile(
       for (const term of tokenize(topic.goalNote)) vec[term] = (vec[term] ?? 0) + baseWeight * 2;
     }
     const normalized = normalizeVector(vec);
-    const baseConfidence = Math.min(
-      0.85,
-      0.3 + Math.min(0.3, topic.uniqueUrlCount * 0.05) + Math.min(0.25, topic.totalDwellMs / 3_600_000),
-    );
-    const explicitMeta = Boolean(topic.goalNote.trim() || topic.isCustomTitle);
-    const confidence = Math.min(0.95, baseConfidence + (explicitMeta ? 0.15 : 0));
     const evidence = topic.goalNote.trim()
       ? `你填写了研究目标，且有 ${topic.uniqueUrlCount} 个相关浏览页面`
       : `${topic.uniqueUrlCount} 个相关页面${topic.totalDwellMs >= 60_000 ? `、停留约 ${Math.max(1, Math.round(topic.totalDwellMs / 60_000))} 分钟` : ''}（浏览行为推测）`;
@@ -119,6 +128,15 @@ export function buildInterestProfile(
     } else {
       for (const term of terms) negativeWeights[term] = (negativeWeights[term] ?? 0) + 0.8;
       if (signal.sourceDomain) preferredDomains[signal.sourceDomain] = (preferredDomains[signal.sourceDomain] ?? 0) - 0.2;
+    }
+  }
+
+  for (const favorite of options.favorites ?? []) {
+    for (const term of tokenize(`${favorite.title} ${favorite.summary ?? ''}`)) {
+      globalTerms[term] = (globalTerms[term] ?? 0) + 1;
+    }
+    if (favorite.sourceDomain) {
+      preferredDomains[favorite.sourceDomain] = (preferredDomains[favorite.sourceDomain] ?? 0) + 0.5;
     }
   }
 
