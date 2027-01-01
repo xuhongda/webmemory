@@ -24,7 +24,7 @@ Chrome 与 Edge 同为 Chromium + Manifest V3，因此全项目只保留**一个
 | 路径 | 说明 |
 | --- | --- |
 | `release/WebMemory-1.0.0.zip` | 通用安装 ZIP 包，Chrome 和 Edge 均可安装 |
-| `release/WebMemory/` | 已解压好的扩展目录，两个浏览器都可直接加载 |
+| `release/WebMemory/` | 已解压好的扩展目录，两个浏览器都可直接加载（本地构建产物，未纳入版本控制，由 `npm run release` 生成） |
 | `release/SHA256SUMS.txt` | 通用 ZIP 安装包的 SHA-256 校验值 |
 | `.output/chrome-mv3/` | WXT 单次生产构建目录（同一个包用于两个浏览器） |
 

@@ -13,6 +13,9 @@ dist/
 *.zip
 !release/*.zip
 
+# 发布目录只跟踪 zip 与校验值，解压后的构建目录由 npm run release 本地生成
+release/WebMemory/
+
 # 视频渲染产物、帧预览与音频素材（可用 video/scripts 重新生成）
 video/out/
 video/previews/
