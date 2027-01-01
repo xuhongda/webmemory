@@ -1,6 +1,8 @@
 import type { ActivityBrief, HistoryRecord, InterestShiftItem, InterestTrendDirection, TopicBundle } from '../types';
 import { canonicalizeUrl, isSearchEngineUrl } from './canonical';
 import { buildTermVector, cosineSimilarity } from './textFeatures';
+import { getLocalDayKey } from '../utils/date';
+import { summarizeTodayDwell } from '../utils/dwell';
 
 const DAY_MS = 86_400_000;
 
@@ -13,16 +15,19 @@ function getDayStart(ts: number): number {
 export function buildActivityBrief(
   records: HistoryRecord[],
   bundles: TopicBundle[],
-  todayDwellMs: number,
   now = Date.now(),
 ): ActivityBrief {
   const todayStart = getDayStart(now);
+  const todayKey = getLocalDayKey(now);
   const recentStart = now - 7 * DAY_MS;
   const previousStart = now - 14 * DAY_MS;
+  const contentRecords = records.filter((record) => !isSearchEngineUrl(record.url));
+  const todayDwell = summarizeTodayDwell(contentRecords, now);
 
   const todayUrls = new Set<string>();
-  for (const record of records) {
-    if (record.lastVisitTime >= todayStart && !isSearchEngineUrl(record.url)) {
+  for (const record of contentRecords) {
+    const hasTodayDwell = (record.dailyDwellMs?.[todayKey] ?? 0) > 0;
+    if (record.lastVisitTime >= todayStart || hasTodayDwell) {
       try {
         todayUrls.add(canonicalizeUrl(record.url));
       } catch {
@@ -121,7 +126,10 @@ export function buildActivityBrief(
 
   return {
     todayPageCount: todayUrls.size,
-    todayDwellMs,
+    todayDwellMs: todayDwell.ms,
+    todayDwellExactMs: todayDwell.exactMs,
+    todayDwellLegacyMs: todayDwell.legacyMs,
+    todayDwellSource: todayDwell.source,
     activeTopicCount,
     interestShifts,
     headline,

@@ -5,12 +5,16 @@ import { RefreshCw, Upload, ArrowUpRight } from 'lucide-vue-next';
 import type { DashboardInsightData, InsightCard as InsightCardModel, TopicBundle } from '../types';
 import { insightService } from '../services/insightService';
 import { importBrowserHistory } from '../services/browserImportService';
+import type { ImportProgress } from '../collectors/historyCollector';
+import { isOperationCancelled } from '../utils/abort';
 import { discoveryService } from '../services/discoveryService';
 import { followingService } from '../services/followingService';
 import { openOriginalUrl, pushToast, refreshTick } from '../app/state';
 import { formatDuration } from '../utils/format';
 import { intlLocale, t } from '../i18n';
 import InsightCard from '../components/InsightCard.vue';
+import ProgressBar from '../components/ProgressBar.vue';
+import ShareUrlButton from '../components/ShareUrlButton.vue';
 import TopicDetailModal from '../components/TopicDetailModal.vue';
 
 const router = useRouter();
@@ -21,10 +25,14 @@ const dismissedCount = ref(0);
 const showFullDigest = ref(false);
 
 const importModalOpen = ref(false);
-const importDays = ref<number | null>(90);
 const importing = ref(false);
 const importResultText = ref('');
+const importDays = ref<number | null>(90);
+const importProgress = ref<ImportProgress | null>(null);
+let importController: AbortController | null = null;
 const selectedBundle = ref<TopicBundle | null>(null);
+
+const importRangeOptions = [7, 30, 90, 365, null] as const;
 
 const externalRecCount = ref(0);
 const followingCount = ref(0);
@@ -41,6 +49,33 @@ const greeting = computed(() => {
 const dateLabel = computed(() =>
   new Intl.DateTimeFormat(intlLocale.value, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }).format(new Date()),
 );
+
+const dwellSummary = computed(() => {
+  const activity = data.value?.activity;
+  if (!activity) return { value: '', hint: '' };
+
+  if (activity.todayDwellMs > 0) {
+    const approximate = activity.todayDwellSource === 'legacy' || activity.todayDwellSource === 'mixed';
+    let hint = t('dash.dwellExactHint');
+    if (activity.todayDwellSource === 'legacy') hint = t('dash.dwellLegacyHint');
+    if (activity.todayDwellSource === 'mixed') {
+      hint = t('dash.dwellMixedHint', {
+        exact: formatDuration(activity.todayDwellExactMs),
+        legacy: formatDuration(activity.todayDwellLegacyMs),
+      });
+    }
+    return {
+      value: `${approximate ? '~' : ''}${formatDuration(activity.todayDwellMs)}`,
+      hint,
+    };
+  }
+
+  if (activity.todayDwellSource === 'daily') {
+    return { value: t('dash.lessThanMin'), hint: t('dash.dwellExactHint') };
+  }
+
+  return { value: t('dash.noDwellData'), hint: t('dash.dwellEmptyHint') };
+});
 
 const leadCards = computed(() => {
   if (!data.value) return [];
@@ -144,17 +179,32 @@ async function runImportBrowserHistory() {
   if (importing.value) return;
   importing.value = true;
   importResultText.value = '';
+  importProgress.value = { phase: 'search', percent: 2, processed: 0, total: 0 };
+  importController = new AbortController();
   try {
-    const result = await importBrowserHistory(importDays.value);
+    const result = await importBrowserHistory(importDays.value, {
+      signal: importController.signal,
+      onProgress: (progress) => { importProgress.value = progress; },
+    });
     importResultText.value = t('dash.importResultSummary', { fetched: result.fetched, valid: result.valid, added: result.added, updated: result.updated, skipped: result.skippedExcluded });
     pushToast('success', t('dash.importToast', { fetched: result.fetched }), 6000);
     await load(true);
   } catch (err) {
-    importResultText.value = err instanceof Error ? err.message : String(err);
-    pushToast('error', t('dash.importFailed', { msg: importResultText.value }), 6000);
+    if (isOperationCancelled(err)) {
+      importResultText.value = t('dash.importCancelled');
+    } else {
+      importResultText.value = err instanceof Error ? err.message : String(err);
+      pushToast('error', t('dash.importFailed', { msg: importResultText.value }), 6000);
+    }
   } finally {
     importing.value = false;
+    importProgress.value = null;
+    importController = null;
   }
+}
+
+function cancelImport() {
+  importController?.abort();
 }
 
 watch(refreshTick, () => void load(false));
@@ -200,9 +250,13 @@ onUnmounted(() => {
           </div>
           <div>
             <dt class="text-[12px] text-[#475569]">{{ t('dash.todayDwell') }}</dt>
-            <dd class="mt-1 text-[26px] leading-[1.3] font-semibold text-[#1E293B]">
-              {{ data.activity.todayDwellMs >= 60_000 ? formatDuration(data.activity.todayDwellMs) : t('dash.lessThanMin') }}
+            <dd
+              class="mt-1 text-[26px] leading-[1.3] font-semibold text-[#1E293B]"
+              :title="dwellSummary.hint"
+            >
+              {{ dwellSummary.value }}
             </dd>
+            <p class="mt-1 max-w-[230px] text-[11px] leading-4 text-[#94A3B8]">{{ dwellSummary.hint }}</p>
           </div>
           <div>
             <dt class="text-[12px] text-[#475569]">{{ t('dash.activeTopics7d') }}</dt>
@@ -272,9 +326,9 @@ onUnmounted(() => {
         <h2 class="section-title">{{ t('dash.reviewTitle') }}</h2>
         <div class="rounded-[12px] border border-[#E8EEF5] bg-white px-5">
           <ul class="divide-y divide-[#E8EEF5]">
-            <li v-for="page in reviewPages" :key="page.url">
+            <li v-for="page in reviewPages" :key="page.url" class="flex items-center gap-2">
               <button
-                class="group flex w-full items-center justify-between gap-6 py-3.5 text-left"
+                class="group flex min-w-0 flex-1 items-center justify-between gap-6 py-3.5 text-left"
                 :title="page.url"
                 @click="openOriginalUrl(page.url)"
               >
@@ -284,6 +338,13 @@ onUnmounted(() => {
                 </div>
                 <span class="shrink-0 text-[12px] text-[#64748B]">{{ formatLastVisit(page.lastVisitTime) }}</span>
               </button>
+              <ShareUrlButton
+                :url="page.url"
+                :title="page.title"
+                :domain="page.domain"
+                variant="sm"
+                class="h-8 w-8 shrink-0 rounded-lg text-[#94A3B8] transition-colors hover:bg-[#F1F5F9] hover:text-[#475569]"
+              />
             </li>
           </ul>
         </div>
@@ -311,18 +372,29 @@ onUnmounted(() => {
         <p class="mt-2 text-[13px] leading-[1.8] text-[#475569]">
           {{ t('dash.importModalDesc') }}
         </p>
-        <label class="mt-4 flex items-center justify-between text-[13px] text-[#475569]">
-          {{ t('dash.importRange') }}
-          <select v-model="importDays" class="input !w-32 !text-[13px]">
-            <option :value="30">{{ t('dash.last30Days') }}</option>
-            <option :value="90">{{ t('dash.last90Days') }}</option>
-            <option :value="365">{{ t('dash.lastYear') }}</option>
-            <option :value="null">{{ t('dash.allHistory') }}</option>
-          </select>
-        </label>
+        <div class="mt-4">
+          <span class="label-text">{{ t('dash.importRangeLabel') }}</span>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <button
+              v-for="option in importRangeOptions"
+              :key="String(option)"
+              class="rounded-full border px-3 py-1 text-[12px] transition-colors"
+              :class="importDays === option ? 'border-[#3B6EC9] bg-[#EBF3FE] text-[#3B6EC9]' : 'border-[#E8EEF5] text-[#475569] hover:border-[#BBD0EE]'"
+              :disabled="importing"
+              @click="importDays = option"
+            >{{ option === null ? t('dash.importRangeAll') : t('dash.importRangeDays', { n: option }) }}</button>
+          </div>
+        </div>
+        <ProgressBar
+          v-if="importProgress"
+          class="mt-4"
+          :percent="importProgress.percent"
+          :message="importProgress.phase === 'search' ? t('dash.importPhaseSearch') : t('dash.importPhaseWrite', { done: importProgress.processed, total: importProgress.total })"
+        />
         <p v-if="importResultText" class="mt-3 rounded-md bg-[#F3F6FB] px-3 py-2 text-[12px] leading-[1.8] text-[#5E5D56]" role="status">{{ importResultText }}</p>
         <div class="mt-6 flex justify-end gap-2">
-          <button class="btn-secondary" :disabled="importing" @click="importModalOpen = false">{{ t('common.close') }}</button>
+          <button v-if="importing" class="btn-secondary" @click="cancelImport">{{ t('dash.cancelImport') }}</button>
+          <button v-else class="btn-secondary" @click="importModalOpen = false">{{ t('common.close') }}</button>
           <button class="btn-primary" :disabled="importing" @click="runImportBrowserHistory">{{ importing ? t('dash.importing') : t('dash.startImport') }}</button>
         </div>
       </div>

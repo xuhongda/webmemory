@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Trash2, FilterX, ChevronLeft, ChevronRight, Calendar, Download, List, Layers, RefreshCw } from 'lucide-vue-next';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import type { HistoryRecord, TopicBundle, TopicStatus } from '../types';
+import type { HistoryRecord, TopicBundle } from '../types';
 import { historyService } from '../services/historyService';
 import { insightService } from '../services/insightService';
 import { parseDateInputEnd, parseDateInputStart } from '../utils/date';
@@ -16,11 +16,9 @@ import TopicDetailModal from '../components/TopicDetailModal.vue';
 const route = useRoute();
 const router = useRouter();
 const viewMode = ref<'timeline' | 'topic'>(route.query.mode === 'topic' ? 'topic' : 'timeline');
-type TopicStatusFilter = 'all' | 'active-only' | TopicStatus;
 const topicBundles = ref<TopicBundle[]>([]);
 const topicLoading = ref(false);
 const topicKeyword = ref('');
-const topicStatusFilter = ref<TopicStatusFilter>('active-only');
 const topicRebuilding = ref(false);
 const selectedTopicKey = ref<string | null>(null);
 const historyStats = ref({ totalRecords: 0, totalVisits: 0, todayRecords: 0, domainCount: 0 });
@@ -28,8 +26,6 @@ const historyStats = ref({ totalRecords: 0, totalVisits: 0, todayRecords: 0, dom
 const filteredTopicBundles = computed(() => {
   const kw = topicKeyword.value.trim().toLowerCase();
   return topicBundles.value.filter((bundle) => {
-    if (topicStatusFilter.value === 'active-only' && bundle.topic.status !== 'active') return false;
-    if (topicStatusFilter.value !== 'all' && topicStatusFilter.value !== 'active-only' && bundle.topic.status !== topicStatusFilter.value) return false;
     if (!kw) return true;
     const haystack = `${bundle.topic.title} ${bundle.topic.keywords.join(' ')} ${bundle.pages.map((p) => p.title).join(' ')}`.toLowerCase();
     return haystack.includes(kw);
@@ -105,6 +101,8 @@ const deleting = ref(false);
 
 const singleDeleteTarget = ref<HistoryRecord | null>(null);
 const confirmBatchOpen = ref(false);
+const deleteMatchingOpen = ref(false);
+const deletingMatching = ref(false);
 let requestId = 0;
 
 const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)));
@@ -187,10 +185,15 @@ function resetFilters() {
 async function confirmDeleteOne() {
   if (!singleDeleteTarget.value?.id) return;
   deleting.value = true;
+  const id = singleDeleteTarget.value.id;
   try {
-    await historyService.deleteByIds([singleDeleteTarget.value.id]);
-    pushToast('success', t('hist.deletedOne'));
+    // 先取出完整记录，删除后可用于撤销。
+    const [snapshot] = await historyService.getByIds([id]);
+    await historyService.deleteByIds([id]);
     singleDeleteTarget.value = null;
+    pushToast('success', t('hist.deletedOne'), 8000, snapshot
+      ? { label: t('common.undo'), run: async () => { await historyService.restoreRecords([snapshot]); refreshData(); } }
+      : undefined);
     refreshData();
   } catch (err) {
     pushToast('error', t('hist.deleteFailed', { msg: err instanceof Error ? err.message : String(err) }));
@@ -202,15 +205,37 @@ async function confirmDeleteOne() {
 async function confirmDeleteBatch() {
   deleting.value = true;
   try {
+    const snapshots = await historyService.getByIds(selectedIds.value);
     const count = await historyService.deleteByIds(selectedIds.value);
     selectedIds.value = [];
     confirmBatchOpen.value = false;
-    pushToast('success', t('hist.deletedBatch', { n: count }));
+    pushToast('success', t('hist.deletedBatch', { n: count }), 9000, snapshots.length
+      ? { label: t('common.undo'), run: async () => { await historyService.restoreRecords(snapshots); refreshData(); } }
+      : undefined);
     refreshData();
   } catch (err) {
     pushToast('error', t('hist.batchDeleteFailed', { msg: err instanceof Error ? err.message : String(err) }));
   } finally {
     deleting.value = false;
+  }
+}
+
+async function confirmDeleteMatching() {
+  deletingMatching.value = true;
+  try {
+    const count = await historyService.deleteByQuery({
+      domain: domainFilter.value || undefined,
+      startTime: parseDateInputStart(startDate.value),
+      endTime: parseDateInputEnd(endDate.value),
+    });
+    deleteMatchingOpen.value = false;
+    selectedIds.value = [];
+    pushToast('success', t('hist.deletedMatching', { n: count }), 6500);
+    refreshData();
+  } catch (err) {
+    pushToast('error', t('hist.deleteFailed', { msg: err instanceof Error ? err.message : String(err) }));
+  } finally {
+    deletingMatching.value = false;
   }
 }
 
@@ -276,15 +301,6 @@ onUnmounted(() => {
         <label class="flex min-w-56 flex-1 flex-col gap-1.5 text-xs font-medium text-slate-600">
           {{ t('hist.topicFilterLabel') }}
           <input v-model="topicKeyword" class="input" :placeholder="t('hist.topicFilterPlaceholder')" :aria-label="t('hist.topicFilterAria')" />
-        </label>
-        <label class="flex flex-col gap-1.5 text-xs font-medium text-slate-600">
-          {{ t('hist.statusLabel') }}
-          <select v-model="topicStatusFilter" class="input" :aria-label="t('hist.statusFilterAria')">
-            <option value="active-only">{{ t('hist.statusActiveOnly') }}</option>
-            <option value="all">{{ t('hist.statusAll') }}</option>
-            <option value="paused">{{ t('hist.statusPaused') }}</option>
-            <option value="archived">{{ t('hist.statusArchived') }}</option>
-          </select>
         </label>
         <button class="btn-secondary" :disabled="topicRebuilding" @click="rebuildTopics">
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': topicRebuilding }" />
@@ -364,6 +380,15 @@ onUnmounted(() => {
           <span v-else class="text-xs text-slate-400">{{ t('hist.totalMatching', { n: total }) }}</span>
         </div>
         <div class="flex items-center gap-2">
+          <button
+            class="btn-danger-ghost"
+            :disabled="!hasFilters || total === 0"
+            :title="hasFilters ? undefined : t('hist.deleteMatchingHint')"
+            @click="deleteMatchingOpen = true"
+          >
+            <Trash2 class="h-4 w-4" />
+            {{ t('hist.deleteMatching', { n: total }) }}
+          </button>
           <button class="btn-danger-ghost" :disabled="selectedIds.length === 0" @click="confirmBatchOpen = true">
             <Trash2 class="h-4 w-4" />
             {{ t('hist.batchDelete') }}{{ selectedIds.length ? ` (${selectedIds.length})` : '' }}
@@ -425,6 +450,16 @@ onUnmounted(() => {
       :loading="deleting"
       @cancel="singleDeleteTarget = null"
       @confirm="confirmDeleteOne"
+    />
+    <ConfirmDialog
+      :open="deleteMatchingOpen"
+      :title="t('hist.deleteMatchingTitle')"
+      :description="t('hist.deleteMatchingDesc', { n: total })"
+      :confirm-text="t('hist.deleteMatchingConfirm')"
+      danger
+      :loading="deletingMatching"
+      @cancel="deleteMatchingOpen = false"
+      @confirm="confirmDeleteMatching"
     />
     <ConfirmDialog
       :open="confirmBatchOpen"

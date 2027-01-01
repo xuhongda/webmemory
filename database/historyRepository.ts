@@ -10,6 +10,8 @@ import type {
 } from '../types';
 import { getDomainFromUrl, isDomainExcluded, isSupportedWebUrl, normalizeTitle } from '../utils/url';
 import { getLocalDayKey, getLocalDayStart } from '../utils/date';
+import { mergeDailyDwellMaps, normalizeDailyDwellMs, type DailyDwellMap } from '../utils/dwell';
+import { throwIfAborted } from '../utils/abort';
 import { DATABASE_NAME, DATABASE_SCHEMA_VERSION, database, type WebMemoryDatabase } from './db';
 
 const CHUNK_SIZE = 1000;
@@ -18,17 +20,19 @@ const MAX_PAGE_SIZE = 500;
 export type NormalizedHistoryInput = Required<
   Pick<HistoryInput, 'url' | 'title' | 'domain' | 'firstVisitTime' | 'lastVisitTime' | 'visitCount'>
 > &
-  Pick<HistoryInput, 'totalDwellMs' | 'activeDays' | 'lastDwellDay'>;
+  Pick<HistoryInput, 'totalDwellMs' | 'dailyDwellMs' | 'activeDays' | 'lastDwellDay'>;
 
 const LOCAL_DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
 function normalizeDwellFields(
-  input: Pick<HistoryInput, 'totalDwellMs' | 'activeDays' | 'lastDwellDay'>,
-): Pick<HistoryInput, 'totalDwellMs' | 'activeDays' | 'lastDwellDay'> {
-  const result: Pick<HistoryInput, 'totalDwellMs' | 'activeDays' | 'lastDwellDay'> = {};
+  input: Pick<HistoryInput, 'totalDwellMs' | 'dailyDwellMs' | 'activeDays' | 'lastDwellDay'>,
+): Pick<HistoryInput, 'totalDwellMs' | 'dailyDwellMs' | 'activeDays' | 'lastDwellDay'> {
+  const result: Pick<HistoryInput, 'totalDwellMs' | 'dailyDwellMs' | 'activeDays' | 'lastDwellDay'> = {};
   if (typeof input.totalDwellMs === 'number' && Number.isFinite(input.totalDwellMs) && input.totalDwellMs > 0) {
     result.totalDwellMs = Math.round(input.totalDwellMs);
   }
+  const dailyDwellMs = normalizeDailyDwellMs(input.dailyDwellMs);
+  if (dailyDwellMs) result.dailyDwellMs = dailyDwellMs;
   if (typeof input.activeDays === 'number' && Number.isFinite(input.activeDays) && input.activeDays >= 1) {
     result.activeDays = Math.round(input.activeDays);
   }
@@ -39,12 +43,14 @@ function normalizeDwellFields(
 }
 
 export function mergeDwellFields(
-  base: Pick<HistoryInput, 'totalDwellMs' | 'activeDays' | 'lastDwellDay'>,
-  incoming: Pick<HistoryInput, 'totalDwellMs' | 'activeDays' | 'lastDwellDay'>,
-): Pick<HistoryInput, 'totalDwellMs' | 'activeDays' | 'lastDwellDay'> {
-  const merged: Pick<HistoryInput, 'totalDwellMs' | 'activeDays' | 'lastDwellDay'> = {};
+  base: Pick<HistoryInput, 'totalDwellMs' | 'dailyDwellMs' | 'activeDays' | 'lastDwellDay'>,
+  incoming: Pick<HistoryInput, 'totalDwellMs' | 'dailyDwellMs' | 'activeDays' | 'lastDwellDay'>,
+): Pick<HistoryInput, 'totalDwellMs' | 'dailyDwellMs' | 'activeDays' | 'lastDwellDay'> {
+  const merged: Pick<HistoryInput, 'totalDwellMs' | 'dailyDwellMs' | 'activeDays' | 'lastDwellDay'> = {};
   const dwell = Math.max(base.totalDwellMs ?? 0, incoming.totalDwellMs ?? 0);
   if (dwell > 0) merged.totalDwellMs = dwell;
+  const dailyDwellMs = mergeDailyDwellMaps(base.dailyDwellMs as DailyDwellMap | undefined, incoming.dailyDwellMs);
+  if (dailyDwellMs) merged.dailyDwellMs = dailyDwellMs;
   const days = Math.max(base.activeDays ?? 0, incoming.activeDays ?? 0);
   if (days > 0) merged.activeDays = days;
   const lastDay = [base.lastDwellDay, incoming.lastDwellDay]
@@ -92,6 +98,7 @@ export function mergeHistoryRecord(existing: HistoryRecord, incoming: HistoryInp
   };
   const dwell = mergeDwellFields(existing, normalized);
   if (dwell.totalDwellMs !== undefined) merged.totalDwellMs = dwell.totalDwellMs;
+  if (dwell.dailyDwellMs !== undefined) merged.dailyDwellMs = dwell.dailyDwellMs;
   if (dwell.activeDays !== undefined) merged.activeDays = dwell.activeDays;
   if (dwell.lastDwellDay !== undefined) merged.lastDwellDay = dwell.lastDwellDay;
   return merged;
@@ -123,6 +130,19 @@ function dedupeInputs(records: HistoryInput[]): { valid: NormalizedHistoryInput[
   return { valid: Array.from(map.values()), invalidCount };
 }
 
+export interface UpsertProgress {
+  /** 0-100，按记录条数计算的写入进度。 */
+  percent: number;
+  processed: number;
+  total: number;
+}
+
+export interface UpsertOptions {
+  onProgress?: (progress: UpsertProgress) => void;
+  /** 中止信号：在分块之间检查，取消时整体回滚本次写入。 */
+  signal?: AbortSignal;
+}
+
 export class HistoryRepository {
   constructor(private readonly db: WebMemoryDatabase = database) {}
 
@@ -130,15 +150,22 @@ export class HistoryRepository {
     return this.db.history;
   }
 
-  async upsertBatch(records: HistoryInput[]): Promise<{ added: number; updated: number }> {
+  async upsertBatch(records: HistoryInput[], options: UpsertOptions = {}): Promise<{ added: number; updated: number }> {
     const { valid } = dedupeInputs(records);
-    if (valid.length === 0) return { added: 0, updated: 0 };
+    if (valid.length === 0) {
+      options.onProgress?.({ percent: 100, processed: 0, total: 0 });
+      return { added: 0, updated: 0 };
+    }
     let added = 0;
     let updated = 0;
     const now = Date.now();
+    const total = valid.length;
+    options.onProgress?.({ percent: 0, processed: 0, total });
 
     await this.db.transaction('rw', this.db.history, async () => {
       for (let start = 0; start < valid.length; start += CHUNK_SIZE) {
+        // 在事务内抛出会中止并回滚整个事务，保证「取消」不留下半份数据。
+        throwIfAborted(options.signal);
         const chunk = valid.slice(start, start + CHUNK_SIZE);
         const existingRows = (
           await Promise.all(chunk.map((item) => this.table.where('url').equals(item.url).first()))
@@ -163,9 +190,21 @@ export class HistoryRepository {
           };
         });
         await this.table.bulkPut(toPut);
+        options.onProgress?.({
+          percent: Math.min(100, Math.round(((start + chunk.length) / total) * 100)),
+          processed: start + chunk.length,
+          total,
+        });
       }
     });
     return { added, updated };
+  }
+
+  private matchesQuery(query: HistoryQuery) {
+    return (item: HistoryRecord) =>
+      (!query.domain || item.domain === query.domain) &&
+      (query.startTime === undefined || item.lastVisitTime >= query.startTime) &&
+      (query.endTime === undefined || item.lastVisitTime <= query.endTime);
   }
 
   async getSettingsAdapter() {
@@ -178,11 +217,7 @@ export class HistoryRepository {
     const sortBy = query.sortBy ?? 'lastVisitTime';
     const direction = query.sortDirection ?? 'desc';
     const hasFilter = Boolean(query.domain || query.startTime !== undefined || query.endTime !== undefined);
-
-    const matches = (item: HistoryRecord) =>
-      (!query.domain || item.domain === query.domain) &&
-      (query.startTime === undefined || item.lastVisitTime >= query.startTime) &&
-      (query.endTime === undefined || item.lastVisitTime <= query.endTime);
+    const matches = this.matchesQuery(query);
 
     if (!hasFilter) {
       let collection = this.table.orderBy(sortBy);
@@ -227,9 +262,15 @@ export class HistoryRepository {
       if (!existing) return false;
       const prevDays = existing.activeDays ?? 1;
       const nextDays = existing.lastDwellDay && existing.lastDwellDay !== dayKey ? prevDays + 1 : prevDays;
+      const currentDaily = normalizeDailyDwellMs(existing.dailyDwellMs) ?? {};
+      const nextDailyMs = Math.min(
+        86_400_000,
+        (currentDaily[dayKey] ?? 0) + Math.round(boundedDelta),
+      );
       await this.table.put({
         ...existing,
         totalDwellMs: (existing.totalDwellMs ?? 0) + Math.round(boundedDelta),
+        dailyDwellMs: { ...currentDaily, [dayKey]: nextDailyMs },
         activeDays: nextDays,
         lastDwellDay: dayKey,
         updatedAt: at,
@@ -300,6 +341,31 @@ export class HistoryRepository {
       await this.db.digests.clear();
     });
     return validIds.length;
+  }
+
+  /** 按筛选条件批量删除（域名 / 时间区间），用于「删除筛选结果」。 */
+  async deleteByQuery(query: HistoryQuery = {}): Promise<number> {
+    const matches = this.matchesQuery(query);
+    const ids = await this.table.filter(matches).primaryKeys();
+    if (ids.length === 0) return 0;
+    await this.db.transaction('rw', [this.table, this.db.digests], async () => {
+      for (let start = 0; start < ids.length; start += CHUNK_SIZE) {
+        await this.table.bulkDelete(ids.slice(start, start + CHUNK_SIZE));
+      }
+      await this.db.digests.clear();
+    });
+    return ids.length;
+  }
+
+  /** 撤销删除：按原主键写回完整记录（保留停留时长与时间戳）。 */
+  async restoreRecords(records: HistoryRecord[]): Promise<number> {
+    const restorable = records.filter((row) => Number.isInteger(row.id) && row.id! > 0);
+    if (restorable.length === 0) return 0;
+    await this.db.transaction('rw', [this.table, this.db.digests], async () => {
+      await this.table.bulkPut(restorable);
+      await this.db.digests.clear();
+    });
+    return restorable.length;
   }
 
   async clearAll(): Promise<void> {

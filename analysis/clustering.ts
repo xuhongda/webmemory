@@ -10,6 +10,12 @@ import {
 } from './textFeatures';
 import { computeValueScore } from './valueScore';
 import { getLocalDayKey } from '../utils/date';
+import {
+  sumDailyDwellMaps,
+  summarizeTodayDwell,
+  type DailyDwellMap,
+  type TodayDwellSource,
+} from '../utils/dwell';
 
 export interface EnrichedPage {
   canonicalUrl: string;
@@ -20,7 +26,9 @@ export interface EnrichedPage {
   lastVisitTime: number;
   visitCount: number;
   dwellMs: number;
+  dailyDwellMs: DailyDwellMap;
   activeDays: number;
+  lastDwellDay?: string;
   isSearchPage: boolean;
   searchQuery: string | null;
   matchedQueries: string[];
@@ -72,6 +80,9 @@ export interface ClusterAnalysisResult {
   nonSearchCanonicalCount: number;
   totalDwellMs: number;
   todayDwellMs: number;
+  todayDwellExactMs: number;
+  todayDwellLegacyMs: number;
+  todayDwellSource: TodayDwellSource;
   topSearchQueries: string[];
   topKeywords: string[];
   topDomains: string[];
@@ -110,7 +121,12 @@ function buildCanonicalPages(records: HistoryRecord[]): { pages: EnrichedPage[];
       existing.lastVisitTime = Math.max(existing.lastVisitTime, record.lastVisitTime);
       existing.visitCount += record.visitCount;
       existing.dwellMs += record.totalDwellMs ?? 0;
+      existing.dailyDwellMs = sumDailyDwellMaps(existing.dailyDwellMs, record.dailyDwellMs) ?? {};
       existing.activeDays = Math.max(existing.activeDays, record.activeDays ?? 1);
+      existing.lastDwellDay = [existing.lastDwellDay, record.lastDwellDay]
+        .filter((item): item is string => Boolean(item))
+        .sort()
+        .at(-1);
       if (existing.title === existing.url && record.title && record.title !== record.url) existing.title = record.title;
       if (record.url.length < existing.url.length) existing.url = record.url;
     } else {
@@ -123,7 +139,9 @@ function buildCanonicalPages(records: HistoryRecord[]): { pages: EnrichedPage[];
         lastVisitTime: record.lastVisitTime,
         visitCount: record.visitCount,
         dwellMs: record.totalDwellMs ?? 0,
+        dailyDwellMs: record.dailyDwellMs ? { ...record.dailyDwellMs } : {},
         activeDays: record.activeDays ?? 1,
+        lastDwellDay: record.lastDwellDay,
         isSearchPage,
         searchQuery,
         matchedQueries: [],
@@ -175,11 +193,9 @@ export function analyzeHistory(records: HistoryRecord[], now = Date.now()): Clus
   const { pages: allCanonical, searchEvents } = buildCanonicalPages(records);
   const nonSearch = allCanonical.filter((page) => !isSearchEngineUrl(page.canonicalUrl) && !page.isSearchPage);
   const totalDwellMs = allCanonical.reduce((sum, item) => sum + item.dwellMs, 0);
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
-  const todayDwellMs = nonSearch
-    .filter((item) => item.lastVisitTime >= startOfToday.getTime())
-    .reduce((sum, item) => sum + item.dwellMs, 0);
+  const todayDwell = summarizeTodayDwell(nonSearch, now);
+  const todayDwellMs = todayDwell.ms;
+  const todayDwellSource = todayDwell.source;
 
   if (nonSearch.length === 0) {
     const queryCounts = countQueries(searchEvents);
@@ -190,6 +206,9 @@ export function analyzeHistory(records: HistoryRecord[], now = Date.now()): Clus
       nonSearchCanonicalCount: 0,
       totalDwellMs,
       todayDwellMs,
+      todayDwellExactMs: todayDwell.exactMs,
+      todayDwellLegacyMs: todayDwell.legacyMs,
+      todayDwellSource,
       topSearchQueries: queryCountsArray(queryCounts).slice(0, 5).map((item) => item.query),
       topKeywords: [],
       topDomains: topDomainSummary(nonSearch),
@@ -421,6 +440,9 @@ export function analyzeHistory(records: HistoryRecord[], now = Date.now()): Clus
     nonSearchCanonicalCount: nonSearch.length,
     totalDwellMs,
     todayDwellMs,
+    todayDwellExactMs: todayDwell.exactMs,
+    todayDwellLegacyMs: todayDwell.legacyMs,
+    todayDwellSource,
     topSearchQueries: queryCountsArray(queryCounts).slice(0, 5).map((item) => item.query),
     topKeywords: Array.from(globalTermCounts.entries())
       .sort((a, b) => b[1] - a[1])

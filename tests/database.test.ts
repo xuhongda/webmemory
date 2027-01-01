@@ -81,6 +81,7 @@ describe('Dexie database and service layer', () => {
         lastVisitTime: 1000,
         visitCount: 1,
         totalDwellMs: 5000,
+        dailyDwellMs: { '2026-12-30': 5000 },
         activeDays: 2,
         lastDwellDay: '2026-12-30',
       },
@@ -92,18 +93,31 @@ describe('Dexie database and service layer', () => {
         lastVisitTime: 2000,
         visitCount: 2,
         totalDwellMs: 3000,
+        dailyDwellMs: { '2026-12-30': 3000, '2026-12-31': 3000 },
         activeDays: 3,
         lastDwellDay: '2026-11-01',
       },
     ]);
     const [record] = (await service.list({ limit: 1 })).items;
-    expect(record).toMatchObject({ totalDwellMs: 5000, activeDays: 3, lastDwellDay: '2026-12-30' });
+    expect(record).toMatchObject({
+      totalDwellMs: 5000,
+      dailyDwellMs: { '2026-12-30': 5000, '2026-12-31': 3000 },
+      activeDays: 3,
+      lastDwellDay: '2026-12-30',
+    });
 
     const localEvening = new Date(2026, 0, 5, 23, 30, 0).getTime();
-    await db.history.put({ ...record!, totalDwellMs: undefined, activeDays: undefined, lastDwellDay: undefined });
+    await db.history.put({
+      ...record!,
+      totalDwellMs: undefined,
+      dailyDwellMs: undefined,
+      activeDays: undefined,
+      lastDwellDay: undefined,
+    });
     expect(await service.repository.addDwellTime('https://example.com/a', 12_000, localEvening)).toBe(true);
     const [updated] = (await service.list({ limit: 1 })).items;
     expect(updated?.totalDwellMs).toBe(12_000);
+    expect(updated?.dailyDwellMs).toEqual({ '2026-01-05': 12_000 });
     expect(updated?.lastDwellDay).toBe('2026-01-05');
     expect(updated?.activeDays).toBe(1);
 

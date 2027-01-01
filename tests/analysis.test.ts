@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { canonicalizeUrl, extractSearchQuery, isSearchEngineUrl } from '../analysis/canonical';
 import { buildTermVector, cleanTitleForAnalysis, cosineSimilarity, tokenize } from '../analysis/textFeatures';
 import { analyzeHistory } from '../analysis/clustering';
+import { buildActivityBrief } from '../analysis/activityBrief';
 import { buildRecommendations } from '../analysis/recommendations';
 import { buildDigestSummary } from '../analysis/digest';
 import type { DigestMetrics, HistoryRecord } from '../types';
@@ -142,5 +143,74 @@ describe('topic clustering, value scoring and recommendations', () => {
     });
     expect(cards.some((c) => c.topicKey === firstTopic.key)).toBe(false);
     expect(cards.every((c) => c.urls.every((u) => u.url !== firstUrl))).toBe(true);
+  });
+});
+
+describe('daily dwell attribution', () => {
+  const now = new Date(2026, 0, 1, 12, 0).getTime();
+  const todayKey = '2026-01-01';
+  const yesterday = now - DAY;
+
+  it('counts dwell accrued today on a page whose last navigation was yesterday', () => {
+    const records = [
+      rec({
+        url: 'https://example.com/old-tab',
+        title: 'Long article',
+        firstVisitTime: yesterday,
+        lastVisitTime: yesterday,
+        totalDwellMs: 3_600_000,
+        dailyDwellMs: { [todayKey]: 60_000 },
+      }),
+    ];
+
+    const result = analyzeHistory(records, now);
+    expect(result.todayDwellMs).toBe(60_000);
+    expect(result.todayDwellSource).toBe('daily');
+
+    const brief = buildActivityBrief(records, [], now);
+    expect(brief.todayPageCount).toBe(1);
+    expect(brief.todayDwellMs).toBe(60_000);
+    expect(brief.todayDwellSource).toBe('daily');
+  });
+
+  it('marks legacy cumulative dwell as approximate and combines exact daily values', () => {
+    const legacy = rec({
+      url: 'https://example.com/legacy',
+      title: 'Legacy article',
+      firstVisitTime: now - 2 * HOUR,
+      lastVisitTime: now - HOUR,
+      totalDwellMs: 12_000,
+    });
+    const exact = rec({
+      url: 'https://example.com/exact',
+      title: 'Exact article',
+      firstVisitTime: yesterday,
+      lastVisitTime: yesterday,
+      dailyDwellMs: { [todayKey]: 30_000 },
+    });
+
+    const legacyOnly = analyzeHistory([legacy], now);
+    expect(legacyOnly.todayDwellMs).toBe(12_000);
+    expect(legacyOnly.todayDwellSource).toBe('legacy');
+
+    const mixed = analyzeHistory([legacy, exact], now);
+    expect(mixed.todayDwellMs).toBe(42_000);
+    expect(mixed.todayDwellSource).toBe('mixed');
+  });
+
+  it('does not infer today dwell from old total when the page was not visited today', () => {
+    const records = [
+      rec({
+        url: 'https://example.com/old',
+        title: 'Old article',
+        firstVisitTime: yesterday - DAY,
+        lastVisitTime: yesterday,
+        totalDwellMs: 12_000,
+      }),
+    ];
+
+    const result = analyzeHistory(records, now);
+    expect(result.todayDwellMs).toBe(0);
+    expect(result.todayDwellSource).toBe('none');
   });
 });

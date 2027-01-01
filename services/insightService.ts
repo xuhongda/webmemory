@@ -227,6 +227,9 @@ export class InsightService {
       reductionRatio: analysis.rawRecordCount > 0 ? 1 - analysis.canonicalPageCount / analysis.rawRecordCount : 0,
       totalDwellMs: analysis.totalDwellMs,
       todayDwellMs: analysis.todayDwellMs,
+      todayDwellExactMs: analysis.todayDwellExactMs,
+      todayDwellLegacyMs: analysis.todayDwellLegacyMs,
+      todayDwellSource: analysis.todayDwellSource,
       unresolvedTopicCount: analysis.topics.filter((t) => t.unresolvedSearches > 0).length,
       topKeywords: analysis.topKeywords,
       topSearchQueries: analysis.topSearchQueries,
@@ -249,7 +252,7 @@ export class InsightService {
     }
     const allBundles = await this.repository.listBundles(true);
     const activeBundles = allBundles.filter((bundle) => bundle.topic.status !== 'archived');
-    const activity = await this.buildActivityBrief(analysis.todayDwellMs, activeBundles, now);
+    const activity = await this.buildActivityBrief(activeBundles, now);
 
     return {
       digest: { ...digestBase, createdAt: now },
@@ -265,9 +268,9 @@ export class InsightService {
     };
   }
 
-  private async buildActivityBrief(todayDwellMs: number, bundles: TopicBundle[], now: number): Promise<ActivityBrief> {
+  private async buildActivityBrief(bundles: TopicBundle[], now: number): Promise<ActivityBrief> {
     const records = await this.historyRepository.getRecentSince(now - 14 * 86_400_000, 15_000);
-    return buildActivityBrief(records, bundles, todayDwellMs, now);
+    return buildActivityBrief(records, bundles, now);
   }
 
   private async buildCachedData(digest: DigestRecord, stale: boolean): Promise<DashboardInsightData> {
@@ -290,11 +293,17 @@ export class InsightService {
         reductionRatio: 0,
         totalDwellMs: bundles.reduce((s, b) => s + b.topic.totalDwellMs, 0),
         todayDwellMs: 0,
+        todayDwellExactMs: 0,
+        todayDwellLegacyMs: 0,
+        todayDwellSource: 'none',
         unresolvedTopicCount: bundles.filter((b) => b.topic.unresolvedSearches > 0).length,
         topKeywords: [],
         topSearchQueries: [],
         topDomains: [],
       };
+    }
+    if (!metrics.todayDwellSource) {
+      metrics.todayDwellSource = metrics.todayDwellMs > 0 ? 'legacy' : 'none';
     }
     const cards = buildRecommendations({
       topics: aggregates,
@@ -311,7 +320,7 @@ export class InsightService {
     }));
 
     const now = Date.now();
-    const activity = await this.buildActivityBrief(metrics.todayDwellMs, activeBundles, now);
+    const activity = await this.buildActivityBrief(activeBundles, now);
 
     return {
       digest,

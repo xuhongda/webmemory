@@ -8,7 +8,7 @@ import type {
   ImportResult,
   PagedResult,
 } from '../types';
-import { HistoryRepository } from '../database/historyRepository';
+import { HistoryRepository, type UpsertOptions } from '../database/historyRepository';
 import { SettingsRepository } from '../database/settingsRepository';
 import { type WebMemoryDatabase, database } from '../database/db';
 import type { CollectorStore } from '../collectors/historyCollector';
@@ -34,8 +34,8 @@ export class HistoryService implements CollectorStore {
     return this.settingsRepository.updateAppSettings(patch);
   }
 
-  async upsertBatch(records: HistoryInput[]): Promise<{ added: number; updated: number }> {
-    const result = await this.repository.upsertBatch(records);
+  async upsertBatch(records: HistoryInput[], options?: UpsertOptions): Promise<{ added: number; updated: number }> {
+    const result = await this.repository.upsertBatch(records, options);
     if (result.added > 0 || result.updated > 0) notifyDataChanged('upsert');
     return result;
   }
@@ -53,7 +53,9 @@ export class HistoryService implements CollectorStore {
   }
 
   async addDwellTime(url: string, deltaMs: number): Promise<boolean> {
-    return this.repository.addDwellTime(url, deltaMs);
+    const changed = await this.repository.addDwellTime(url, deltaMs);
+    if (changed) notifyDataChanged('dwell');
+    return changed;
   }
 
   async iterateAll(
@@ -83,6 +85,24 @@ export class HistoryService implements CollectorStore {
     const deleted = await this.repository.deleteByIds(ids);
     if (deleted > 0) notifyDataChanged('delete');
     return deleted;
+  }
+
+  async getByIds(ids: number[]): Promise<HistoryRecord[]> {
+    return this.repository.getByIds(ids);
+  }
+
+  /** 按筛选条件删除，返回删除条数。 */
+  async deleteByQuery(query: HistoryQuery): Promise<number> {
+    const deleted = await this.repository.deleteByQuery(query);
+    if (deleted > 0) notifyDataChanged('delete');
+    return deleted;
+  }
+
+  /** 撤销删除：把先前取出的完整记录写回本地库。 */
+  async restoreRecords(records: HistoryRecord[]): Promise<number> {
+    const restored = await this.repository.restoreRecords(records);
+    if (restored > 0) notifyDataChanged('restore');
+    return restored;
   }
 
   async clearAll(): Promise<void> {
