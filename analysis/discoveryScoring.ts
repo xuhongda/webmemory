@@ -169,6 +169,12 @@ export function scoreCandidates(
   now = Date.now(),
 ): ScoredCandidate[] {
   const internal: InternalScored[] = [];
+  const fallbackPool: Array<{
+    item: RawCandidateItem;
+    s: ItemSignals;
+    titleKey: string;
+    externalId: string;
+  }> = [];
   const seenCanonical = new Set<string>();
   const seenTitleKeys: string[] = [];
 
@@ -189,25 +195,79 @@ export function scoreCandidates(
     const passesRelevanceGate = isSearch
       ? s.relevance >= 0.06 || s.intentBoost > 0
       : s.relevance >= 0.14 || s.intentBoost >= 9 || (s.domainAffinity >= 2.5 && s.relevance >= 0.08);
-    if (!passesRelevanceGate) continue;
-
     const rawScore = relevanceTerm + s.intentBoost + s.freshness + s.domainAffinity + s.explicitSearchBonus - s.negativePenalty;
     const score = Math.max(0, Math.min(100, Math.round(rawScore)));
     // 精确率由上方 passesRelevanceGate 把关；分数下限只剔除低分噪声，
     // 避免与 0.14 相关性门槛冲突（0.14*80 + 新鲜度 12 的理论下限仅约 23 分）。
-    if (score < (isSearch ? 10 : 20)) continue;
+    if (passesRelevanceGate && score >= (isSearch ? 10 : 20)) {
+      if (titleKey.length >= 6) seenTitleKeys.push(titleKey);
+      internal.push({
+        ...item,
+        externalId: item.externalId || hashExternalId(item.url),
+        score,
+        relevance: Math.max(0, Math.min(100, Math.round(s.relevance * 100))),
+        reasons: [naturalReason(item, s)],
+        matchedTopicTitle: s.topic?.title,
+        topicKey: s.topic?.key,
+        vector: s.vector,
+      });
+      continue;
+    }
 
-    if (titleKey.length >= 6) seenTitleKeys.push(titleKey);
-    internal.push({
-      ...item,
+    fallbackPool.push({
+      item,
+      s,
+      titleKey,
       externalId: item.externalId || hashExternalId(item.url),
-      score,
-      relevance: Math.max(0, Math.min(100, Math.round(s.relevance * 100))),
-      reasons: [naturalReason(item, s)],
-      matchedTopicTitle: s.topic?.title,
-      topicKey: s.topic?.key,
-      vector: s.vector,
     });
+  }
+
+  // 画像为空、兴趣过窄或来源内容与画像暂时错位时，不直接返回空列表：
+  // 仅在没有任何精准匹配时，从已抓取的合法候选中按新鲜度与偏好补位，
+  // 一旦存在相关结果就不启用兜底，避免无关内容混进精准推荐。
+  if (internal.length === 0 && fallbackPool.length > 0) {
+    const seenFallbackTitles: string[] = [];
+    for (const entry of fallbackPool) {
+      if (entry.s.negativePenalty >= 12) continue;
+      if (
+        entry.titleKey.length >= 6 &&
+        seenFallbackTitles.some((prev) => isNearDuplicateTitle(prev, entry.titleKey))
+      ) {
+        continue;
+      }
+      const { item, s } = entry;
+      const isSearch = item.sourceType === 'search';
+      const fallbackScore = Math.max(
+        0,
+        Math.min(
+          72,
+          Math.round(
+            36 +
+              s.freshness +
+              Math.min(8, Math.max(0, s.domainAffinity) * 1.5) +
+              Math.min(8, s.relevance * 60) +
+              (isSearch ? 6 : 0) -
+              s.negativePenalty,
+          ),
+        ),
+      );
+      if (fallbackScore < 20) continue;
+      if (entry.titleKey.length >= 6) seenFallbackTitles.push(entry.titleKey);
+      const sourceName = item.sourceTitle || item.sourceDomain;
+      const reason = s.domainAffinity >= 1
+        ? `来自你常看的 ${item.sourceDomain}，为你补充近期新内容`
+        : isSearch
+          ? '来自你确认的公开搜索，为你补充近期内容'
+          : `来自「${sourceName}」的近期内容，为你补充阅读视野`;
+      internal.push({
+        ...item,
+        externalId: entry.externalId,
+        score: fallbackScore,
+        relevance: Math.max(0, Math.min(100, Math.round(s.relevance * 100))),
+        reasons: [reason],
+        vector: s.vector,
+      });
+    }
   }
 
   internal.sort((a, b) => b.score - a.score || b.publishedAt - a.publishedAt);

@@ -6,7 +6,7 @@ import type { FeedRecord } from '../types';
 import { discoveryService } from '../services/discoveryService';
 import { followingService } from '../services/followingService';
 import { requestCrawlPermissions } from '../services/permissionService';
-import { pushToast } from '../app/state';
+import { pushToast, refreshTick } from '../app/state';
 import { formatInterval } from '../utils/trackPage';
 import { t } from '../i18n';
 import DiscoverySection from '../components/DiscoverySection.vue';
@@ -122,6 +122,8 @@ watch(
     if (next !== activeTab.value) activeTab.value = next;
   },
 );
+
+watch(refreshTick, () => void loadSummary());
 
 onMounted(loadSummary);
 </script>

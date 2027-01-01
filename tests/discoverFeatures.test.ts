@@ -6,6 +6,7 @@ import { DiscoveryRepository } from '../database/discoveryRepository';
 import { buildInterestProfile } from '../analysis/interestProfile';
 import { makeExternalId, scoreCandidates, selectDiverseRecommendations } from '../analysis/discoveryScoring';
 import { classifyContentCategory } from '../analysis/categories';
+import { DEFAULT_DISCOVERY_SOURCES } from '../services/discoverConfig';
 import type { RecommendationRecord, TopicBundle } from '../types';
 
 let seq = 0;
@@ -17,6 +18,7 @@ function makeDb() {
 }
 
 let crawlAllowed = true;
+let serveDefaultFeed = false;
 const fetchCounts = new Map<string, number>();
 
 function makeBundle(): TopicBundle {
@@ -70,8 +72,15 @@ function feedXml(): string {
   </channel></rss>`;
 }
 
+function defaultFeedXml(): string {
+  return `<?xml version="1.0"?><rss><channel><title>Hacker News</title>
+    <item><title>Show HN: 本地知识库检索工具的新实践</title><link>https://news.example.com/show-hn-local-memory</link><description>一个本地优先的检索与整理工具</description><pubDate>${new Date().toUTCString()}</pubDate></item>
+  </channel></rss>`;
+}
+
 beforeEach(() => {
   crawlAllowed = true;
+  serveDefaultFeed = false;
   fetchCounts.clear();
   vi.stubGlobal('chrome', {
     permissions: {
@@ -84,6 +93,9 @@ beforeEach(() => {
     fetchCounts.set(url, (fetchCounts.get(url) ?? 0) + 1);
     if (url.endsWith('/feed.xml')) {
       return new Response(feedXml(), { status: 200, headers: { 'content-type': 'application/rss+xml' } });
+    }
+    if (serveDefaultFeed && url === DEFAULT_DISCOVERY_SOURCES[0]!.url) {
+      return new Response(defaultFeedXml(), { status: 200, headers: { 'content-type': 'application/rss+xml' } });
     }
     return new Response('not found', { status: 404 });
   }));
@@ -406,5 +418,36 @@ describe('Scheduled discovery refresh', () => {
     expect(refreshed.feedsChecked).toBe(1);
     const [updatedFeed] = await repo.listFeeds();
     expect(updatedFeed!.lastFetchedAt).toBeGreaterThan(now - 60_000);
+  });
+
+  it('seeds curated public sources when no feed exists and returns fallback recommendations', async () => {
+    const db = makeDb();
+    const discovery = new DiscoveryService(db);
+    serveDefaultFeed = true;
+    await discovery.updatePreferences({ discoveryEnabled: true, autoDiscoveryEnabled: true });
+
+    const refreshed = await discovery.refreshFeedsAndScore(12, { discoverSources: true });
+    expect(refreshed.discoveredSources).toBeGreaterThanOrEqual(1);
+    expect(refreshed.feedsChecked).toBeGreaterThanOrEqual(1);
+    const feeds = await new DiscoveryRepository(db).listFeeds();
+    expect(
+      feeds.some((feed) => feed.url === DEFAULT_DISCOVERY_SOURCES[0]!.url && feed.sourceType === 'auto'),
+    ).toBe(true);
+
+    const overview = await discovery.getOverview();
+    expect(overview.recommendations.length).toBeGreaterThan(0);
+    expect(overview.recommendations[0]!.reasons.length).toBeGreaterThan(0);
+  });
+
+  it('fetches newly seeded default sources in the same scheduled refresh', async () => {
+    const db = makeDb();
+    const discovery = new DiscoveryService(db);
+    serveDefaultFeed = true;
+    await discovery.updatePreferences({ discoveryEnabled: true, autoDiscoveryEnabled: true });
+
+    expect(await discovery.runScheduledRefresh()).toBe(true);
+    const overview = await discovery.getOverview();
+    expect(overview.feeds.length).toBeGreaterThan(0);
+    expect(overview.recommendations.length).toBeGreaterThan(0);
   });
 });

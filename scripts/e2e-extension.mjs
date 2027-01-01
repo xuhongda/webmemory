@@ -106,6 +106,36 @@ function startServer() {
   });
 }
 
+async function writeSetting(page, key, value) {
+  await page.evaluate(
+    ({ settingKey, settingValue }) =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open('WebMemoryDB');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction('settings', 'readwrite');
+          const store = tx.objectStore('settings');
+          const lookup = store.index('key').get(settingKey);
+          lookup.onsuccess = () => {
+            const existing = lookup.result;
+            store.put(existing ? { ...existing, value: settingValue } : { key: settingKey, value: settingValue });
+          };
+          lookup.onerror = () => reject(lookup.error);
+          tx.oncomplete = () => {
+            db.close();
+            resolve(null);
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      }),
+    { settingKey: key, settingValue: value },
+  );
+}
+
 async function readHistoryRecords(page) {
   return page.evaluate(async () => {
     return new Promise((resolve, reject) => {
@@ -336,6 +366,8 @@ try {
 
   const enableDiscoveryBtn = managerPage.locator('[data-action="enable-discovery"]');
   if (await enableDiscoveryBtn.isVisible()) {
+    // 关闭自动发现以避免 E2E 访问外部热门源；默认源补位由单测覆盖。
+    await writeSetting(managerPage, 'discoveryAutoRefreshEnabled', false);
     await enableDiscoveryBtn.click();
     await enableDiscoveryBtn.waitFor({ state: 'hidden', timeout: 30_000 });
   }
@@ -455,31 +487,16 @@ try {
   await waitForCondition(async () => !(await readHistoryRecords(managerPage)).some((item) => item.url === betaUrl), '单条删除移除 beta');
   console.log('[E2E] ✓ History UI single delete and batch delete verified');
 
-  // Pause recording and excluded domains through real settings UI.
+  // Settings no longer exposes recording toggles; recording stays on and exclusions still work.
   await managerPage.goto(`${managerUrl}#/settings`);
-  const toggle = managerPage.getByRole('switch', { name: '自动浏览记录' });
-  await toggle.waitFor({ state: 'visible' });
-  if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
-  await waitForCondition(async () => (await toggle.getAttribute('aria-checked')) === 'true', '自动记录处于开启状态');
-  await toggle.click();
-  await waitForCondition(async () => (await toggle.getAttribute('aria-checked')) === 'false', '自动记录已暂停');
-
-  const pausedUrl = `http://webmemory.test:${port}/paused-page`;
-  await visitAndWaitClose(context, pausedUrl);
-  await managerPage.waitForTimeout(1300);
-  assert.ok(!(await readHistoryRecords(managerPage)).some((item) => item.url === pausedUrl), '暂停后不应写入新记录');
-
-  await toggle.click();
-  await waitForCondition(async () => (await toggle.getAttribute('aria-checked')) === 'true', '恢复自动记录');
-
-  const attentionToggle = managerPage.getByRole('switch', { name: '前台停留时长估算' });
-  await attentionToggle.waitFor({ state: 'visible' });
-  await waitForCondition(async () => (await attentionToggle.getAttribute('aria-checked')) === 'true', '停留时长估算默认开启');
-  await attentionToggle.click();
-  await waitForCondition(async () => (await attentionToggle.getAttribute('aria-checked')) === 'false', '停留时长估算已关闭');
-  await attentionToggle.click();
-  await waitForCondition(async () => (await attentionToggle.getAttribute('aria-checked')) === 'true', '恢复停留时长估算');
-  console.log('[E2E] ✓ Attention tracking toggle verified');
+  await managerPage.getByLabel('排除域名').waitFor({ state: 'visible', timeout: 15_000 });
+  assert.equal(await managerPage.getByRole('switch').count(), 0, '设置页不应提供记录开关');
+  const alwaysRecordedUrl = `http://webmemory.test:${port}/always-recorded-page`;
+  await visitAndWaitClose(context, alwaysRecordedUrl);
+  await waitForCondition(
+    async () => (await readHistoryRecords(managerPage)).some((item) => item.url === alwaysRecordedUrl),
+    '自动记录无需开关保持开启',
+  );
 
   await managerPage.getByLabel('排除域名').fill('excluded.test');
   await managerPage.getByRole('button', { name: '添加排除' }).click();
@@ -488,16 +505,16 @@ try {
   await managerPage.waitForTimeout(1300);
   assert.ok(!(await readHistoryRecords(managerPage)).some((item) => item.domain === 'excluded.test'), '排除域名不应被记录');
   await managerPage.getByRole('button', { name: '移除 excluded.test' }).click();
-  console.log('[E2E] ✓ Pause recording and domain exclusion verified');
+  console.log('[E2E] ✓ Settings has no recording toggles; automatic recording and domain exclusion verified');
 
   // Global TopBar search is the primary entry to full search results without a sidebar menu item.
   await managerPage.goto(`${managerUrl}#/dashboard`);
   const globalSearch = managerPage.getByLabel('全局搜索');
   await globalSearch.fill('alpha-memory');
-  await globalSearch.press('Enter');
+  await managerPage.getByRole('button', { name: '搜索', exact: true }).click();
   await managerPage.waitForURL(/#\/search\?q=alpha-memory/, { timeout: 10_000 });
   await managerPage.getByLabel('搜索关键词').waitFor({ state: 'visible', timeout: 10_000 });
-  console.log('[E2E] ✓ TopBar global search routes to full search results page');
+  console.log('[E2E] ✓ TopBar global search button routes to full search results page');
 
   // MiniSearch UI query and highlight.
   await managerPage.goto(`${managerUrl}#/search`);

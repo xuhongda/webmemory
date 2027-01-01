@@ -15,7 +15,7 @@ import { followingService } from '../services/followingService';
 import { trackingService } from '../services/trackingService';
 import { discoveryService } from '../services/discoveryService';
 import { requestCrawlPermissions } from '../services/permissionService';
-import { openOriginalUrl, pushToast, refreshData } from '../app/state';
+import { openOriginalUrl, pushToast, refreshData, refreshTick } from '../app/state';
 import { formatInterval } from '../utils/trackPage';
 import { sendTrackedUpdateNotification } from '../utils/notifications';
 import { t } from '../i18n';
@@ -268,6 +268,7 @@ function detailClass(item: FollowingItem): string {
 }
 
 watch(() => props.refreshSignal, () => void load());
+watch(refreshTick, () => void load());
 onMounted(load);
 defineExpose({ reload: load });
 </script>

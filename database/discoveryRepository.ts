@@ -4,6 +4,7 @@ import type {
   FeedRecord,
   PageSnapshotRecord,
   PageUpdateRecord,
+  QuickTrackResult,
   RecommendationRecord,
   TrackedPageRecord,
 } from '../types';
@@ -154,6 +155,50 @@ export class DiscoveryRepository {
     await this.db.trackedPages.update(id, { ...patch, updatedAt: Date.now() });
   }
 
+  async quickTrackPage(input: {
+    url: string;
+    title: string;
+    domain: string;
+    intervalMinutes: number;
+  }): Promise<QuickTrackResult> {
+    const now = Date.now();
+    return this.db.transaction('rw', this.db.trackedPages, async () => {
+      const existing = await this.db.trackedPages.where('url').equals(input.url).first();
+      if (existing) {
+        if (existing.enabled) {
+          return { page: existing, created: false, resumed: false, alreadyTracked: true };
+        }
+        const next: TrackedPageRecord = {
+          ...existing,
+          title: existing.title && existing.title !== existing.url ? existing.title : input.title || existing.title,
+          enabled: true,
+          nextCheckAt: now,
+          updatedAt: now,
+        };
+        await this.db.trackedPages.put(next);
+        return { page: next, created: false, resumed: true, alreadyTracked: false };
+      }
+      const row: TrackedPageRecord = {
+        url: input.url,
+        title: input.title || input.url,
+        domain: input.domain,
+        intervalMinutes: input.intervalMinutes,
+        enabled: true,
+        lastCheckedAt: 0,
+        nextCheckAt: now,
+        lastContentHash: '',
+        lastContentText: '',
+        lastStatus: 'never',
+        lastError: '',
+        changeCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const id = await this.db.trackedPages.add(row);
+      return { page: { ...row, id }, created: true, resumed: false, alreadyTracked: false };
+    });
+  }
+
   async deleteTrackedPage(id: number): Promise<void> {
     await this.db.transaction('rw', [this.db.trackedPages, this.db.pageUpdates, this.db.pageSnapshots], async () => {
       await this.db.trackedPages.delete(id);
@@ -195,8 +240,11 @@ export class DiscoveryRepository {
     trackedRow: TrackedPageRecord,
     updateInput: Omit<PageUpdateRecord, 'id'>,
     snapshotInput?: Pick<PageSnapshotRecord, 'url' | 'title' | 'contentHash' | 'text' | 'capturedAt'>,
-  ): Promise<PageUpdateRecord> {
+  ): Promise<PageUpdateRecord | null> {
     return this.db.transaction('rw', [this.db.trackedPages, this.db.pageUpdates, this.db.pageSnapshots], async () => {
+      if (trackedRow.id === undefined) return null;
+      const existing = await this.db.trackedPages.get(trackedRow.id);
+      if (!existing) return null;
       await this.db.trackedPages.put(trackedRow);
       const row: PageUpdateRecord = { ...updateInput, read: false };
       if (snapshotInput && trackedRow.id !== undefined) {

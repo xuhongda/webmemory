@@ -26,8 +26,10 @@ import { hasCrawlPermissions } from './permissionService';
 import {
   AUTO_DISCOVERY_ENABLED_KEY,
   AUTO_REFRESH_INTERVAL_MS,
+  DEFAULT_DISCOVERY_SOURCES,
   DEFAULT_FEED_INTERVAL_MINUTES,
   DEFAULT_FOLLOWING_INTERVAL_MINUTES,
+  DEFAULT_SOURCE_RETRY_MS,
   DISCOVER_SEARCH_ENGINE_KEY,
   DISCOVER_VIEW_MODE_KEY,
   DISCOVERY_BLOCKED_TOPICS_KEY,
@@ -410,16 +412,61 @@ export class DiscoveryService {
           sourceType: 'auto',
           enabled: true,
           intervalMinutes: DEFAULT_FEED_INTERVAL_MINUTES,
-          lastFetchedAt: now,
-          lastStatus: 'ok',
+          lastFetchedAt: 0,
+          lastStatus: 'never',
           lastError: '',
-          itemCount: feed.items.length,
+          itemCount: 0,
         });
         coveredDomains.add(domain);
         added += 1;
       }
     }
+
+    if (existingFeeds.length === 0 && added === 0) {
+      added += await this.seedDefaultFeeds(now, triedMap);
+    }
+
     await this.settingsRepository.setValue(TRIED_DOMAINS_KEY, triedMap);
+    return added;
+  }
+
+  private async seedDefaultFeeds(now: number, triedMap: Record<string, number>): Promise<number> {
+    const candidates = DEFAULT_DISCOVERY_SOURCES.filter((source) => {
+      const triedAt = triedMap[source.url] ?? 0;
+      return now - triedAt > DEFAULT_SOURCE_RETRY_MS;
+    });
+    let added = 0;
+    for (let i = 0; i < candidates.length; i += 4) {
+      const batch = candidates.slice(i, i + 4);
+      const outcomes = await Promise.all(
+        batch.map(async (source) => {
+          triedMap[source.url] = now;
+          try {
+            return { source, feed: await crawlFeed(source.url) };
+          } catch {
+            return null;
+          }
+        }),
+      );
+      for (const outcome of outcomes) {
+        if (!outcome) continue;
+        const { source, feed } = outcome;
+        await this.repository.upsertFeed({
+          url: feed.url,
+          siteUrl: source.siteUrl,
+          title: feed.title || source.title,
+          domain: getDomainFromUrl(feed.url),
+          sourceType: 'auto',
+          enabled: true,
+          intervalMinutes: DEFAULT_FEED_INTERVAL_MINUTES,
+          lastFetchedAt: 0,
+          lastStatus: 'never',
+          lastError: '',
+          itemCount: 0,
+        });
+        added += 1;
+      }
+    }
     return added;
   }
 

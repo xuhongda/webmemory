@@ -12,3 +12,19 @@ export const AUTO_REFRESH_INTERVAL_MS = 45 * 60_000;
 
 export const DEFAULT_FOLLOWING_INTERVAL_MINUTES = 360;
 export const DEFAULT_FEED_INTERVAL_MINUTES = 60;
+export const DEFAULT_SOURCE_RETRY_MS = 10 * 60_000;
+
+export interface DefaultDiscoverySource {
+  url: string;
+  siteUrl: string;
+  title: string;
+}
+
+/** 没有任何订阅源时补充的热门公开源，保证首次开启也能看到内容。 */
+export const DEFAULT_DISCOVERY_SOURCES: readonly DefaultDiscoverySource[] = [
+  { url: 'https://news.ycombinator.com/rss', siteUrl: 'https://news.ycombinator.com/', title: 'Hacker News' },
+  { url: 'https://sspai.com/feed', siteUrl: 'https://sspai.com/', title: '少数派' },
+  { url: 'https://www.ruanyifeng.com/blog/atom.xml', siteUrl: 'https://www.ruanyifeng.com/blog/', title: '阮一峰的网络日志' },
+  { url: 'https://www.solidot.org/index.rss', siteUrl: 'https://www.solidot.org/', title: 'Solidot' },
+  { url: 'https://www.oschina.net/news/rss', siteUrl: 'https://www.oschina.net/', title: '开源中国' },
+];

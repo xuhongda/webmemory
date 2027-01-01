@@ -82,6 +82,23 @@ describe('Interest profile and discovery recommendation algorithms', () => {
     expect(Object.keys(negativeProfile.termWeights).length).toBeGreaterThan(0);
   });
 
+  it('falls back to valid source items when the profile is empty instead of returning an empty list', () => {
+    const now = Date.now();
+    const profile = buildInterestProfile([]);
+    const base = { summary: '近期值得关注的科技与产品动态', sourceTitle: '科技周刊', sourceDomain: 'news.example.com', sourceType: 'rss' as const, publishedAt: now - 3_600_000 };
+    const items = [
+      { ...base, externalId: makeExternalId('https://news.example.com/daily'), url: 'https://news.example.com/daily', title: '全球科技与产品趋势每周观察' },
+      { ...base, externalId: makeExternalId('https://news.example.com/dup'), url: 'https://news.example.com/dup', title: '全球科技与产品趋势每周观察！' },
+      { ...base, externalId: makeExternalId('https://news.example.com/seen'), url: 'https://news.example.com/seen', title: '已经读过的旧文章标题' },
+      { ...base, externalId: makeExternalId('http://127.0.0.1/internal'), url: 'http://127.0.0.1/internal', title: '内网地址文章标题' },
+    ];
+    const scored = scoreCandidates(items, profile, new Set(['https://news.example.com/seen']), now);
+    expect(scored).toHaveLength(1);
+    expect(scored[0]!.url).toBe('https://news.example.com/daily');
+    expect(scored[0]!.score).toBeGreaterThanOrEqual(20);
+    expect(scored[0]!.reasons[0]).toContain('科技周刊');
+  });
+
   it('applies MMR diversity and per-domain caps', () => {
     const base = { summary: '', sourceType: 'rss' as const, publishedAt: Date.now(), score: 80, reasons: ['r'] };
     const items = [
