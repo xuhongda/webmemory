@@ -375,19 +375,19 @@ defineExpose({ reload: load });
             <Plus class="h-4 w-4" />{{ adding ? t('follow.adding') : t('follow.add') }}
           </button>
         </div>
-        <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-          <p class="min-w-0 text-[12px] leading-relaxed text-[#64748B]">
-            {{ t('follow.autoHint', { interval: defaultIntervalLabel }) }}
-          </p>
+        <div class="mt-3 space-y-1.5">
           <button
             type="button"
-            class="inline-flex shrink-0 items-center gap-1.5 text-[12px] font-medium text-[#2F5CB0] transition-colors hover:text-[#1E293B]"
+            class="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#2F5CB0] transition-colors hover:text-[#1E293B]"
             :aria-expanded="showSources"
             data-action="toggle-source-market"
             @click="toggleSources"
           >
             <Sparkles class="h-3.5 w-3.5" :stroke-width="1.8" />{{ showSources ? t('follow.marketHide') : t('follow.marketShow') }}
           </button>
+          <p class="text-[12px] leading-relaxed text-[#64748B]">
+            {{ t('follow.autoHint', { interval: defaultIntervalLabel }) }}
+          </p>
         </div>
       </form>
 
@@ -402,7 +402,7 @@ defineExpose({ reload: load });
           >
             <div class="min-w-0 flex-1">
               <div class="truncate text-[13px] font-medium text-[#1E293B]">{{ entry.source.title }}</div>
-              <div class="truncate text-[11.5px] text-[#64748B]">{{ entry.source.url }}</div>
+              <div class="truncate text-[11.5px] text-[#64748B]">{{ hostOf(entry.source.url) }}</div>
             </div>
             <span v-if="entry.subscribed" class="shrink-0 text-[12px] text-[#94A3B8]">{{ t('follow.marketAdded') }}</span>
             <button
