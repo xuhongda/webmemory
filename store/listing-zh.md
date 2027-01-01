@@ -2,10 +2,10 @@
 
 > 提交入口：https://partner.microsoft.com/dashboard/microsoftedge/public/login
 > 扩展 id：`324f751e-27e7-453c-a171-86aeab721083` · Store ID `0RDCKCS18N37` · CRX ID `memogbekhmgfmnnnafnenimaklmncjcc`
-> 包文件：`release/WebMemory-1.0.0.zip`（357,943 字节，SHA-256 `7324e6b1b9804dd8252270524253b219ed1ca37a1aeb20058b57b5e52f42faea`，根目录含 manifest.json）
+> 包文件：`release/WebMemory-1.0.0.zip`（390,928 字节，SHA-256 `98804a8de76d50dc840aca23813d13479d73dd3cca4024a03128f1dec4be7665`，根目录含 manifest.json）
 > 版本口径：仓库对外版本号已统一为 **1.0.0**（`wxt.config.ts` / `package.json` / README），定位为第一个可见版本。
 
-> ⚠️ 商店后台的真实状态：上一轮提交的是 **1.1.0** 包，仍在 In review。Edge 要求新提交版本号必须高于已发布版本，若 1.1.0 通过审核，后续就只能继续往上加版本号；要保住 1.0.0 作为首个公开版本，需在审核出结果前 `Cancel submission`，再用本文件的 1.0.0 口径重填（取消会清空商店一览）。
+> ✅ 2027-01-01 已用 1.0.0 包与本文口径重新提交，后台状态 **In review**（预计 7 个工作日）。上一轮的 1.1.0 提交已取消，不会影响公开版本号。
 
 ## 语言与分类
 
@@ -81,9 +81,9 @@ WebMemory 是一款纯本地运行的浏览记忆工具，而且它还会用你�
 
 适合长期积累研究线索、阅读清单，又不想把浏览记录和兴趣交给云端的人使用。
 
-## 搜索词（9 个，中英合一，共 18 个单词）
+## 搜索词（7 个，中英各自一套，共 14 个单词）
 
-`browsing history` · `web memory` · `local first` · `topic clustering` · `history search` · `web history organizer` · `privacy` · `personalized feed` · `reading recommendations`
+`browsing history` · `web memory` · `local first` · `topic clustering` · `history search` · `personalized feed` · `reading recommendations`
 
 ## 属性
 
@@ -139,7 +139,7 @@ https://xuhongda.github.io/webmemory/privacy.html
 | 截图 4 | `store/screenshots/03-topic-detail.png` | 1280×800 |
 | 截图 5 | `store/screenshots/04-search.png` | 1280×800 |
 | 截图 6 | `store/screenshots/05-history.png` | 1280×800 |
-| 截图 7（只传前 6 张，这张备用） | `store/screenshots/06-backup.png` | 1280×800 |
+| 备用（当前未用，商店只放 6 张） | `store/screenshots/06-backup.png` | 1280×800 |
 | 大型促销磁贴（可选） | `store/promo-large-1400x560.png` | 1400×560 |
 | 小型促销磁贴（可选） | `store/promo-small-440x280.png` | 440×280 |
 
