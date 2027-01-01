@@ -17,10 +17,10 @@ describe('i18n dictionaries and automatic browser locale selection', () => {
 
   it('translates navigation and button labels in both languages', () => {
     locale.value = 'zh-CN';
-    expect(t('nav.dashboard')).toBe('今日简报');
+    expect(t('nav.dashboard')).toBe('我的记忆');
     expect(t('nav.settings')).toBe('设置');
     locale.value = 'en';
-    expect(t('nav.dashboard')).toBe('Today');
+    expect(t('nav.dashboard')).toBe('My Memory');
     expect(t('nav.settings')).toBe('Settings');
   });
 

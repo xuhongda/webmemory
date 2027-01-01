@@ -1,3 +1,5 @@
+import type { TodayDwellSource } from '../utils/dwell';
+
 export interface HistoryRecord {
   id?: number;
   url: string;
@@ -7,6 +9,7 @@ export interface HistoryRecord {
   lastVisitTime: number;
   visitCount: number;
   totalDwellMs?: number;
+  dailyDwellMs?: Record<string, number>;
   activeDays?: number;
   lastDwellDay?: string;
   createdAt: number;
@@ -39,6 +42,7 @@ export interface HistoryInput {
   lastVisitTime?: number;
   visitCount?: number;
   totalDwellMs?: number;
+  dailyDwellMs?: Record<string, number>;
   activeDays?: number;
   lastDwellDay?: string;
 }
@@ -262,6 +266,9 @@ export interface DigestMetrics {
   reductionRatio: number;
   totalDwellMs: number;
   todayDwellMs: number;
+  todayDwellExactMs?: number;
+  todayDwellLegacyMs?: number;
+  todayDwellSource?: TodayDwellSource;
   unresolvedTopicCount: number;
   topKeywords: string[];
   topSearchQueries: string[];
@@ -283,6 +290,9 @@ export interface InterestShiftItem {
 export interface ActivityBrief {
   todayPageCount: number;
   todayDwellMs: number;
+  todayDwellExactMs: number;
+  todayDwellLegacyMs: number;
+  todayDwellSource: TodayDwellSource;
   activeTopicCount: number;
   interestShifts: InterestShiftItem[];
   headline: string;
@@ -299,8 +309,18 @@ export interface DashboardInsightData {
 }
 
 export type FeedRecordSourceType = 'auto' | 'custom';
+export type FollowScheduleMode = 'auto' | 'manual';
 
-export interface FeedRecord {
+export interface AdaptiveScheduleState {
+  scheduleMode?: FollowScheduleMode;
+  effectiveIntervalMinutes?: number;
+  failureCount?: number;
+  unchangedCheckCount?: number;
+  recentChangeCount?: number;
+  recentWindowStartAt?: number;
+}
+
+export interface FeedRecord extends AdaptiveScheduleState {
   id?: number;
   url: string;
   siteUrl: string;
@@ -314,6 +334,7 @@ export interface FeedRecord {
   lastError?: string;
   itemCount: number;
   intervalMinutes?: number;
+  lastNewItemAt?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -353,7 +374,7 @@ export interface FavoriteRecord {
   savedAt: number;
 }
 
-export interface TrackedPageRecord {
+export interface TrackedPageRecord extends AdaptiveScheduleState {
   id?: number;
   url: string;
   title: string;
@@ -424,7 +445,44 @@ export interface TrackCheckOutcome {
 export type DiscoverCategoryId = 'all' | 'ai' | 'software' | 'science' | 'industry' | 'other';
 export type DiscoverViewMode = 'card' | 'list';
 export type DiscoverSortMode = 'recommended' | 'latest' | 'relevance';
-export type SearchEngineId = 'duckduckgo' | 'bing';
+export type SearchEngineId = 'baidu' | 'bing' | 'duckduckgo';
+export type PlatformExplorationId = 'xiaohongshu' | 'douyin' | 'bilibili' | 'zhihu' | 'weibo';
+
+export interface DiscoverDisplayItem {
+  externalId: string;
+  url: string;
+  title: string;
+  summary: string;
+  sourceTitle: string;
+  sourceDomain: string;
+  publishedAt: number;
+  sourceType: 'rss' | 'search';
+  matchedTopicTitle?: string;
+  reasons: string[];
+  relevance: number;
+  discoveredAt: number;
+  savedAt?: number;
+  isFavorite: boolean;
+  category: DiscoverCategoryId;
+  original: RecommendationRecord | null;
+}
+
+export interface PlatformExplorationKeyword {
+  query: string;
+  platformSearchUrl: string;
+  publicSearchQuery: string;
+}
+
+export interface PlatformExploration {
+  id: PlatformExplorationId;
+  name: string;
+  domain: string;
+  siteUrl: string;
+  visitCount: number;
+  pageCount: number;
+  lastVisitTime: number;
+  keywords: PlatformExplorationKeyword[];
+}
 
 export interface DiscoverPreferences {
   discoveryEnabled: boolean;
@@ -454,6 +512,7 @@ export interface DiscoveryOverview {
   recommendations: RecommendationRecord[];
   favorites: FavoriteRecord[];
   suggestedQueries: string[];
+  platformExplorations?: PlatformExploration[];
   lastAutoRefreshAt: number;
   stats: DiscoveryStats;
   latestUnreadUpdate: PageUpdateRecord | null;
@@ -489,6 +548,9 @@ export interface FollowingItem {
   lastCheckedAt: number;
   nextCheckAt?: number;
   intervalMinutes: number;
+  effectiveIntervalMinutes?: number;
+  scheduleMode: FollowScheduleMode;
+  failureCount?: number;
   unreadUpdates: number;
   changeCount?: number;
   itemCount?: number;
