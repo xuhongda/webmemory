@@ -24,7 +24,7 @@
 <p class="sub">最后更新：2027 年 1 月 1 日 · 适用于 Microsoft Edge / Google Chrome 扩展 WebMemory</p>
 
 <h2>1. 一句话总结</h2>
-<p>WebMemory 是<strong>纯本地</strong>运行的浏览器扩展。它记录的访问历史、主题聚类结果和所有设置都只保存在你自己的浏览器本地存储（IndexedDB）中，<strong>不会上传到任何服务器，也不与任何第三方共享</strong>。本扩展没有后台服务器，不接入任何外部 AI 接口，不需要注册账号。</p>
+<p>WebMemory 是<strong>纯本地</strong>运行的浏览器扩展。它记录的访问历史、主题聚类结果、订阅源与页面跟踪摘要，以及所有设置都只保存在你自己的浏览器本地存储（IndexedDB）中，<strong>不会上传到任何服务器，也不与任何第三方共享</strong>。本扩展没有后台服务器，不接入任何外部 AI 接口，不需要注册账号。</p>
 
 <h2>2. 扩展会访问哪些数据</h2>
 <table>
@@ -33,8 +33,10 @@
   <tr><td>标签页地址与切换事件</td><td>实时记录当前访问、计算页面停留时长</td><td>否</td></tr>
   <tr><td>用户空闲状态（idle）</td><td>用户离开电脑时暂停计时，避免停留时长虚高</td><td>否</td></tr>
   <tr><td>扩展设置（记录开关、备份配置等）</td><td>保存你的偏好</td><td>否</td></tr>
+  <tr><td>订阅源与网页正文快照（<strong>仅在你主动开启并授权后</strong>）</td><td>生成订阅更新与页面变化摘要，用于本地提醒</td><td>否</td></tr>
 </table>
-<p>WebMemory <strong>不读取网页正文内容</strong>，不采集键盘输入、表单内容、账号密码、Cookie，也不采集任何个人身份信息。</p>
+<p>默认情况下，WebMemory <strong>不读取网页正文内容</strong>，只使用浏览器已有的历史记录中的标题、URL 与访问时间。只有当你主动开启「订阅 / 页面跟踪」功能并同意站点访问权限后，扩展才会对相应页面提取正文文本，用于本地生成变化摘要。</p>
+<p>扩展<strong>不采集</strong>键盘输入、表单内容、账号密码、Cookie，也不采集任何个人身份信息。</p>
 
 <h2>3. 权限用途说明</h2>
 <table>
@@ -43,26 +45,37 @@
   <tr><td><code>tabs</code></td><td>获知当前标签页地址与切换行为，用于实时记录与停留时长计算</td></tr>
   <tr><td><code>idle</code></td><td>检测空闲，空闲期间不计入停留时长</td></tr>
   <tr><td><code>storage</code></td><td>本地保存设置与运行状态</td></tr>
-  <tr><td><code>alarms</code></td><td>定时整理数据与刷新简报</td></tr>
+  <tr><td><code>alarms</code></td><td>定时整理数据、刷新简报与订阅更新</td></tr>
   <tr><td><code>downloads</code></td><td>仅在你主动点击「备份数据」时，把生成的 ZIP/JSON 备份文件保存到下载目录</td></tr>
+  <tr><td><code>notifications</code></td><td>当被你跟踪的页面出现更新时，在系统通知中心提示你；通知内容仅包含页面标题与本地生成的摘要</td></tr>
 </table>
 
-<h2>4. 数据存储与保留</h2>
-<p>所有数据保存在浏览器扩展的本地存储中。数据保留多久完全由你决定，随时可以在扩展内删除单条记录、清空全部数据，或直接卸载扩展——卸载后本地数据随之清除。</p>
+<h2>4. 可选站点访问权限（http / https）</h2>
+<p>扩展在清单中以<strong>可选权限</strong>（optional host permission）形式声明了 <code>http://*/*</code> 与 <code>https://*/*</code>，<strong>默认不生效</strong>。只有当你主动点击开启「订阅发现 / 网页跟踪」时，浏览器才会弹出授权提示，你同意后扩展才会获得访问网站的权限。</p>
+<p>获得授权后，扩展会在你的浏览器里<strong>直接向目标网站发起请求</strong>，用于：</p>
+<ul>
+  <li>读取你订阅的 RSS / Atom 订阅源，获取最新条目；</li>
+  <li>抓取你手动加入跟踪的网页正文快照，与上一次快照比对后生成变化摘要；</li>
+  <li>在你主动触发「发现感兴趣内容」时，请求公开搜索结果页（DuckDuckGo / Bing），解析出公开链接。</li>
+</ul>
+<p>这些请求由你的浏览器本地发起，<strong>不经过开发者或任何中间服务器</strong>；抓取到的内容与摘要只保存在本地数据库，不会上传、不会用于广告画像。你可以随时在浏览器扩展管理页撤销该站点权限，撤销后相关功能立即停止。</p>
 
-<h2>5. 数据共享</h2>
+<h2>5. 数据存储与保留</h2>
+<p>所有数据（含访问记录、订阅源、跟踪页面快照与摘要）保存在浏览器扩展的本地存储中。数据保留多久完全由你决定，随时可以在扩展内删除单条记录、清空全部数据，或直接卸载扩展——卸载后本地数据随之清除。</p>
+
+<h2>6. 数据共享</h2>
 <p>不共享。WebMemory 不向开发者、广告商、数据分析服务或任何第三方传输、出售或披露你的数据。扩展不包含任何追踪代码、广告代码或远程统计上报。</p>
 
-<h2>6. 远程代码</h2>
-<p>扩展不加载、不执行任何远程代码。所有脚本与资源都随安装包一起分发。</p>
+<h2>7. 远程代码</h2>
+<p>扩展不加载、不执行任何远程代码。所有脚本与资源都随安装包一起分发；站点访问权限仅用于读取网页数据，不会把远程脚本注入页面执行。</p>
 
-<h2>7. 备份文件</h2>
+<h2>8. 备份文件</h2>
 <p>备份功能完全由你主动触发，生成的 ZIP/JSON 文件保存在你本机的下载目录，文件去向由你掌握。开发者无法访问这些文件。</p>
 
-<h2>8. 政策变更</h2>
+<h2>9. 政策变更</h2>
 <p>若未来功能变化导致本政策需要调整，更新会发布在本页面并修改「最后更新」日期。若涉及数据实践的重大变化，会在扩展更新说明中提示。</p>
 
-<h2>9. 联系方式</h2>
+<h2>10. 联系方式</h2>
 <p>任何隐私相关疑问，可通过项目仓库提交：<br>
 <a href="https://github.com/xuhongda/webmemory/issues">https://github.com/xuhongda/webmemory/issues</a></p>
 
@@ -71,12 +84,13 @@
 <div class="en">
 <h1>Privacy Policy (English)</h1>
 <p class="sub">Last updated: January 1, 2027</p>
-<p>WebMemory is a <strong>local-first</strong> browser extension. All browsing records, topic clusters, insights and settings are stored solely in your own browser storage (IndexedDB) and are <strong>never uploaded to any server or shared with any third party</strong>. There is no backend service, no external AI API call, and no account registration.</p>
-<p><strong>Data accessed:</strong> browsing history (URL, title, visit time/count), tab URLs and tab-switch events, user idle state, and extension settings. These are used only to build local records, topic clustering, the daily digest, value scoring and recommendations. WebMemory does not read page body content and does not collect keystrokes, form data, credentials, cookies or personal identity information.</p>
-<p><strong>Permissions:</strong> <code>history</code> (read browsing history to build local records), <code>tabs</code> (track active tab and dwell time), <code>idle</code> (pause dwell timing while idle), <code>storage</code> (save settings locally), <code>alarms</code> (scheduled local aggregation), <code>downloads</code> (save a backup file only when you explicitly click "Back up").</p>
+<p>WebMemory is a <strong>local-first</strong> browser extension. All browsing records, topic clusters, insights, feed and page-tracking summaries, and settings are stored solely in your own browser storage (IndexedDB) and are <strong>never uploaded to any server or shared with any third party</strong>. There is no backend service, no external AI API call, and no account registration.</p>
+<p><strong>Data accessed:</strong> browsing history (URL, title, visit time/count), tab URLs and tab-switch events, user idle state, extension settings, and — <strong>only after you explicitly enable and grant site access</strong> — feed items and page text snapshots used to build local change summaries. Keyboard input, form data, credentials, cookies and personal identity information are never collected. By default the extension does not read page body content.</p>
+<p><strong>Permissions:</strong> <code>history</code> (read browsing history to build local records), <code>tabs</code> (track active tab and dwell time), <code>idle</code> (pause dwell timing while idle), <code>storage</code> (save settings locally), <code>alarms</code> (scheduled local aggregation and feed refresh), <code>downloads</code> (save a backup file only when you click "Back up"), <code>notifications</code> (notify you locally when a page you track changes).</p>
+<p><strong>Optional host permissions</strong> (<code>http://*/*</code>, <code>https://*/*</code>) are declared as optional and are inactive by default. Only after you enable subscription discovery or page tracking and approve the browser prompt does the extension request RSS/Atom feeds, page snapshots, or public search result pages <strong>directly from your browser</strong>. Requests never pass through the developer or any intermediary server; fetched content and summaries stay in local storage and are never uploaded or used for advertising. You can revoke the permission at any time in the browser's extension settings.</p>
 <p><strong>Storage &amp; retention:</strong> data stays on your device; you can delete records, clear all data, or uninstall the extension at any time, which removes the local data.</p>
 <p><strong>Sharing:</strong> none. No transmission, sale or disclosure to the developer or any third party; no tracking, advertising or remote analytics code.</p>
-<p><strong>Remote code:</strong> none. All scripts and assets ship within the package.</p>
+<p><strong>Remote code:</strong> none. All scripts and assets ship within the package; site access is used to read page data only, never to inject or execute remote scripts.</p>
 <p><strong>Contact:</strong> <a href="https://github.com/xuhongda/webmemory/issues">https://github.com/xuhongda/webmemory/issues</a></p>
 </div>
 
