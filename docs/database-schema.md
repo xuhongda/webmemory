@@ -36,6 +36,7 @@ TypeScript 类型：`HistoryRecord`（见 `types/index.ts`）。
 | `lastVisitTime` | `number` | 必填 | 最近访问时间（Unix 毫秒时间戳）；合并时取最大值，列表默认按它倒序 |
 | `visitCount` | `number` | 必填 | 正整数访问次数；与浏览器计数合并时取较大值，避免重复累加导致虚高 |
 | `totalDwellMs` | `number` | 可选 | 前台有效停留时长估算累计值（毫秒），合并时取较大值 |
+| `dailyDwellMs` | `Record<string, number>` | 可选 | 按本地自然日保存的停留毫秒数，键为 `YYYY-MM-DD`；同一 URL 重复导入时按日期取较大值，URL 规范化后的不同访问行按日求和 |
 | `activeDays` | `number` | 可选 | 有停留记录的自然日数量（正整数），合并时取较大值 |
 | `lastDwellDay` | `string` | 可选 | 最近一次计入停留时长的本地日期键 `YYYY-MM-DD`，合并时取较晚日期 |
 | `createdAt` | `number` | 必填 | 该记录首次写入 WebMemory 的时间（Unix 毫秒时间戳） |
@@ -65,7 +66,7 @@ Schema v3 沿用了 v2 的 `history` 定义（未新增索引）：
 - 查询已存在记录时使用唯一 `url` 索引的精确点查（而不是 `anyOf(1000 个 URL)` 游标扫描），在实测中将 12,000 条记录的重复合并阶段从数十秒降低到约 1 秒内。
 - 历史列表分页默认每页 50 条（上限 500 条），单页 20/50/100/200 条可选。
 - 遍历导出与构建 MiniSearch 索引时按主键 `id` 游标每批读取 1000～2000 条，避免长时间无响应。
-- 停留时长通过 `addDwellTime(url, deltaMs, at)` 写入：仅接受 `>= 1000ms` 的增量并限制单次上限 120 秒，按本地日期键（`utils/date.ts` 的 `getLocalDayKey`）更新 `lastDwellDay` 与 `activeDays`，不修改 `visitCount` 与访问时间。
+- 停留时长通过 `addDwellTime(url, deltaMs, at)` 写入：仅接受 `>= 1000ms` 的增量并限制单次上限 120 秒，按本地日期键（`utils/date.ts` 的 `getLocalDayKey`）更新 `dailyDwellMs`、`lastDwellDay` 与 `activeDays`，不修改 `visitCount` 与访问时间。今日统计优先汇总 `dailyDwellMs`；缺少每日明细的旧记录仅在最后访问日使用累计值作为旧版近似口径。
 - 删除记录（`deleteByIds`）与合并导入（`importAtomic`）会同时清空 `digests` 缓存，确保下次读取洞察时重新聚类。
 
 ## 3. `settings`（Settings）
@@ -93,7 +94,8 @@ Schema v3 沿用了 v2 的 `history` 定义（未新增索引）：
 | `discoveryAutoRefreshEnabled` | `boolean` | `true` | 是否允许自动发现订阅源与后台定时刷新（开启需可选主机权限；关闭后保留手动刷新与关注检查） |
 | `updateNotificationsEnabled` | `boolean` | `true` | 是否对重要页面更新发送系统通知（关闭后仍记录更新，只是不弹通知） |
 | `discoverViewMode` | `'card' \| 'list'` | `'card'` | 「发现」列表卡片/列表视图偏好 |
-| `discoverySearchEngine` | `'duckduckgo' \| 'bing'` | `'duckduckgo'` | 确认面板默认公开搜索来源 |
+| `discoverySearchEngine` | `'baidu' \| 'bing' \| 'duckduckgo'` | 中文系统为 `baidu`，其他系统为 `duckduckgo` | 确认面板默认公开搜索来源；旧版 DuckDuckGo 默认值仅在中文系统一次性迁移 |
+| `discoverySearchEngineRegionMigratedV1` | `boolean` | `false` | 搜索引擎按地区迁移是否已完成 |
 | `followingDefaultInterval` | `number` | `360` | 新添加普通网页的默认检查间隔（分钟，限制 5–10080） |
 | `discoveryBlockedTopicKeys` | `string[]` | `[]` | 「减少推荐」的主题 key 列表（最多 50 项，单项最长 120 字符） |
 | `discoveryCustomInterests` | `string[]` | `[]` | 用户补充的自定义兴趣关键词（最多 20 项，单项最长 40 字符） |
@@ -110,9 +112,9 @@ Schema v3 沿用了 v2 的 `history` 定义（未新增索引）：
 
 ### v4 新增表字段与索引摘要
 
-- `feeds`：`id`、`url`（订阅源地址，唯一索引）、`siteUrl`、`title`、`domain`、`sourceType`（`auto | custom`）、`enabled`、`topicKey?`、`lastFetchedAt`、`lastStatus`（`ok | error | never`）、`lastError?`、`itemCount`、`intervalMinutes?`、`createdAt`、`updatedAt`。索引：`++id, &url, domain, enabled`。
+- `feeds`：`id`、`url`（订阅源地址，唯一索引）、`siteUrl`、`title`、`domain`、`sourceType`（`auto | custom`）、`enabled`、`topicKey?`、`lastFetchedAt`、`lastStatus`（`ok | error | never`）、`lastError?`、`itemCount`、`intervalMinutes?`、`lastNewItemAt?`、`scheduleMode?`（`auto | manual`）、`effectiveIntervalMinutes?`、`failureCount?`、`unchangedCheckCount?`、`recentChangeCount?`、`recentWindowStartAt?`、`createdAt`、`updatedAt`。索引：`++id, &url, domain, enabled`。
 - `recommendations`：`id`、`externalId`（由规范化 URL 哈希生成，唯一索引）、`url`、`title`、`summary`、`sourceTitle`、`sourceDomain`、`publishedAt`、`sourceType`（`rss | search`）、`score`（0–100）、`relevance?`（0–100，纯相关性排序用）、`reasons[]`（自然语言推荐理由）、`matchedTopicTitle?`、`topicKey?`、`discoveredAt?`、`fetchedAt`、`feedback?`（`up | down`）。表上限 300 条、超过 21 天的普通项自动清理。刷新合并时保留已有 `discoveredAt` / `feedback` / `id`。索引：`++id, &externalId, publishedAt, score`。
-- `trackedPages`：`id`、`url`（规范化 URL，唯一索引）、`title`、`domain`、`intervalMinutes`、`enabled`、`lastCheckedAt`、`nextCheckAt`（到期查询索引）、`lastContentHash`（正文 SHA-256）、`lastContentText`（截断至 30,000 字符的清洗正文，用于下次差异摘要）、`lastStatus`（`never | ok | error`）、`lastError?`、`lastChangeAt?`、`changeCount`、`createdAt`、`updatedAt`；可选 `httpEtag?`、`httpLastModified?` 保存上次响应的 HTTP 条件请求校验器（仅增量字段，不新增索引，Schema 版本保持 v5）。检查时携带 `If-None-Match` / `If-Modified-Since`，收到 304 只刷新 `lastCheckedAt` / `nextCheckAt` / `lastStatus` 与校验器，不下载正文、不写入新快照。索引：`++id, &url, nextCheckAt, enabled`。
+- `trackedPages`：`id`、`url`（规范化 URL，唯一索引）、`title`、`domain`、`intervalMinutes`、`enabled`、`lastCheckedAt`、`nextCheckAt`（到期查询索引）、`lastContentHash`（正文 SHA-256）、`lastContentText`（截断至 30,000 字符的清洗正文，用于下次差异摘要）、`lastStatus`（`never | ok | error`）、`lastError?`、`lastChangeAt?`、`changeCount`、`scheduleMode?`（`auto | manual`）、`effectiveIntervalMinutes?`、`failureCount?`、`unchangedCheckCount?`、`recentChangeCount?`、`recentWindowStartAt?`、`createdAt`、`updatedAt`；可选 `httpEtag?`、`httpLastModified?` 保存上次响应的 HTTP 条件请求校验器（仅增量字段，不新增索引，Schema 版本保持 v5）。自动调度在最近 24 小时出现至少 3 次实质更新时缩短间隔，连续稳定后逐步拉长；失败按 5、10、20、40、60/120 分钟指数退避。检查时携带 `If-None-Match` / `If-Modified-Since`，收到 304 只刷新 `lastCheckedAt` / `nextCheckAt` / `lastStatus` 与校验器，不下载正文、不写入新快照。索引：`++id, &url, nextCheckAt, enabled`。
 - `pageUpdates`：`id`、`trackedPageId`、`url`、`title`、`summary`（新增/移除内容摘要）、`changedAt`、`read`、`important?`（是否重要更新，缺省视为重要兼容旧记录）、`beforeSnapshotId?`、`afterSnapshotId?`。每个跟踪页面最多保留最近 20 条更新记录；动态时间/浏览量等噪声变化不生成更新，轻微变化生成一般更新且不弹系统通知。索引：`++id, trackedPageId, changedAt, read`。
 
 ### v5 新增表字段与索引摘要
@@ -150,6 +152,7 @@ settings: '++id, &key'
 
 - 纯增量新增 `favorites`、`pageSnapshots` 两张表；不修改 `history`、`settings` 及 v1–v4 已有表的索引定义，从任意旧版本升级均完整保留已有数据。
 - 旧记录无需迁移：`pageUpdates.important`、`beforeSnapshotId`、`afterSnapshotId` 均为可选项，缺失时界面按“重要更新 / 无快照”兼容展示；`recommendations.relevance`、`discoveredAt` 同样兼容缺失。
+- `history.dailyDwellMs` 是无需索引的可选对象字段，因此不提升 Dexie schema 版本；旧记录缺少该字段时使用累计停留近似口径或显示暂无精确数据。
 
 ### 后续 Schema 变更规则
 

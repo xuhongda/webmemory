@@ -29,7 +29,7 @@
 <h2>2. 扩展会访问哪些数据</h2>
 <table>
   <tr><th>数据</th><th>用途</th><th>是否离开本机</th></tr>
-  <tr><td>浏览器访问历史（URL、页面标题、访问时间、访问次数）</td><td>生成本地访问记录、主题聚类、今日简报、价值评分与意图推荐</td><td>否</td></tr>
+  <tr><td>浏览器访问历史（URL、页面标题、访问时间、访问次数）</td><td>生成本地访问记录、主题聚类、我的记忆、价值评分与意图推荐</td><td>否</td></tr>
   <tr><td>标签页地址与切换事件</td><td>实时记录当前访问、计算页面停留时长</td><td>否</td></tr>
   <tr><td>用户空闲状态（idle）</td><td>用户离开电脑时暂停计时，避免停留时长虚高</td><td>否</td></tr>
   <tr><td>扩展设置（排除域名、备份配置等）</td><td>保存你的偏好</td><td>否</td></tr>
@@ -57,8 +57,9 @@
 <ul>
   <li>读取你订阅的 RSS / Atom 订阅源，获取最新条目；</li>
   <li>抓取你手动加入跟踪的网页正文快照，与上一次快照比对后生成变化摘要；</li>
-  <li>在你主动触发「发现感兴趣内容」时，请求公开搜索结果页（DuckDuckGo / Bing），解析出公开链接。</li>
+  <li>在你主动触发「发现感兴趣内容」时，请求公开搜索结果页（百度、必应或 DuckDuckGo），解析出公开链接。</li>
 </ul>
+<p>「常访平台探索」卡片仅根据本地已记录的历史生成，不会自动抓取小红书、抖音等平台页面；点击兴趣关键词只会在浏览器新标签页打开对应平台搜索页，只有点击「公开搜索补充」并已授权时，才会按需请求公开搜索结果页。</p>
 <p>这些请求由你的浏览器本地发起，<strong>不经过开发者或任何中间服务器</strong>；抓取到的内容与摘要只保存在本地数据库，不会上传、不会用于广告画像。你可以随时在浏览器扩展管理页撤销该站点权限，撤销后相关功能立即停止。</p>
 
 <h2>5. 数据存储与保留</h2>
@@ -88,7 +89,7 @@
 <p>WebMemory is a <strong>local-first</strong> browser extension. All browsing records, topic clusters, insights, feed and page-tracking summaries, and settings are stored solely in your own browser storage (IndexedDB) and are <strong>never uploaded to any server or shared with any third party</strong>. There is no backend service, no external AI API call, and no account registration.</p>
 <p><strong>Data accessed:</strong> browsing history (URL, title, visit time/count), tab URLs and tab-switch events, user idle state, extension settings, and — <strong>only after you explicitly enable and grant site access</strong> — feed items and page text snapshots used to build local change summaries. Keyboard input, form data, credentials, cookies and personal identity information are never collected. By default the extension does not read page body content.</p>
 <p><strong>Permissions:</strong> <code>history</code> (read browsing history to build local records), <code>tabs</code> (track active tab and dwell time), <code>idle</code> (pause dwell timing while idle), <code>storage</code> (save settings locally), <code>alarms</code> (scheduled local aggregation and feed refresh), <code>downloads</code> (save a backup file only when you click "Back up"), <code>notifications</code> (notify you locally when a page you track changes or a right-click tracking status updates), <code>contextMenus</code> (add a single "Track this page" entry to the page context menu).</p>
-<p><strong>Optional host permissions</strong> (<code>http://*/*</code>, <code>https://*/*</code>) are declared as optional and are inactive by default. Only after you enable subscription discovery or page tracking and approve the browser prompt does the extension request RSS/Atom feeds, page snapshots, or public search result pages <strong>directly from your browser</strong>. Requests never pass through the developer or any intermediary server; fetched content and summaries stay in local storage and are never uploaded or used for advertising. You can revoke the permission at any time in the browser's extension settings.</p>
+<p><strong>Optional host permissions</strong> (<code>http://*/*</code>, <code>https://*/*</code>) are declared as optional and are inactive by default. Only after you enable subscription discovery or page tracking and approve the browser prompt does the extension request RSS/Atom feeds, page snapshots, or public search result pages <strong>directly from your browser</strong>. Requests never pass through the developer or any intermediary server; fetched content and summaries stay in local storage and are never uploaded or used for advertising. You can revoke the permission at any time in the browser's extension settings. Frequently visited platform cards are generated locally from your saved history without fetching platform pages; clicking a keyword only opens the platform's own search page in a new tab, and public search is requested only when you explicitly click the supplement button after granting permission.</p>
 <p><strong>Storage &amp; retention:</strong> data stays on your device; you can delete records, clear all data, or uninstall the extension at any time, which removes the local data.</p>
 <p><strong>Sharing:</strong> none. No transmission, sale or disclosure to the developer or any third party; no tracking, advertising or remote analytics code.</p>
 <p><strong>Remote code:</strong> none. All scripts and assets ship within the package; site access is used to read page data only, never to inject or execute remote scripts.</p>

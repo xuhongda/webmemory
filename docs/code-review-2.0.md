@@ -22,7 +22,7 @@
   - 当前备份涵盖 `insights` 元数据与 `discover`（favorites / feeds / trackedPages）；推荐缓存 `recommendations` 属可重建派生数据，不进备份是合理设计。
 - **Service Worker 与推荐链路**：
   - 后台每 15 分钟 alarm 调用 `trackingService.checkDuePages(5)` 与 `discoveryService.runScheduledRefresh()`。
-  - 发现源来自 `discoverAutoFeeds`（按兴趣域名猜测 RSS）和用户手动添加的订阅源，以及用户勾选检索词后的公开网页搜索（DuckDuckGo / Bing HTML）。
+  - 发现源来自 `discoverAutoFeeds`（按兴趣域名猜测 RSS，并跳过已知无 RSS 的常访平台）、用户手动添加的订阅源、用户勾选检索词后的公开网页搜索（百度 / 必应 / DuckDuckGo HTML，中文系统默认百度），以及 `getOverview()` 基于本地历史生成的「常访平台探索」卡片（不新增数据表，点击站内搜索或按需公开搜索补充）。
 
 ## 2. 现有算法清单
 
@@ -35,6 +35,7 @@
 | `analysis/recommendations.ts` | 规则型线索卡片：继续上次（resume）、未完成检索（unresolved）、遗忘拾遗（review）、重合收敛（noise） | 主题聚合与反馈 | 4 类洞察卡（含数值评分） |
 | `analysis/digest.ts` | 模板化文字简报 | 指标、主题、洞察卡 | 纯文本摘要 |
 | `analysis/interestProfile.ts` | 主题质心 + 目标备注 + 自定义兴趣 + 正负反馈信号合成兴趣画像，产生全局词权重、主题向量、负权重、未解决查询、偏好域名 | 主题包、URL 反馈、推荐投票、偏好 | `InterestProfile`（目前无置信度与证据说明字段） |
+| `analysis/platformExploration.ts` | 本地识别常访无 RSS 平台（小红书 / 抖音 / 哔哩哔哩 / 知乎 / 微博）与兴趣关键词，生成站内搜索入口及 `site:` 公开搜索补充 | 近期浏览历史、兴趣画像 | `PlatformExploration[]` |
 | `analysis/discoveryScoring.ts` | 标题×2/摘要×0.6 词向量与兴趣画像余弦匹配 + 意图加分 + 新鲜度（上限 25）+ 域名亲和（上限 12）+ 搜索来源加分（16）+ 负向惩罚；MMR（λ=0.72）多样性重排，单域名上限 3 | 候选文章、兴趣画像、已读 URL | 带 `score`（0–100）、`relevance` 和 `reasons` 的候选 |
 | `analysis/contentParser.ts` | RSS/Atom XML 解析、HTML 订阅链接发现、正文抽取、内容 diff 摘要、搜索引擎结果 HTML 解析 | XML / HTML | 结构化条目与变更摘要 |
 | `search/searchService.ts` | MiniSearch 倒排索引（标题权重 3、域名 2.4、URL 1.2，中文 bigram，英文前缀/模糊匹配） | 全量历史记录 | 分页检索结果与耗时 |

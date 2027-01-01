@@ -78,10 +78,10 @@ WebMemory 支持 **JSON 数据导出**、**ZIP 完整备份导出** 以及 **JSO
         "url": "https://example.com/changelog",
         "title": "更新日志",
         "domain": "example.com",
-        "intervalMinutes": 360,
+        "intervalMinutes": 60,
         "enabled": true,
         "lastCheckedAt": 1798712900000,
-        "nextCheckAt": 1798734500000,
+        "nextCheckAt": 1798716500000,
         "lastContentHash": "…",
         "lastContentText": "清洗后的正文…",
         "lastStatus": "ok",
@@ -211,8 +211,8 @@ ZIP 根目录包含三个文件：
    - `discover` 块按字段逐一校验并清洗（上限：收藏 **5,000** 条、订阅源 **1,000** 个、关注页面 **2,000** 个，超出部分丢弃）：
      - URL 必须通过公网 `http/https` 安全校验（`utils/urlSafety.ts`），内网/回环/云元数据等不安全地址直接丢弃；收藏按 `externalId`、订阅源与关注页面按 `url` 去重，非法或重复项跳过而不是导致整份备份失败。
      - 收藏：`title` 为空回退 URL，`sourceTitle` / `sourceDomain` 为空回退域名，`sourceType` 非 `search` 回退 `rss`，`savedAt` 非正数回退当前时间。
-     - 订阅源：`siteUrl` 非公网地址回退订阅源 `origin`，`title` 为空回退域名，`intervalMinutes` 限制在 5–10080（缺省 60），`lastStatus` 仅接受 `ok`/`error`（否则 `never`），`enabled` 显式 `false` 才关闭，时间戳缺失回退当前时间或 `createdAt`。
-     - 关注页面：`intervalMinutes` 限制在 5–10080（缺省 60），`lastContentText` 截断至 30,000 字符，`nextCheckAt` 非正数回退 `now + interval`，`title` 为空回退 URL，`lastStatus` 仅接受 `ok`/`error`（否则 `never`）。
+     - 订阅源：`siteUrl` 非公网地址回退订阅源 `origin`，`title` 为空回退域名，`intervalMinutes` 限制在 5–10080（缺省 60），`lastStatus` 仅接受 `ok`/`error`（否则 `never`），`enabled` 显式 `false` 才关闭，时间戳缺失回退当前时间或 `createdAt`。`scheduleMode` 仅接受 `auto`/`manual`，`effectiveIntervalMinutes`、`failureCount`、`unchangedCheckCount`、`recentChangeCount`、`recentWindowStartAt`、`lastNewItemAt` 为可选调度状态；非法或缺失时按自动模式和当前间隔重建。
+     - 关注页面：`intervalMinutes` 限制在 5–10080（缺省 60），`lastContentText` 截断至 30,000 字符，`nextCheckAt` 非正数回退 `now + effectiveIntervalMinutes` 或 `intervalMinutes`，`title` 为空回退 URL，`lastStatus` 仅接受 `ok`/`error`（否则 `never`）。`scheduleMode`、`effectiveIntervalMinutes`、`failureCount`、`unchangedCheckCount`、`recentChangeCount`、`recentWindowStartAt` 为可选调度状态；非法或缺失时按自动模式和当前间隔重建。
    - 单次导入最多 **2,000,000** 条原始记录。
 5. **预检展示信息**
    - 文件名与格式（JSON / ZIP）、导出时间、Schema 版本和格式版本。
