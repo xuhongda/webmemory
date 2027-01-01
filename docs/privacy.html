@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebMemory 隐私政策 / Privacy Policy</title>
+<style>
+  :root { color-scheme: light; }
+  body { max-width: 760px; margin: 0 auto; padding: 48px 24px 96px; font: 16px/1.75 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; color: #1f2733; background: #fff; }
+  h1 { font-size: 28px; margin-bottom: 4px; }
+  .sub { color: #64748b; font-size: 14px; margin-bottom: 40px; }
+  h2 { font-size: 19px; margin-top: 36px; border-left: 4px solid #2563eb; padding-left: 10px; }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 15px; }
+  th, td { border: 1px solid #e2e8f0; padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: #f8fafc; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 14px; }
+  hr { border: 0; border-top: 1px solid #e2e8f0; margin: 56px 0 32px; }
+  .en { color: #334155; }
+</style>
+</head>
+<body>
+
+<h1>WebMemory 隐私政策</h1>
+<p class="sub">最后更新：2027 年 1 月 1 日 · 适用于 Microsoft Edge / Google Chrome 扩展 WebMemory</p>
+
+<h2>1. 一句话总结</h2>
+<p>WebMemory 是<strong>纯本地</strong>运行的浏览器扩展。它记录的访问历史、主题聚类结果和所有设置都只保存在你自己的浏览器本地存储（IndexedDB）中，<strong>不会上传到任何服务器，也不与任何第三方共享</strong>。本扩展没有后台服务器，不接入任何外部 AI 接口，不需要注册账号。</p>
+
+<h2>2. 扩展会访问哪些数据</h2>
+<table>
+  <tr><th>数据</th><th>用途</th><th>是否离开本机</th></tr>
+  <tr><td>浏览器访问历史（URL、页面标题、访问时间、访问次数）</td><td>生成本地访问记录、主题聚类、今日简报、价值评分与意图推荐</td><td>否</td></tr>
+  <tr><td>标签页地址与切换事件</td><td>实时记录当前访问、计算页面停留时长</td><td>否</td></tr>
+  <tr><td>用户空闲状态（idle）</td><td>用户离开电脑时暂停计时，避免停留时长虚高</td><td>否</td></tr>
+  <tr><td>扩展设置（记录开关、备份配置等）</td><td>保存你的偏好</td><td>否</td></tr>
+</table>
+<p>WebMemory <strong>不读取网页正文内容</strong>，不采集键盘输入、表单内容、账号密码、Cookie，也不采集任何个人身份信息。</p>
+
+<h2>3. 权限用途说明</h2>
+<table>
+  <tr><th>权限</th><th>为什么需要</th></tr>
+  <tr><td><code>history</code></td><td>读取浏览器历史，形成本地访问记录；可随时关闭或限定导入的时间范围</td></tr>
+  <tr><td><code>tabs</code></td><td>获知当前标签页地址与切换行为，用于实时记录与停留时长计算</td></tr>
+  <tr><td><code>idle</code></td><td>检测空闲，空闲期间不计入停留时长</td></tr>
+  <tr><td><code>storage</code></td><td>本地保存设置与运行状态</td></tr>
+  <tr><td><code>alarms</code></td><td>定时整理数据与刷新简报</td></tr>
+  <tr><td><code>downloads</code></td><td>仅在你主动点击「备份数据」时，把生成的 ZIP/JSON 备份文件保存到下载目录</td></tr>
+</table>
+
+<h2>4. 数据存储与保留</h2>
+<p>所有数据保存在浏览器扩展的本地存储中。数据保留多久完全由你决定，随时可以在扩展内删除单条记录、清空全部数据，或直接卸载扩展——卸载后本地数据随之清除。</p>
+
+<h2>5. 数据共享</h2>
+<p>不共享。WebMemory 不向开发者、广告商、数据分析服务或任何第三方传输、出售或披露你的数据。扩展不包含任何追踪代码、广告代码或远程统计上报。</p>
+
+<h2>6. 远程代码</h2>
+<p>扩展不加载、不执行任何远程代码。所有脚本与资源都随安装包一起分发。</p>
+
+<h2>7. 备份文件</h2>
+<p>备份功能完全由你主动触发，生成的 ZIP/JSON 文件保存在你本机的下载目录，文件去向由你掌握。开发者无法访问这些文件。</p>
+
+<h2>8. 政策变更</h2>
+<p>若未来功能变化导致本政策需要调整，更新会发布在本页面并修改「最后更新」日期。若涉及数据实践的重大变化，会在扩展更新说明中提示。</p>
+
+<h2>9. 联系方式</h2>
+<p>任何隐私相关疑问，可通过项目仓库提交：<br>
+<a href="https://github.com/xuhongda/webmemory/issues">https://github.com/xuhongda/webmemory/issues</a></p>
+
+<hr>
+
+<div class="en">
+<h1>Privacy Policy (English)</h1>
+<p class="sub">Last updated: January 1, 2027</p>
+<p>WebMemory is a <strong>local-first</strong> browser extension. All browsing records, topic clusters, insights and settings are stored solely in your own browser storage (IndexedDB) and are <strong>never uploaded to any server or shared with any third party</strong>. There is no backend service, no external AI API call, and no account registration.</p>
+<p><strong>Data accessed:</strong> browsing history (URL, title, visit time/count), tab URLs and tab-switch events, user idle state, and extension settings. These are used only to build local records, topic clustering, the daily digest, value scoring and recommendations. WebMemory does not read page body content and does not collect keystrokes, form data, credentials, cookies or personal identity information.</p>
+<p><strong>Permissions:</strong> <code>history</code> (read browsing history to build local records), <code>tabs</code> (track active tab and dwell time), <code>idle</code> (pause dwell timing while idle), <code>storage</code> (save settings locally), <code>alarms</code> (scheduled local aggregation), <code>downloads</code> (save a backup file only when you explicitly click "Back up").</p>
+<p><strong>Storage &amp; retention:</strong> data stays on your device; you can delete records, clear all data, or uninstall the extension at any time, which removes the local data.</p>
+<p><strong>Sharing:</strong> none. No transmission, sale or disclosure to the developer or any third party; no tracking, advertising or remote analytics code.</p>
+<p><strong>Remote code:</strong> none. All scripts and assets ship within the package.</p>
+<p><strong>Contact:</strong> <a href="https://github.com/xuhongda/webmemory/issues">https://github.com/xuhongda/webmemory/issues</a></p>
+</div>
+
+</body>
+</html>
