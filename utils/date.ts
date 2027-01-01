@@ -1,5 +1,7 @@
+import { locale, t } from '../i18n';
+
 export function formatDateTime(timestamp: number): string {
-  return new Intl.DateTimeFormat('zh-CN', {
+  return new Intl.DateTimeFormat(locale.value, {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -11,7 +13,7 @@ export function formatDateTime(timestamp: number): string {
 }
 
 export function formatShortDateTime(timestamp: number): string {
-  return new Intl.DateTimeFormat('zh-CN', {
+  return new Intl.DateTimeFormat(locale.value, {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -37,10 +39,11 @@ export function getDateGroupLabel(timestamp: number, now = Date.now()): string {
   const todayStart = getLocalDayStart(now);
   const dayStart = getLocalDayStart(timestamp);
   const diffDays = Math.round((todayStart - dayStart) / 86_400_000);
-  if (diffDays === 0) return '今天';
-  if (diffDays === 1) return '昨天';
+  if (diffDays === 0) return t('common.today');
+  if (diffDays === 1) return t('common.yesterday');
   const date = new Date(timestamp);
-  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+  if (locale.value === 'zh-CN') return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 export function toDateInputValue(timestamp: number): string {

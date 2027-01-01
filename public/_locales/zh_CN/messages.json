@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "WebMemory"
+  },
+  "appDescription": {
+    "message": "本地优先的个人网页记忆与注意力分析工具：主题聚类、意图推荐、全文搜索与备份恢复。"
+  },
+  "actionTitle": {
+    "message": "打开 WebMemory"
+  },
+  "collectionError": {
+    "message": "采集异常"
+  },
+  "notificationImportant": {
+    "message": "重要更新"
+  },
+  "notificationPageUpdate": {
+    "message": "页面更新"
+  }
+}

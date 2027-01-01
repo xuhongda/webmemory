@@ -1,0 +1,20 @@
+{
+  "appName": {
+    "message": "WebMemory"
+  },
+  "appDescription": {
+    "message": "Local-first personal web memory and attention insights: topic clustering, intent recommendations, full-text search, and backup."
+  },
+  "actionTitle": {
+    "message": "Open WebMemory"
+  },
+  "collectionError": {
+    "message": "Collection error"
+  },
+  "notificationImportant": {
+    "message": "Important update"
+  },
+  "notificationPageUpdate": {
+    "message": "Page update"
+  }
+}

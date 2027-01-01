@@ -1,3 +1,5 @@
+import { locale, t } from '../i18n';
+
 export function formatBytes(bytes: number | null): string {
   if (bytes === null || !Number.isFinite(bytes) || bytes <= 0) return '—';
   const units = ['B', 'KB', 'MB', 'GB'];
@@ -11,12 +13,12 @@ export function formatBytes(bytes: number | null): string {
 }
 
 export function formatNumber(value: number): string {
-  return new Intl.NumberFormat('zh-CN').format(value);
+  return new Intl.NumberFormat(locale.value).format(value);
 }
 
 export function formatDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return '未记录';
-  if (ms < 60_000) return `${Math.max(1, Math.round(ms / 1000))} 秒`;
-  if (ms < 3_600_000) return `${Math.max(1, Math.round(ms / 60_000))} 分钟`;
-  return `${(ms / 3_600_000).toFixed(1)} 小时`;
+  if (!Number.isFinite(ms) || ms <= 0) return t('duration.unrecorded');
+  if (ms < 60_000) return t('duration.seconds', { n: Math.max(1, Math.round(ms / 1000)) });
+  if (ms < 3_600_000) return t('duration.minutes', { n: Math.max(1, Math.round(ms / 60_000)) });
+  return t('duration.hours', { n: (ms / 3_600_000).toFixed(1) });
 }
