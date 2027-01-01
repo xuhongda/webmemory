@@ -133,17 +133,18 @@ https://xuhongda.github.io/webmemory/privacy.html
 | 素材 | 文件 | 规格 |
 | --- | --- | --- |
 | 商店图标（必需） | `store/logo-300.png` | 300×300，1:1 |
-| 截图 1 | `store/screenshots/01-dashboard.png` | 1280×800 |
-| 截图 2 | `store/screenshots/02-topics.png` | 1280×800 |
-| 截图 3 | `store/screenshots/03-topic-detail.png` | 1280×800 |
-| 截图 4 | `store/screenshots/04-search.png` | 1280×800 |
-| 截图 5 | `store/screenshots/05-history.png` | 1280×800 |
-| 截图 6 | `store/screenshots/06-backup.png` | 1280×800 |
+| 截图 1（首图：推荐流） | `store/screenshots/07-discover.png` | 1280×800 |
+| 截图 2 | `store/screenshots/01-dashboard.png` | 1280×800 |
+| 截图 3 | `store/screenshots/02-topics.png` | 1280×800 |
+| 截图 4 | `store/screenshots/03-topic-detail.png` | 1280×800 |
+| 截图 5 | `store/screenshots/04-search.png` | 1280×800 |
+| 截图 6 | `store/screenshots/05-history.png` | 1280×800 |
+| 截图 7（只传前 6 张，这张备用） | `store/screenshots/06-backup.png` | 1280×800 |
 | 大型促销磁贴（可选） | `store/promo-large-1400x560.png` | 1400×560 |
 | 小型促销磁贴（可选） | `store/promo-small-440x280.png` | 440×280 |
 
-> 中英两个语言页面的图标、6 张截图、两张磁贴都可以用「Duplicate … for all languages」同步，之后只维护英文页再同步即可。
-> **待办：首图要换成「为你发现」**。卖点已前置到描述第一段，商店首图也必须是推荐流（`07-discover.png`，1280×800），需要从构建后的扩展里真实截图，不能用设计稿顶替。1.0.0 去掉了「记录开关」、新增了右键跟踪，其余 6 张如果还是旧界面也要重截。
+> 中英两个语言页面的图标、截图、两张磁贴都可以用「Duplicate … for all languages」同步，之后只维护英文页再同步即可。
+> 首图用 `07-discover.png`（推荐流，能看清「契合你主动添加的兴趣」的理由行）。这张由 `node scripts/capture-screenshots.mjs` 从真实构建里抓取：临时把可选站点权限提为安装即授予以便无头抓取，正式包与源码的权限声明不变。其余 6 张为旧界面，暂时可用，改版后同样用该脚本重截（`--all` 会一并抓简报页）。
 
 ## 认证备注（Notes for certification）
 

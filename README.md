@@ -33,17 +33,21 @@
 
 ## 二、界面预览
 
-| 今日简报 | 主题线索 |
+| 为你发现：每条都写明为什么推荐给你 | 今日简报 |
 | --- | --- |
-| ![今日简报](store/screenshots/01-dashboard.png) | ![主题线索](store/screenshots/02-topics.png) |
+| ![为你发现](store/screenshots/07-discover.png) | ![今日简报](store/screenshots/01-dashboard.png) |
 
-| 主题详情 | 全文搜索 |
+| 主题线索 | 主题详情 |
 | --- | --- |
-| ![主题详情](store/screenshots/03-topic-detail.png) | ![全文搜索](store/screenshots/04-search.png) |
+| ![主题线索](store/screenshots/02-topics.png) | ![主题详情](store/screenshots/03-topic-detail.png) |
 
-| 历史记录 | 备份与恢复 |
+| 全文搜索 | 历史记录 |
 | --- | --- |
-| ![历史记录](store/screenshots/05-history.png) | ![备份恢复](store/screenshots/06-backup.png) |
+| ![全文搜索](store/screenshots/04-search.png) | ![历史记录](store/screenshots/05-history.png) |
+
+| 备份与恢复 | |
+| --- | --- |
+| ![备份恢复](store/screenshots/06-backup.png) | |
 
 ---
 
