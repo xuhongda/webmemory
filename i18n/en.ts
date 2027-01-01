@@ -439,7 +439,7 @@ export const en = {
   'discover.emptyNoFeedsAfterTry': 'An automatic pass just ran and found no subscribable sources: most sites you visit do not publish RSS, and the built-in sources may be blocked on your network. Paste a specific URL in Following, or use search above.',
   'discover.emptyNoItemsAfterTry': 'Feeds were found, but this pass produced no fresh items matching your interests. Background updates will keep adding, and you can also search by keyword.',
   'discover.bootstrapTitle': 'Finding content for you…',
-  'discover.bootstrapDesc': 'Checking sites you visit often plus built-in sources. The first run usually takes 10–30 seconds; results appear automatically, no manual refresh needed.',
+  'discover.bootstrapDesc': 'Checking sites you visit often plus built-in sources. The first run usually takes 10–40 seconds; results appear automatically, no manual refresh needed.',
   'discover.builtinOnlyHint': 'Not a fixed list — picked from what you read lately; add interests to sharpen it.',
   'discover.emptyDefault': 'Not enough fresh content matching your interests yet. Click "Refresh Discover" for new articles, or add keywords in "Your interests" above.',
   'discover.timeSaved': 'Saved {date}',

@@ -28,51 +28,62 @@
 
 ## 英文详细描述（en-US）
 
-WebMemory is a local-first browsing memory manager. It quietly records the pages you visit, merges repeat visits, and turns scattered tabs into topics you can actually go back to — everything stays inside your own browser.
+WebMemory is a local-first browsing memory that also picks what you should read next — using nothing but your own reading attention.
 
-WHAT IT DOES
+WHAT MAKES IT DIFFERENT
+• Recommendations built from your real reading, not platform signals — dwell time, revisits and reading depth decide what you care about, across every website you read, not just one platform.
+• Sources chosen on the fly — with no subscriptions yet, WebMemory picks a handful of public feeds (education, science, AI, programming, tech, business, humanities, design, travel) that match the topics you actually follow, and spreads them across different subjects so your first screen is never one site repeated.
+• Every item explains itself — "from a site you read often, updated recently" or "you searched for this repeatedly". No black-box ranking.
+• No account, no upload, no borrowed logins — it reads public RSS, never asks for your Bilibili / Xiaohongshu / X session, and keeps your interest profile in the local database.
+• Feedback that actually works — interested / not interested / save / track updates per item; "not interested" genuinely demotes that kind of content.
+
+WHAT ELSE IT DOES
 • Daily digest — one short paragraph telling you which topics your attention went to over the last day.
 • Topic clustering — scattered visits grouped into topics, so repeated searches, shallow skims and deep reads are separated at a glance.
 • Value scoring and intent picks — dwell time, revisits and reading depth decide what is worth continuing, and the things you searched for again and again but never resolved get surfaced on their own.
 • Full-text search — instant search over the titles, domains and URLs of your local records.
 • History management and export — browse by topic, clean up records, export a JSON copy whenever you want.
 • Backup and restore — one-click ZIP backup with integrity checking and atomic restore, so a new laptop or a reinstall does not wipe your memory.
-• Track any page from the right-click menu — a single "Track this page" entry on any web page; the record is saved immediately, the baseline snapshot is fetched in the background, and later checks use conditional requests so an unchanged page costs no download. Repeated clicks never duplicate the record, paused pages resume, and nothing is fetched before you grant the site permission.
-• Optional feeds — subscribe to public RSS feeds; when you have none yet, a small set of well-known public sources is added so the list is never empty, and recommendation matching falls back to already-fetched sources by freshness when nothing fits your interests.
+• Track any page from the right-click menu — a single "Track this page" entry on any web page; the record is saved immediately, the baseline snapshot is fetched in the background, and later checks use conditional requests so an unchanged page costs no download.
 
 PRIVACY
-No account, no server, no external AI service. Your history never leaves the device: it is stored in your local browser database and you can delete or export it at any time. WebMemory does not collect passwords, form entries or any personal identity information. Recording runs continuously once installed — there is no switch to turn it off, only domain exclusions.
+No account, no server, no external AI service. Your history and your interest profile never leave the device: they live in your local browser database and you can delete or export them at any time. WebMemory does not collect passwords, form entries or any personal identity information. Recording runs continuously once installed — there is no switch to turn it off, only domain exclusions.
 
 LANGUAGES
 English and Simplified Chinese interface, following your browser language.
 
 SUITABLE FOR
-People who accumulate research trails, reading lists and "I read that somewhere" moments, and who would rather not hand their browsing history to a cloud service.
+People who accumulate research trails, reading lists and "I read that somewhere" moments, and who would rather not hand their browsing history — or their interests — to a cloud service.
 
 ## 中文详细描述（zh-CN）
 
-WebMemory 是一款纯本地运行的浏览记忆管理工具，帮你在不交出隐私的前提下，重新找回「我前几天到底看过什么」。
+WebMemory 是一款纯本地运行的浏览记忆工具，而且它还会用你自己的阅读兴趣，挑出你该看的内容——画像不上传，也不借用你在任何平台的登录态。
 
-它会自动记录你访问过的网页，按 URL 合并重复访问，并在本机完成整理与分析：
+凭什么不一样
+• 推荐看的是你自己的阅读注意力：停留时长、回访次数、阅读深度，而不是你点了哪个赞。你在任何网站上的阅读都算数，不限于某一个平台。
+• 来源按兴趣现场挑：还没有订阅源时，从二十多个公开源（教育、科学、AI、编程、科技、商业、人文、设计、旅行）里挑与你关心题材最接近的那几个，题材互不重复，首屏不会被同一家灌满；你换了关注方向，源也跟着换。
+• 每一条都说得清理由：「来自你常看的站点，近期更新」「你反复搜索过这个主题」，不是黑箱排序。
+• 不出设备、不登录平台：只读公开 RSS，不会索要你的 B 站／小红书／X 账号，兴趣画像只存在本机数据库。
+• 反馈真的生效：每条都可以「感兴趣 / 不感兴趣 / 收藏 / 跟踪更新」，「不感兴趣」会把它那类内容压下去。
 
+它还会做这些
 • 今日记忆简报：用一段话告诉你，最近一天的注意力落在哪几个主题上。
 • 主题聚类：把零散的访问聚成主题，重复搜索、浅层扫读、深度阅读一目了然。
 • 价值评分与意图推荐：依据停留时长、回访次数与阅读深度挑出值得继续的线索；你反复搜索却始终没解决的意图会单独浮现。
 • 全文搜索：对本地记录的标题、域名、URL 做即时搜索。
 • 历史管理与导出：按主题浏览、清理记录，随时导出 JSON 明细。
 • 完整备份与恢复：一键 ZIP 备份，导入时校验完整性并原子恢复，换电脑或重装都不丢数据。
-• 右键跟踪任意网页：任意网页的右键菜单里只有一个「跟踪此网页」入口；点一下立即保存记录，基准快照在后台异步抓取，之后的检查走条件请求，页面没变就不下载正文。重复点击不会重复跟踪，已暂停的页面会直接恢复，未授权前不会发出任何请求。
-• 可选的订阅源：支持订阅公开 RSS；还没有任何订阅时自动补充一组知名公开源，列表不会空白；兴趣匹配为零时按新鲜度从已抓取来源补位。
+• 右键跟踪任意网页：任意网页的右键菜单里只有一个「跟踪此网页」入口；点一下立即保存记录，基准快照在后台异步抓取，之后的检查走条件请求，页面没变就不下载正文。
 
-隐私：无账号、无服务器、不接外部 AI 接口。浏览记录只保存在本机浏览器数据库中，你随时可以删除或导出；扩展不采集账号密码、表单内容或任何身份信息。安装后持续记录，不提供关闭开关，只能用排除域名限制范围。
+隐私：无账号、无服务器、不接外部 AI 接口。浏览记录与兴趣画像只保存在本机浏览器数据库中，你随时可以删除或导出；扩展不采集账号密码、表单内容或任何身份信息。安装后持续记录，不提供关闭开关，只能用排除域名限制范围。
 
 界面语言：简体中文与英文，跟随浏览器语言自动切换。
 
-适合长期积累研究线索、阅读清单，又不想把浏览记录交给云端的人使用。
+适合长期积累研究线索、阅读清单，又不想把浏览记录和兴趣交给云端的人使用。
 
-## 搜索词（7 个，中英合一，共 14 个单词）
+## 搜索词（9 个，中英合一，共 18 个单词）
 
-`browsing history` · `web memory` · `local first` · `topic clustering` · `history search` · `web history organizer` · `privacy`
+`browsing history` · `web memory` · `local first` · `topic clustering` · `history search` · `web history organizer` · `privacy` · `personalized feed` · `reading recommendations`
 
 ## 属性
 
@@ -131,7 +142,8 @@ https://xuhongda.github.io/webmemory/privacy.html
 | 大型促销磁贴（可选） | `store/promo-large-1400x560.png` | 1400×560 |
 | 小型促销磁贴（可选） | `store/promo-small-440x280.png` | 440×280 |
 
-> 中英两个语言页面的图标、6 张截图、两张磁贴都可以用「Duplicate … for all languages」同步，之后只维护英文页再同步即可。注意：1.0.0 去掉了「记录开关」、新增了右键跟踪，若截图里还是旧界面，需要重新截取。
+> 中英两个语言页面的图标、6 张截图、两张磁贴都可以用「Duplicate … for all languages」同步，之后只维护英文页再同步即可。
+> **待办：首图要换成「为你发现」**。卖点已前置到描述第一段，商店首图也必须是推荐流（`07-discover.png`，1280×800），需要从构建后的扩展里真实截图，不能用设计稿顶替。1.0.0 去掉了「记录开关」、新增了右键跟踪，其余 6 张如果还是旧界面也要重截。
 
 ## 认证备注（Notes for certification）
 

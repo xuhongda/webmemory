@@ -441,7 +441,7 @@ export const zhCN: Record<MessageKey, string> = {
   'discover.emptyNoFeedsAfterTry': '刚自动找过一轮，没能找到可订阅的来源：你常看的站点大多不提供 RSS，内置来源也可能被网络挡住。可以到「关注更新」直接粘贴具体网址，或用上面的搜索按关键词找。',
   'discover.emptyNoItemsAfterTry': '订阅源已经找到了，但这一轮没有与兴趣匹配的新内容。之后的后台更新会继续补充，也可以用搜索按关键词找。',
   'discover.bootstrapTitle': '正在为你寻找内容…',
-  'discover.bootstrapDesc': '正在访问你常看的站点和内置来源，第一次通常需要 10–30 秒。完成后会自动显示结果，不需要你手动刷新。',
+  'discover.bootstrapDesc': '正在访问你常看的站点和内置来源，第一次通常需要 10–40 秒。完成后会自动显示结果，不需要你手动刷新。',
   'discover.builtinOnlyHint': '来源不是固定清单，是按你最近在看的挑的；补几句兴趣会更准。',
   'discover.emptyDefault': '暂时没有足够贴合兴趣的新内容。点击「刷新发现」获取最新文章，或在上面「你关心的内容」里补充关键词。',
   'discover.timeSaved': '收藏于 {date}',
