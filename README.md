@@ -55,7 +55,7 @@
 
 ### 方式 1：从 Releases 下载（推荐给普通用户）
 
-1. 打开 [Releases](https://github.com/xuhongda/webmemory/releases/latest)，下载 `WebMemory-1.1.0.zip`（可用同页 `SHA256SUMS.txt` 校验）。
+1. 打开 [Releases](https://github.com/xuhongda/webmemory/releases/latest)，下载 `WebMemory-1.0.0.zip`（可用同页 `SHA256SUMS.txt` 校验）。
 2. 解压到一个固定目录，例如 `D:\Extensions\WebMemory`；确认该目录第一层就能看到 `manifest.json`、`background.js`、`manager.html`（不要多套一层文件夹）。
 3. Chrome 打开 `chrome://extensions`，Edge 打开 `edge://extensions`。
 4. 打开**开发者模式**（Chrome 在右上角，Edge 在左下角）。
@@ -68,7 +68,7 @@
 
 ```bash
 npm install
-npm run release   # 产出 release/WebMemory-1.1.0.zip 与 release/WebMemory/ 解压目录
+npm run release   # 产出 release/WebMemory-1.0.0.zip 与 release/WebMemory/ 解压目录
 ```
 
 然后按方式 1 的第 3～6 步加载 `release/WebMemory`。
@@ -145,7 +145,7 @@ Everything stays on your machine: records, digests and settings live in the brow
 
 **Install (offline build)**
 
-1. Download `WebMemory-1.1.0.zip` from [Releases](https://github.com/xuhongda/webmemory/releases/latest) and unzip it into a fixed folder (the folder must contain `manifest.json` at its top level).
+1. Download `WebMemory-1.0.0.zip` from [Releases](https://github.com/xuhongda/webmemory/releases/latest) and unzip it into a fixed folder (the folder must contain `manifest.json` at its top level).
 2. Open `edge://extensions` or `chrome://extensions`, enable **Developer mode**.
 3. Choose **Load unpacked**, select that folder, then pin WebMemory to the toolbar.
 
@@ -172,7 +172,7 @@ Everything stays on your machine: records, digests and settings live in the brow
 
 | 路径 | 说明 |
 | --- | --- |
-| `release/WebMemory-1.1.0.zip` | 通用安装包，Chrome 与 Edge 共用 |
+| `release/WebMemory-1.0.0.zip` | 通用安装包，Chrome 与 Edge 共用 |
 | `release/WebMemory/` | 解压好的扩展目录，可直接加载（本地构建产物，未纳入版本控制） |
 | `release/SHA256SUMS.txt` | ZIP 包的 SHA-256 校验值 |
 | `.output/chrome-mv3/` | WXT 单次生产构建目录 |

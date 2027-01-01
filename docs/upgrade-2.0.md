@@ -83,7 +83,7 @@
 
 ## 6. 安装包与加载方式
 
-- 通用安装包（Chrome / Edge 通用 MV3）：`release/WebMemory-1.1.0.zip`
+- 通用安装包（Chrome / Edge 通用 MV3）：`release/WebMemory-1.0.0.zip`
 - 开发者模式直接加载目录：`release/WebMemory/`
 - 校验值文件：`release/SHA256SUMS.txt`
 - 与并行完成的 i18n（中/英文案）版本兼容：所有新按钮均使用 `t()` 文案 key 并保留原有 `data-*` 与 ARIA 属性。

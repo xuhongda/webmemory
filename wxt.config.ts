@@ -10,7 +10,7 @@ export default defineConfig({
     name: '__MSG_appName__',
     description: '__MSG_appDescription__',
     default_locale: 'en',
-    version: '1.1.0',
+    version: '1.0.0',
     permissions: ['history', 'tabs', 'idle', 'storage', 'alarms', 'downloads', 'notifications', 'contextMenus'],
     optional_host_permissions: ['http://*/*', 'https://*/*'],
     action: {

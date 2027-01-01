@@ -18,14 +18,14 @@ D:\code\webmemory\release\WebMemory
 
 ### 方式二：解压 Edge ZIP 安装包
 
-1. 找到通用安装包 `release/WebMemory-1.1.0.zip`（与 Chrome 使用的是同一个文件）。
+1. 找到通用安装包 `release/WebMemory-1.0.0.zip`（与 Chrome 使用的是同一个文件）。
 2. 右键选择 **全部解压到…**，解压到一个长期保留的固定位置，例如：
    ```text
    D:\BrowserExtensions\WebMemory
    ```
 3. 解压后检查 `D:\BrowserExtensions\WebMemory\manifest.json` 是否存在。如果是多套一层同名子目录，请选择实际包含 `manifest.json` 的那一层。
 
-> Edge 加载解压缩扩展后，会直接从该磁盘目录读取扩展文件。**不要删除或移动该文件夹**，否则浏览器重启后扩展会失效。若需校验安装包完整性，可用 `Get-FileHash WebMemory-1.1.0.zip -Algorithm SHA256` 与 `release/SHA256SUMS.txt` 对照。
+> Edge 加载解压缩扩展后，会直接从该磁盘目录读取扩展文件。**不要删除或移动该文件夹**，否则浏览器重启后扩展会失效。若需校验安装包完整性，可用 `Get-FileHash WebMemory-1.0.0.zip -Algorithm SHA256` 与 `release/SHA256SUMS.txt` 对照。
 
 ## 2. 在 Edge 中加载扩展
 
@@ -36,7 +36,7 @@ D:\code\webmemory\release\WebMemory
 2. 在扩展管理页面找到 **开发人员模式（Developer mode）** 开关（通常在左侧栏底部或左下角），将它打开。
 3. 打开后页面会出现 **加载解压缩的扩展（Load unpacked）** 按钮，点击它。
 4. 在文件夹选择窗口中选中第 1 步准备好的包含 `manifest.json` 的目录，点击 **选择文件夹**。
-5. 页面列表中出现 **WebMemory**，版本为 `1.1.0`，即表示安装成功。
+5. 页面列表中出现 **WebMemory**，版本为 `1.0.0`，即表示安装成功。
 
 ## 3. 固定工具栏图标并打开管理页面
 
@@ -87,7 +87,7 @@ WebMemory **安装时不会申请常驻访问所有网站的 `<all_urls>` 权限
 
 如果希望所有用户无需开启开发者模式即可一键安装：
 
-1. 使用 `release/WebMemory-1.1.0.zip` 在 [Microsoft Partner Center](https://partner.microsoft.com/) 的 Edge 扩展开发者控制台创建新扩展。
+1. 使用 `release/WebMemory-1.0.0.zip` 在 [Microsoft Partner Center](https://partner.microsoft.com/) 的 Edge 扩展开发者控制台创建新扩展。
 2. 上传 ZIP 包，填写商店描述、隐私政策和权限用途说明（重点说明 `history` 权限用于本地浏览记录管理、数据不出本机）。
 3. 提交微软审核。审核通过后用户可直接从 Edge 加载项商店安装。
 

@@ -1,13 +1,13 @@
-# Edge 加载项商店提交信息（1.1.0，逐字段对照）
+# Edge 加载项商店提交信息（1.0.0，逐字段对照）
 
 > 提交入口：https://partner.microsoft.com/dashboard/microsoftedge/public/login
 > 扩展 id：`324f751e-27e7-453c-a171-86aeab721083` · Store ID `0RDCKCS18N37` · CRX ID `memogbekhmgfmnnnafnenimaklmncjcc`
-> 包文件：`release/WebMemory-1.1.0.zip`（391,580 字节，SHA-256 `909b79e3057126c7c220ea1a687ffd251519a7c4fc261af7e650e6bc77629675`，根目录含 manifest.json）
-> 版本口径：仓库对外版本号已统一为 **1.1.0**（`wxt.config.ts` / `package.json` / `package-lock.json` / README）。
+> 包文件：`release/WebMemory-1.0.0.zip`（391,580 字节，SHA-256 `a57bbe88fad9fa169d4a284f943a515a14df1839c034b1d368384155ac848584`，根目录含 manifest.json）
+> 版本口径：仓库对外版本号统一为 **1.0.0**（`wxt.config.ts` / `package.json` / `package-lock.json` / README），定位为第一个可见版本；本次是「合并订阅来源 tab」后的第一版 1.0.0，与上一轮作废的 1.0.0 包内容和指纹都不同。
 
-> 🔁 2027-01-02：放弃审核中的 1.0.0 提交（总览页 Cancel submission），改以 1.1.0 包重新提交。
+> ✅ 2027-01-02：以本包提交，后台状态 **In review**（约 7 个工作日）。同日先 Cancel 了审核中的旧提交（取消生效需 5–10 分钟），再上传本包、核对四页信息与中英两个一览后 Publish。
 
-## 本版更新（1.1.0 相对 1.0.0）
+## 首个版本内含的改动（相对作废的旧 1.0.0 包）
 
 - 「为你发现」把原「订阅来源」tab 并入「关注与订阅」：一个入口同时管理已订阅的源与页面，候选源收在添加框下的「看看推荐源」里，按当前兴趣画像挑 8 个，已订阅的自动标记。
 - 兴趣画像（自定义兴趣 / 屏蔽 / 推荐偏好）从第三个 tab 收进「推荐内容」页底的折叠区，一级导航由三段变两段。
@@ -30,7 +30,7 @@
 | 扩展名称 | `__MSG_appName__` → WebMemory |
 | 简短说明 | `__MSG_appDescription__`（中英文两个版本随浏览器语言切换） |
 | default_locale | en |
-| version | 1.1.0 |
+| version | 1.0.0 |
 | permissions | `history, tabs, idle, storage, alarms, downloads, notifications, contextMenus` |
 
 ## 英文详细描述（en-US）
@@ -151,7 +151,7 @@ https://xuhongda.github.io/webmemory/privacy.html
 | 小型促销磁贴（可选） | `store/promo-small-440x280.png` | 440×280 |
 
 > 中英两个语言页面的图标、截图、两张磁贴都可以用「Duplicate … for all languages」同步，之后只维护英文页再同步即可。
-> 首图用 `07-discover.png`（推荐流，能看清「契合你主动添加的兴趣」的理由行）。这张由 `node scripts/capture-screenshots.mjs` 从真实构建里抓取：临时把可选站点权限提为安装即授予以便无头抓取，正式包与源码的权限声明不变。1.1.0 合并 tab 后已重截（1280×800，两段导航）；其余 6 张为旧界面，暂可沿用，改版后用同一脚本重截（`--all` 会一并抓简报页，`--docs-set` 输出 docs/screenshots 的多宽度图）。
+> 首图用 `07-discover.png`（推荐流，能看清「契合你主动添加的兴趣」的理由行）。这张由 `node scripts/capture-screenshots.mjs` 从真实构建里抓取：临时把可选站点权限提为安装即授予以便无头抓取，正式包与源码的权限声明不变。本版合并 tab 后已重截（1280×800，两段导航）；其余 6 张为旧界面，暂可沿用，改版后用同一脚本重截（`--all` 会一并抓简报页，`--docs-set` 输出 docs/screenshots 的多宽度图）。
 
 ## 认证备注（Notes for certification）
 
@@ -159,7 +159,8 @@ https://xuhongda.github.io/webmemory/privacy.html
 
 ## 提交前后注意事项
 
-1. **改包必须先在总览页 `Cancel submission`**，取消会清空当前提交里的商店一览（描述、图标、截图、搜索词），需要重新填写；同时 7 个工作日的审核队列会重新计时。
+1. **走通一次完整更新表单的顺序**（2027-01-02 实测）：总览页 `Update` → Packages 上传新 zip（校验 Status 变 Complete）→ Availability / Properties / Privacy / Store listings 四页内容会从上一版自动带入，只需确认 → 认证页选「No, testers can access…」→ Publish。
+   - 若上一版仍在 **In review**，Publish 会报 `Your extension is in-review. Update cannot be published right now`；此时先去概览页把仍在审核的那张卡片 `Cancel submission`（后台提示取消需 5–10 分钟生效），生效后回来点 Publish 即可，**草稿里的商店一览与截图不会被清空**，不必重填。
 2. 通过后商店页地址形如 `https://microsoftedge.microsoft.com/addons/detail/<id>`；未发布前后台「Extension identity → URL」显示 Will be available once the extension is published。
-3. 后续更新：改 `wxt.config.ts` 与 `package.json` 版本号 → `npm run release` → 在「包」页 Replace 上传新 zip → 补充一览 → Publish，manifest 版本必须递增。
-4. 新增权限必须同步在隐私页补一条理由，否则会被退回。相对上一轮 1.1.0 提交，本版本新增的是 `contextMenus`。
+3. 后续更新：改 `wxt.config.ts` 与 `package.json`（顺带 `package-lock.json`）版本号 → `npm run release` → 按上面第 1 条走 → Publish，manifest 版本必须递增。
+4. 新增权限必须同步在隐私页补一条理由，否则会被退回。本版权限为 `history, tabs, idle, storage, alarms, downloads, notifications, contextMenus`。
