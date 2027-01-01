@@ -482,7 +482,7 @@ export const zhCN: Record<MessageKey, string> = {
   'discover.viewFailed': '切换视图失败：{msg}',
   'discover.loadFailed': '加载推荐内容失败：{msg}',
 
-  'explore.inlineHint': '你常来 {platform}，直接站内搜索你关注的话题',
+  'explore.inlineHint': '你常来 {platform}，但它的内容进不了订阅流，这里给你留个站内入口',
   'explore.visits': '近 180 天访问 {n} 次',
   'explore.openAria': '在{platform}搜索 {query}',
   'explore.openFallback': '打开{platform}',

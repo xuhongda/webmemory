@@ -21,6 +21,7 @@ import { trackPageInteractively } from '../utils/trackPage';
 import { DISCOVER_CATEGORIES, classifyContentCategory } from '../analysis/categories';
 import { decodeHtmlEntities } from '../analysis/contentParser';
 import { getLocalDayStart } from '../utils/date';
+import { buildMixedFeed } from '../utils/mixedFeed';
 import { t, type MessageKey } from '../i18n';
 import RecommendationCard from './RecommendationCard.vue';
 import PlatformExploreCard from './PlatformExploreCard.vue';
@@ -214,30 +215,14 @@ watch(visibleCount, () => fillViewport());
 watch(feedSentinel, () => fillViewport());
 
 // 常访平台探索不再单列一整块，而是按间隔插进瀑布流，和内容卡共用一套卡片语言。
-const feedEntries = computed<FeedEntry[]>(() => {
-  const list = visibleItems.value;
-  if (!list.length) return [];
-  const platforms = platformExplorations.value;
-  if (!platforms.length) {
-    return list.map((item) => ({ key: `item-${item.externalId}`, item }));
-  }
-  const entries: FeedEntry[] = [];
-  const gap = Math.max(3, Math.ceil(list.length / (platforms.length + 1)));
-  let next = 0;
-  list.forEach((item, index) => {
-    entries.push({ key: `item-${item.externalId}`, item });
-    const platform = platforms[next];
-    if (platform && (index + 1) % gap === 0) {
-      entries.push({ key: `platform-${platform.id}`, platform });
-      next += 1;
-    }
-  });
-  for (let platform = platforms[next]; platform !== undefined; platform = platforms[next]) {
-    entries.push({ key: `platform-${platform.id}`, platform });
-    next += 1;
-  }
-  return entries;
-});
+/** 每 4 条内容后插一张探索卡：位置固定，不随可见条数变化，续载时不会整体跳动。 */
+const PLATFORM_CARD_EVERY = 4;
+const feedEntries = computed<FeedEntry[]>(() =>
+  buildMixedFeed(visibleItems.value, platformExplorations.value, {
+    every: PLATFORM_CARD_EVERY,
+    exhausted: visibleItems.value.length >= items.value.length,
+  }),
+);
 
 function displayItemOf(entry: FeedEntry): DisplayItem {
   return entry.item as DisplayItem;

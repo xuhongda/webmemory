@@ -480,7 +480,7 @@ export const en = {
   'discover.viewFailed': 'Failed to switch view: {msg}',
   'discover.loadFailed': 'Failed to load recommendations: {msg}',
 
-  'explore.inlineHint': 'You visit {platform} often — search your topics right there',
+  'explore.inlineHint': "You visit {platform} often, but its content can't be fetched into the feed — here's a direct entry",
   'explore.visits': '{n} visits in the last 180 days',
   'explore.openAria': 'Search {platform} for {query}',
   'explore.openFallback': 'Open {platform}',
