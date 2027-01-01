@@ -14,6 +14,8 @@ import { HistoryRepository } from '../database/historyRepository';
 import { SettingsRepository } from '../database/settingsRepository';
 import { database, type WebMemoryDatabase } from '../database/db';
 import { buildInterestProfile } from '../analysis/interestProfile';
+import type { InterestProfile } from '../analysis/interestProfile';
+import { selectSeedSources } from '../analysis/sourceSelection';
 import {
   buildPlatformExplorations,
   buildPlatformUsageFromHistory,
@@ -21,6 +23,7 @@ import {
   isKnownNoFeedPlatformDomain,
 } from '../analysis/platformExploration';
 import {
+  interleaveByCategory,
   makeExternalId,
   rerankStoredCandidates,
   resolvePerDomainCap,
@@ -52,6 +55,8 @@ import {
   DISCOVERY_ENABLED_KEY,
   FOLLOWING_INTERVAL_KEY,
   LAST_AUTO_REFRESH_KEY,
+  LAST_BOOTSTRAP_KEY,
+  BOOTSTRAP_COOLDOWN_MS,
   TRIED_DOMAINS_KEY,
   UPDATE_NOTIFICATIONS_KEY,
 } from './discoverConfig';
@@ -394,7 +399,11 @@ export class DiscoveryService {
       FEED_MAX_PER_DOMAIN,
       FEED_MAX_PER_DOMAIN_CEIL,
     );
-    const diverse = selectDiverseRecommendations(normalized, FEED_POOL_LIMIT, 0.78, perDomainCap);
+    const diverse = interleaveByCategory(
+      selectDiverseRecommendations(normalized, FEED_POOL_LIMIT, 0.78, perDomainCap),
+      // 按“来源站点”轮转：不同站点代表不同题材，首屏就不会被同一家灌满。
+      (item) => item.sourceDomain || item.sourceTitle || 'unknown',
+    );
 
     const todayStart = getLocalDayStart(now);
     const freshCutoff = now - 48 * 3_600_000;
@@ -422,7 +431,7 @@ export class DiscoveryService {
 
     return {
       hasPermission,
-      enabled,
+      enabled: enabled || hasPermission,
       feeds,
       recommendations: diverse,
       favorites,
@@ -457,6 +466,31 @@ export class DiscoveryService {
       throw new Error('开启前请先授权网站抓取权限。');
     }
     await this.settingsRepository.setValue(DISCOVERY_ENABLED_KEY, enabled);
+  }
+
+  /**
+   * 首次进入「为你发现」时的自动补内容：有权限、库里一条推荐都没有时，
+   * 先按常看站点发现订阅源（一个都没有就用内置热门源兜底），再抓一轮内容。
+   * 用户不需要先点「刷新发现」；失败后 10 分钟内不重复打网络。
+   */
+  async bootstrapIfEmpty(
+    options: { ignoreCooldown?: boolean } = {},
+  ): Promise<{ ran: boolean; feedsChecked: number; saved: number; feedCount: number }> {
+    if (!(await hasCrawlPermissions())) return { ran: false, feedsChecked: 0, saved: 0, feedCount: 0 };
+    const stored = await this.repository.listStoredRecommendations();
+    if (stored.length > 0) return { ran: false, feedsChecked: 0, saved: 0, feedCount: 0 };
+    const last = await this.settingsRepository.getValue<number>(LAST_BOOTSTRAP_KEY, 0);
+    if (!options.ignoreCooldown && Date.now() - last < BOOTSTRAP_COOLDOWN_MS) {
+      return { ran: false, feedsChecked: 0, saved: 0, feedCount: 0 };
+    }
+    await this.settingsRepository.setValue(LAST_BOOTSTRAP_KEY, Date.now());
+    const feeds = await this.repository.listFeeds();
+    try {
+      const result = await this.refreshFeedsAndScore(6, { discoverSources: feeds.length === 0 });
+      return { ran: true, feedsChecked: result.feedsChecked, saved: result.scoredSaved, feedCount: feeds.length };
+    } catch {
+      return { ran: true, feedsChecked: 0, saved: 0, feedCount: feeds.length };
+    }
   }
 
   async addCustomSource(rawUrl: string): Promise<FeedRecord[]> {
@@ -554,18 +588,20 @@ export class DiscoveryService {
     }
 
     if (existingFeeds.length === 0 && added === 0) {
-      added += await this.seedDefaultFeeds(now, triedMap);
+      added += await this.seedDefaultFeeds(now, triedMap, profile);
     }
 
     await this.settingsRepository.setValue(TRIED_DOMAINS_KEY, triedMap);
     return added;
   }
 
-  private async seedDefaultFeeds(now: number, triedMap: Record<string, number>): Promise<number> {
-    const candidates = DEFAULT_DISCOVERY_SOURCES.filter((source) => {
+  private async seedDefaultFeeds(now: number, triedMap: Record<string, number>, profile: InterestProfile): Promise<number> {
+    const fresh = DEFAULT_DISCOVERY_SOURCES.filter((source) => {
       const triedAt = triedMap[source.url] ?? 0;
       return now - triedAt > DEFAULT_SOURCE_RETRY_MS;
     });
+    // 按用户自己的兴趣画像挑源（关心的题材优先、题材家族尽量铺开），而不是所有人同一份清单。
+    const candidates = selectSeedSources(profile, fresh, 6);
     let added = 0;
     for (let i = 0; i < candidates.length; i += 4) {
       const batch = candidates.slice(i, i + 4);
@@ -757,11 +793,9 @@ export class DiscoveryService {
 
   async runScheduledRefresh(): Promise<boolean> {
     if (!(await hasCrawlPermissions())) return false;
-    const [enabled, autoDiscoveryEnabled] = await Promise.all([
-      this.settingsRepository.getValue<boolean>(DISCOVERY_ENABLED_KEY, false),
-      this.settingsRepository.getValue<boolean>(AUTO_DISCOVERY_ENABLED_KEY, true),
-    ]);
-    if (!enabled || !autoDiscoveryEnabled) return false;
+    // 抓取授权即视为开启：界面不再提供单独的推荐/后台更新开关，避免出现“关了就没功能”的纠结选择。
+    const autoDiscoveryEnabled = await this.settingsRepository.getValue<boolean>(AUTO_DISCOVERY_ENABLED_KEY, true);
+    if (!autoDiscoveryEnabled) return false;
     const lastAuto = await this.settingsRepository.getValue<number>(LAST_AUTO_REFRESH_KEY, 0);
     if (Date.now() - lastAuto < AUTO_REFRESH_INTERVAL_MS) return false;
 

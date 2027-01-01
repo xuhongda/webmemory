@@ -388,3 +388,45 @@ export function selectDiverseRecommendations<T extends ScoredCandidate>(
     return rest as unknown as T;
   });
 }
+
+/**
+ * 按题材轮转交织：让首屏一眼看到多种内容，而不是被同一类灌满。
+ * 只调整顺序、不丢条目；每一类内部仍保持传入时的分数顺序，
+ * 第一屏通常就是“每类各取一条”的节奏。输入只有一类时原样返回。
+ */
+export function interleaveByCategory<T>(items: T[], categoryOf: (item: T) => string): T[] {
+  if (items.length <= 2) return [...items];
+  const order: string[] = [];
+  const buckets = new Map<string, T[]>();
+  for (const item of items) {
+    const key = categoryOf(item) || 'other';
+    const bucket = buckets.get(key);
+    if (bucket) {
+      bucket.push(item);
+    } else {
+      buckets.set(key, [item]);
+      order.push(key);
+    }
+  }
+  if (buckets.size <= 1) return [...items];
+
+  const result: T[] = [];
+  let round = 0;
+  while (result.length < items.length) {
+    let progressed = false;
+    // 每轮把起点往后挪一个，避免“第一轮顺序 = 第二轮顺序”，双栏/双列时两列顶部会撞同一家。
+    const offset = round % order.length;
+    for (let step = 0; step < order.length; step += 1) {
+      const key = order[(offset + step) % order.length]!;
+      const bucket = buckets.get(key)!;
+      if (round < bucket.length) {
+        result.push(bucket[round]!);
+        progressed = true;
+        if (result.length >= items.length) break;
+      }
+    }
+    if (!progressed) break;
+    round += 1;
+  }
+  return result;
+}
