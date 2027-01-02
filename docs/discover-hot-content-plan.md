@@ -103,24 +103,28 @@ this.version(6).stores({
 
 写入 `pageExposures`，`dwellMs` / `visitCount` 在每次 `onVisited` 时按 canonical URL 增量更新，不等抓取完成。
 
-## 5. 模块二：热点候选（P1，仅知乎 / 微博）
+## 5. 模块二：热点候选（P1，知乎 / 微博 / B站 / 小红书 / 抖音五家）
 
 ### 5.1 取数
 
-新建 `collectors/hotFeed.ts`，每个平台三级降级：
+新建 `collectors/hotFeed.ts`，每个平台逐级降级（细节与实测结论见第 17 节）：
 
-| 平台 | 一级 | 二级 | 三级 |
+| 平台 | 一级 | 二级 | 颗粒度 |
 |---|---|---|---|
-| 知乎 | `www.zhihu.com/api/v3/feed/topstory/hot-lists/total?limit=50` | 解析 `zhihu.com/hot` HTML | 跳过 |
-| 微博 | `weibo.com/ajax/side/hotSearch` | 解析 `s.weibo.com/top/summary` | 跳过 |
+| 知乎 | `api.zhihu.com/topstory/hot-lists/total?limit=50` | 解析 `zhihu.com/hot` HTML | 榜单话题（带摘录与配图） |
+| 微博 | `weibo.com/ajax/side/hotSearch` | 解析 `s.weibo.com/top/summary` | 榜单话题 |
+| B站 | `x/web-interface/popular` | `x/web-interface/ranking/index?day=3` | **作品级**（封面 / UP主 / 简介） |
+| 小红书 | `xiaohongshu.com/explore` 的 SSR `__INITIAL_STATE__.feed.feeds` | 无（失败即抛错） | **作品级首屏**（封面 / 博主） |
+| 抖音 | `iesdouyin.com/web/api/v2/hotsearch/billboard/word/` | 无（站点是 JS 壳） | 话题词（点开是站内搜索） |
 
 统一约束：
 
-- 只读公开榜，不携带 Cookie，不处理签名参数；
+- 只读公开入口，不携带 Cookie，不处理签名参数，不翻页；
 - 超时 8s，失败静默（不写任何界面错误）；
 - 单平台连续 3 次失败 → 该平台停用 24h（复用现有 backoff 思路）；
-- 结果快照存 `settings` 表（key `hotSnapshot:<platform>`），TTL 30 分钟，同时最多存一份；
-- 条目只保留：标题（≤120 字）、链接、排名、平台 id，**不存热度数值、不存摘要正文**。
+- 结果快照存 `settings` 表（key `hotSnapshotV1:<platform>`），TTL 30 分钟，同时最多存一份；
+- 条目只保留：标题（≤120 字）、链接、排名、平台 id、封面地址，以及平台自己给的极短摘要；
+  **不存热度数值，不解析、不保存正文**。
 
 ### 5.2 选条目：`analysis/hotSelection.ts`
 
@@ -288,9 +292,9 @@ export function nextFamilyAffinity(prev: number, signal: Consumption, now: numbe
 
 ## 12. 明确不做
 
-- 抖音、小红书**作品级**接口逆向（`a_bogus`、`x-s/x-t`）与签名维护。
-  注：抖音**话题榜**（只有 `word/hot_value/label`）是公开接口，已接，见第 15 节；这里排除的是作品级取数。
-- 主动抓小红书 `/explore` 推荐流（SSR 里能读到作品，但那是平台核心分发位，性质与读榜单不同）。
+- 抖音、B站、小红书**作品级接口逆向**（`a_bogus`、`x-s/x-t`、`wbi` 签名）与签名维护。
+  注：抖音**话题榜**（只有 `word/hot_value/label`）是公开接口，已接，见第 15 节；B站**热门／排行榜**与
+  小红书**发现页首屏**是公开可读入口，已接，见第 17 节。这里排除的一律是签名逆向。
 - 在用户标签页注入脚本抓取平台内容（本方案用无登录态 og 提取替代）；
 - 视频地址解析、图片转存、正文全文缓存；
 - 任何热度数值、榜单排名的对外展示；
@@ -316,7 +320,8 @@ export function nextFamilyAffinity(prev: number, signal: Consumption, now: numbe
 ### 已知取舍
 
 - 热榜快照跟随订阅源刷新节奏（默认 1 小时），源全部新鲜时会跳过整轮刷新，因此热榜最长可能滞后约 1 小时，仍在 36 小时时效窗内。
-- 热点候选单域名额度为 6（知乎/微博/抖音各一域）；掺入按「一屏占比」换算，冷启动 12 条主池对 12 条热点，画像成立后 12 条主池对 2 条热点；三家平台同时有货时单平台每批 ≤4 条（`min(额度一半, 额度/平台数)`）。
+- 热点候选单域名额度为 6（五家平台各一域）；掺入按「一屏占比」换算：冷启动 12 条主池对 12 条热点，
+  画像成立后 12 条主池对 3–4 条热点（0.25 配额）；五家同时有货时单平台每批 ≤1–2 条（`min(额度一半, 额度/平台数)`）。
 - `local` 候选改按**真实停留**三档判定（2027-01-02，见下节）：读完的不再推，秒退的 7 天内不推，只留「没读完」的中间档。
 
 ## 15. 抖音话题榜与本地候选判定修正（2027-01-02 落地）
@@ -337,7 +342,8 @@ export function nextFamilyAffinity(prev: number, signal: Consumption, now: numbe
 
 - 抖音话题只是「词」，点开是搜索页：转化率必然低于可读卡片，定位是「话题钩子」而不是内容条目。
 - `iesdouyin` 是 2021 年前后的老接口，随时可能下线；靠既有「连续 3 次失败停用 24h + 静默」兜底，不能当关键路径依赖。
-- 待办：知乎替代路径或下线；小红书作品流需要新 sourceType 与卡片形态，单独一轮。
+- 待办（部分已结）：知乎已由 `api.zhihu.com` 复活、小红书发现页首屏已接，见第 17 节；
+  仍未做的是「读完埋点 + 由打开率反推配额」。
 
 ## 16. 站内搜索的意图通道（2027-01-02 落地）
 
@@ -380,3 +386,54 @@ export function nextFamilyAffinity(prev: number, signal: Consumption, now: numbe
 改参数的固定流程：改 `rankingProfile` → `npm run eval` → 指标变化符合预期 → `$env:UPDATE_RANKING_BASELINE=1; npm run eval` 落基线 → 在 changelog 补一条。
 
 顺带修掉一个真 bug：`resolveHotBudget` 把「一屏热点占比」当成「一批主池的比例」来算，冷启动承诺的五成实际只兑出三分之一；现已按 `share / (1 - share)` 换算，并改为按平台轮流取，避免两个平台时单平台占大半屏。
+
+## 17. 热点供给补齐到五家（2027-01-02 落地）
+
+用户的判断很直接：抖音、小红书、B站能做成这么大的站点，说明它们的内容符合大多数人的口味，
+「用户其实不知道自己想看什么，喂给他反而是他想看的」——所以先把供给接满，而不是先替他决定要不要热点。
+
+**四个改动，全部在取数层，不动排序权重（除下面第 5 条的配额）：**
+
+| 平台 | 之前 | 现在 | 依据 |
+|---|---|---|---|
+| 知乎 | 401 / 403，实际已死 | `api.zhihu.com/topstory/hot-lists/total` 200 / 30 条 | 同一接口换主机名就活了，结构不变 |
+| B站 | 未接 | `popular`（20 条）一级 + `ranking/index?day=3` 二级 | 公开 JSON，`code=0`，作品级带封面与 UP主 |
+| 小红书 | 明确排除 | 发现页首屏 SSR `feed.feeds`（33 条） | 公开 SSR、无登录态可读；只取首屏、不翻页 |
+| 抖音 | 话题词 | 不变 | 作品级要签名（实测空体） |
+
+**两个技术坑（都已修）**：
+
+1. 知乎问题 id 是 19 位数字，`JSON.parse` 后丢精度（`…614875` → `…614800`），拼出来的链接指向不存在的问题。
+   改为优先从 `target.url` 抠字符串 id。
+2. 小红书标题混着 `[捂脸R]` 表情占位与结尾话题标签，直接当标题很脏；`cleanXiaohongshuTitle` 清两类噪声。
+   笔记链接现在要求带 `xsec_token`，解析时保留，缺 token 才退回裸详情页。
+
+**配额**：`explore.shares.stable` 0.15 → 0.25（本轮唯一被动到的排序旋钮，指标变化见 changelog）。
+
+**合规口径（写进隐私页 4.3）**：五家都只读公开入口、不带 Cookie、不处理签名、不翻页、不存正文与图片二进制；
+小红书封面只存图片地址，由用户浏览器自行加载；任何一家失败都静默，不影响信息流主体。
+
+**仍未做**：`hot.headCut = 8` 还在整批切掉榜单前 8 名（最热的那几条），与本节口径直接冲突；
+解禁需要新的头部配额逻辑，且要避免退回「全员同一份清单」，下一轮单独做。
+
+## 18. 五家取数的实机验证（2027-01-02）
+
+§17 上线前必须先用真实响应验一遍"解析器写得对不对"，而不是等用户打开发现页才发现空池。做法是临时跑一个
+联网用例（`fetchHotList` × 5 家，跑完即删，不进提交），再按失败项单独取证。
+
+| 平台 | 实机结果 | 判定 |
+|---|---|---|
+| 知乎 | 12 条，标题／摘录正常 | 可用（另一批响应不带 `children[].thumbnail`，封面为空属正常变体，不影响展示） |
+| B站 | 12 条，封面与 UP 主齐全 | 可用 |
+| 抖音 | 12 条话题词 | 可用（作品级仍不承诺） |
+| 小红书 | Node 里返回 38 KB 的未登录变体，`feed.feeds` 为空；浏览器 UA 下返回 183 KB、29 条 | 可用，但依赖浏览器 UA——扩展里请求本身就带浏览器 UA，Node 环境验不出真实效果 |
+| 微博 | `ajax/side/hotSearch` 403 `{"error":"Forbidden"}`；`s.weibo.com/top/summary` 与 `m.weibo.cn` 都返回「Sina Visitor System」访客验证页 | **无登录态不可用**，代码保留、失败走冷却，不占其他四家的配额 |
+
+**验证中修掉的真 bug（会让小红书整条通道永远返回空）**：页面把 JS 字面量直接写进 `__INITIAL_STATE__`
+（`new Set([])`、`:!1`、`undefined`），`JSON.parse` 当场抛错，而 `safeJson` 把异常吞成 `null`，
+最终只报一句"返回格式异常"。现在 `relaxJsLiteralToJson` 先把这些字面量换成等价 JSON（`Set` 留数组、
+`Map` 占位空对象），并在状态脚本解析失败时给出独立错误信息，便于下次定位。
+微博那条同理：识别到访客验证页就直接报「要求访客验证」，而不是让正则空转后报"解析为空"。
+
+**结论**：真实可用的热点供给是四家（知乎／B站／抖音／小红书），微博待替代入口。
+四家都失败时信息流退回纯本地与关注内容，不会出现空屏——这条已由 `hotSourceService` 的单平台冷却保证。
