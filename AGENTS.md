@@ -12,7 +12,7 @@
 
 - **路由**：Hash Router 有效页面为 `#/dashboard`（标题「我的记忆」）、`#/history`、`#/discover`、`#/search`（标题「历史搜索」）、`#/settings`；`#/backup` 直接重定向到 `#/settings`，备份面板以 `<BackupView embedded />` 内嵌在设置页中。
 - **数据库 Schema v6**：`database/db.ts` 有 13 张表（v6 新增 `pageExposures`、`feedAffinities`，并给 `recommendations` 加 `sourceType` 索引）。但 ZIP 备份的 `database-info.json` 固定只写 **11 项**表计数（`backup/zipBackup.ts`），且 `pageExposures` / `feedAffinities` 不参与备份导出/恢复。详情见 `docs/database-schema.md` 与 `docs/backup-format.md`。
-- **权限**：固定权限 9 项（含 `favicon`，用于浏览器本地 `/_favicon/` 缓存显示站点图标，禁止换成第三方在线 favicon 服务）；可选主机权限 `http/https` 默认不授予。改权限必须同步 `docs/privacy.html`、`store/listing-zh.md` 与商店权限理由（商店当前在审的 1.0.0 包为旧 8 权限包，见 `store/listing-zh.md` 顶部说明）。
+- **权限**：固定权限 9 项（含 `favicon`，用于浏览器本地 `/_favicon/` 缓存显示站点图标，禁止换成第三方在线 favicon 服务）；可选主机权限 `http/https` 默认不授予。改权限必须同步 `docs/privacy.html`、`store/listing-zh.md` 与商店权限理由（商店当前在审的 1.0.0 包已同步为 9 权限包，详情见 `store/listing-zh.md` 顶部说明）。
 - **排序参数**：所有推荐排序权重只写在 `analysis/rankingProfile.ts`，改完跑 `npm run eval` 并按 `docs/ranking-changelog.md` 流程落基线，不要在业务代码里散落常量。
 
 ## 3. 发布与并行安全纪律

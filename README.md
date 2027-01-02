@@ -33,7 +33,7 @@
 
 ## 二、界面预览
 
-> 以下截图对应已提交商店审核的 1.0.0 安装包界面。当前本地工作区已完成新一轮 UI 升级（中性暖纸画布、右上角发散光晕、卡片悬停内嵌阴影、首页标题下方主搜索胶囊，详见 [`docs/design-principles.md`](docs/design-principles.md)），商店截图将在统一发布新版本前重截。
+> 以下截图直接取自已提交商店审核的 1.0.0 安装包（中性暖纸画布、右上角发散光晕、卡片悬停内嵌阴影、首页标题下方主搜索胶囊，设计规范见 [`docs/design-principles.md`](docs/design-principles.md)）。图片由 [`scripts/capture-store-screenshots.mjs`](scripts/capture-store-screenshots.mjs) 在本机 seed 一份示例浏览历史后逐页实拍，界面上所有主题聚合与推荐结果都由扩展自己计算出来，不是拼图。
 
 | 为你发现：每条都写明为什么推荐给你 | 我的记忆（首页） |
 | --- | --- |

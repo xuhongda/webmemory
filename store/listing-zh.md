@@ -1,21 +1,18 @@
 # Edge 加载项商店提交信息（1.0.0，逐字段对照）
 
-> ⚠️ **本文同时记录「已提审的 1.0.0 包状态」与「本地最新工作区差异」，两者不要混用（2027-01-02 晚核对）**：
-> 1. **商店当前状态以历史提审记录为准**：在审的 1.0.0 包为 8 项固定权限、旧 SHA-256（见下方记录）。本地工作区此后重新执行过构建，`release/WebMemory-1.0.0.zip` 的字节数与 SHA 已与在审包不同；下一次提审请以 `npm run release` 后 `SHA256SUMS.txt` 的新值替换。
-> 2. **本地工作区代码已超前于在审包**：
->    - `wxt.config.ts` 固定权限已新增 **`favicon`**（共 **9 项**），原因是站点图标改用浏览器本地 `/_favicon/` 缓存显示。**下次提审前必须**在后台 Privacy 权限理由里补 `favicon`（见下文补充模板），并先把更新后的 `docs/privacy.html` 同步发布到 `https://xuhongda.github.io/webmemory/privacy.html`（线上隐私页需与本仓库同步，不能还是 8 权限版本）。
->    - UI 已按 [`docs/design-principles.md`](../docs/design-principles.md) 改版：侧栏仅「我的记忆 / 历史记录 / 为你发现」3 项（设置只走右上角齿轮，备份与恢复内嵌在系统设置里，`#/backup` 自动重定向到 `#/settings`）；首页标题改为「我的记忆」并在主卡上方放 44px 主搜索胶囊；其余页右上角为简洁两段式灰搜索胶囊；卡片悬停为内嵌阴影。
->    - 下表 `store/screenshots/*.png` 截图是旧界面所截，README 与描述里提到的「今日简报 / Daily digest」在新界面叫「我的记忆」；**下次提审前需用 `scripts/capture-screenshots.mjs` 重截商店图并复核文案**，避免审核员看到的界面与截图/描述不一致。
-> 3. 本地当前**不主动推送或重提商店**，待本轮 UI 与并行热榜改动统一收口验证后再提交新版本（manifest 版本号须递增）。
+> ✅ **商店当前在审版本（2027-01-02 晚最新提审，与 GitHub `main` `7929b58` 一致）**：
+> 1. 在审 `1.0.0` 包已替换为包含热点提量与暖色大卡、信息流持续续页、暖纸光晕 UI、`favicon` 本地图标（**9 项固定权限**）的最新沉淀版；`history, tabs, idle, storage, alarms, downloads, notifications, contextMenus, favicon` 9 条权限理由均已填写，`favicon` 理由已入后台。
+> 2. GitHub Pages 线上隐私页 `https://xuhongda.github.io/webmemory/privacy.html` 已同步部署为 9 权限 + 五平台热点最新版。中英文详细描述均已改为「我的记忆 / My Memory」与「五平台热点」口径并保存为 Complete。
+> 3. 项目进入沉淀期，近期不做大功能更新；商店与 GitHub Release `v1.0.0` 均已同步到该版本，后续非必要不再取消审核或换包。
 
 > 提交入口：https://partner.microsoft.com/dashboard/microsoftedge/public/login
-> 扩展 id：`4207a467-ada9-45ff-971e-4506ccaebf63` · Store ID `0RDCKCHQ3JXT` · CRX ID `pahaipinaheepkpeenpgnogkhiiehppc`
-> 后台地址：https://partner.microsoft.com/en-us/dashboard/microsoftedge/4207a467-ada9-45ff-971e-4506ccaebf63/packages/dashboard
-> 包文件：`release/WebMemory-1.0.0.zip`（391,580 字节，SHA-256 `a57bbe88fad9fa169d4a284f943a515a14df1839c034b1d368384155ac848584`，根目录含 manifest.json）
-> 版本口径：仓库对外版本号统一为 **1.0.0**（`wxt.config.ts` / `package.json` / `package-lock.json` / README），定位为第一个可见版本；本次是「合并订阅来源 tab」后的第一版 1.0.0，与上一轮作废的 1.0.0 包内容和指纹都不同。
+> 扩展 id（Product ID）：`9475b1e0-1f36-4f11-9687-703d5cd39bd2` · Store ID `0RDCK9P5T1CC` · CRX ID `cffechaonfdgnnenaemlhodcdookhinm`
+> 后台地址：https://partner.microsoft.com/en-us/dashboard/microsoftedge/9475b1e0-1f36-4f11-9687-703d5cd39bd2/packages/dashboard
+> 包文件：`release/WebMemory-1.0.0.zip`（459,751 字节，SHA-256 `0ce4b4af6262cc9978dc64828f6365dc38ebb040157ff7fb0f64eda5c6d935a7`，根目录含 manifest.json，与 GitHub Release `v1.0.0` 附件完全一致）
+> 版本口径：仓库对外版本号统一为 **1.0.0**（`wxt.config.ts` / `package.json` / `package-lock.json` / README）。因商店首个版本从未正式发布，同版本号 `1.0.0` 允许直接替换包并提审。
 
-> ✅ 2027-01-02：以本包提交，后台状态 **In review**（约 7 个工作日），版本 1.0.0，可见性 Public，语言 Chinese (China) + English。
-> ⚠️ 取消一个**从未发布过**的扩展的审核中提交后，旧产品身份（`324f751e…`）会不可访问，后台只剩一个 In draft 的新身份产品（即上面这组新 id），四页信息与两个语言一览都要从零重填。这次就是这么重填并提审的，下次别再随意 Cancel。
+> ✅ 2027-01-02：以新身份 `9475b1e0…` 提交最新包，后台状态 **In review**（约 7 个工作日），版本 1.0.0，类别 Productivity，可见性 Public，语言 Chinese (China) + English。
+> ⚠️ 取消一个**从未发布过**的扩展的审核中提交后，旧产品身份会作废并生成全新 In draft 产品（本次由 `4207a467…` / CRX `pahaipina…` 变为上面这组新 id），且 **Privacy 与 Store listings 会被清空需重填**，Packages 里已上传的包保留。这次就是这么重填并提审的，下次别再随意 Cancel。
 
 ## 首个版本内含的改动（相对作废的旧 1.0.0 包）
 
@@ -41,7 +38,7 @@
 | 简短说明 | `__MSG_appDescription__`（中英文两个版本随浏览器语言切换） |
 | default_locale | en |
 | version | 1.0.0 |
-| permissions（在审包） | `history, tabs, idle, storage, alarms, downloads, notifications, contextMenus`（本地工作区已追加 `favicon`，下次提审时 manifest 与权限理由同步更新） |
+| permissions（在审包） | `history, tabs, idle, storage, alarms, downloads, notifications, contextMenus, favicon`（共 9 项，与 `wxt.config.ts` 一致） |
 
 ## 英文详细描述（en-US）
 
@@ -49,22 +46,23 @@ WebMemory is a local-first browsing memory that also picks what you should read 
 
 WHAT MAKES IT DIFFERENT
 • Recommendations built from your real reading, not platform signals — dwell time, revisits and reading depth decide what you care about, across every website you read, not just one platform.
+• Hot topics from five major platforms — public hot lists from Zhihu, Weibo, Douyin, Bilibili and Xiaohongshu bring what people are talking about into your feed, with highlighted hot-rank cards and continuous loading as you scroll. Around 40% of a typical feed once your profile settles comes from public hot lists.
 • Sources chosen on the fly — with no subscriptions yet, WebMemory picks a handful of public feeds (education, science, AI, programming, tech, business, humanities, design, travel) that match the topics you actually follow, and spreads them across different subjects so your first screen is never one site repeated.
 • Every item explains itself — "from a site you read often, updated recently" or "you searched for this repeatedly". No black-box ranking.
-• No account, no upload, no borrowed logins — it reads public RSS, never asks for your Bilibili / Xiaohongshu / X session, and keeps your interest profile in the local database.
+• No account, no upload, no borrowed logins — it reads public RSS, never asks for your Bilibili / Xiaohongshu / Douyin session, and keeps your interest profile in the local database.
 • Feedback that actually works — interested / not interested / save / track updates per item; "not interested" genuinely demotes that kind of content.
 
 WHAT ELSE IT DOES
-• Daily digest — one short paragraph telling you which topics your attention went to over the last day.
+• My Memory home — see where your attention went and which threads are worth continuing, with a local full-text search capsule right below the page title (Ctrl/Cmd+K).
 • Topic clustering — scattered visits grouped into topics, so repeated searches, shallow skims and deep reads are separated at a glance.
 • Value scoring and intent picks — dwell time, revisits and reading depth decide what is worth continuing, and the things you searched for again and again but never resolved get surfaced on their own.
-• Full-text search — instant search over the titles, domains and URLs of your local records.
-• History management and export — browse by topic, clean up records, export a JSON copy whenever you want.
-• Backup and restore — one-click ZIP backup with integrity checking and atomic restore, so a new laptop or a reinstall does not wipe your memory.
-• Track any page from the right-click menu — a single "Track this page" entry on any web page; the record is saved immediately, the baseline snapshot is fetched in the background, and later checks use conditional requests so an unchanged page costs no download.
+• Full-text search — instant local search over titles, domains and URLs; nothing is uploaded.
+• History management — browse by time or topic, filter by domain, clean up local records without touching browser-native history.
+• Track any page from the right-click menu — a single "Track this page" entry with conditional requests that only alert you on meaningful updates.
+• Backup and restore — one-click ZIP backup with SHA-256 integrity checking and atomic restore, so a new laptop or reinstall does not wipe your memory.
 
 PRIVACY
-No account, no server, no external AI service. Your history and your interest profile never leave the device: they live in your local browser database and you can delete or export them at any time. WebMemory does not collect passwords, form entries or any personal identity information. Recording runs continuously once installed — there is no switch to turn it off, only domain exclusions.
+No account, no server, no external AI service. Your history and your interest profile never leave the device: they live in your local browser database and you can delete or export them at any time. WebMemory does not collect passwords, form entries or any personal identity information. Recording runs continuously once installed — there is no switch to turn recording off, only domain exclusions.
 
 LANGUAGES
 English and Simplified Chinese interface, following your browser language.
@@ -74,33 +72,34 @@ People who accumulate research trails, reading lists and "I read that somewhere"
 
 ## 中文详细描述（zh-CN）
 
-WebMemory 是一款纯本地运行的浏览记忆工具，而且它还会用你自己的阅读兴趣，挑出你该看的内容——画像不上传，也不借用你在任何平台的登录态。
+WebMemory 是一款纯本地运行的浏览记忆工具，用你自己的阅读兴趣挑出该看的内容——画像不出本机，也不借用你在任何平台的登录态。
 
 凭什么不一样
-• 推荐看的是你自己的阅读注意力：停留时长、回访次数、阅读深度，而不是你点了哪个赞。你在任何网站上的阅读都算数，不限于某一个平台。
-• 来源按兴趣现场挑：还没有订阅源时，从二十多个公开源（教育、科学、AI、编程、科技、商业、人文、设计、旅行）里挑与你关心题材最接近的那几个，题材互不重复，首屏不会被同一家灌满；你换了关注方向，源也跟着换。
+• 推荐看的是你自己的阅读注意力：停留时长、回访次数、阅读深度，而不是你点了哪个赞。你在任何网站上的阅读都算数。
+• 抖音、小红书、B站、知乎、微博五家热点入口：把大平台正在热议的内容带进你的发现流，热榜卡片单独醒目展示；画像确认后一屏约四成是热点，往下翻持续有新内容，读过的不再重复推。
+• 来源按兴趣现场挑：还没有订阅源时，从二十多个公开源（教育、科学、AI、编程、科技、商业、人文、设计、旅行）里挑与你关心题材最接近的那几个；你换了关注方向，源也跟着换。
 • 每一条都说得清理由：「来自你常看的站点，近期更新」「你反复搜索过这个主题」，不是黑箱排序。
-• 不出设备、不登录平台：只读公开订阅源、公开热榜与你亲自打开过的平台内容页的公开分享信息，不索要你的 B 站／小红书／抖音账号、不携带登录态与 Cookie，兴趣画像只存在本机数据库。
-• 反馈真的生效：每条都可以「感兴趣 / 不感兴趣 / 收藏 / 跟踪更新」，「不感兴趣」会把它那类内容压下去。
+• 不出设备、不登录平台：只读公开订阅源、公开热榜与你亲自打开过的平台内容页的公开分享信息，不索要你的 B 站／小红书／抖音账号、不携带登录态与 Cookie。
+• 反馈真的生效：每条都可以「感兴趣 / 不感兴趣 / 收藏 / 跟踪更新」，「不感兴趣」会把那类内容压下去。
 
 它还会做这些
-• 今日记忆简报：用一段话告诉你，最近一天的注意力落在哪几个主题上。
-• 主题聚类：把零散的访问聚成主题，重复搜索、浅层扫读、深度阅读一目了然。
-• 价值评分与意图推荐：依据停留时长、回访次数与阅读深度挑出值得继续的线索；你反复搜索却始终没解决的意图会单独浮现。
-• 全文搜索：对本地记录的标题、域名、URL 做即时搜索。
-• 历史管理与导出：按主题浏览、清理记录，随时导出 JSON 明细。
-• 完整备份与恢复：一键 ZIP 备份，导入时校验完整性并原子恢复，换电脑或重装都不丢数据。
-• 右键跟踪任意网页：任意网页的右键菜单里只有一个「跟踪此网页」入口；点一下立即保存记录，基准快照在后台异步抓取，之后的检查走条件请求，页面没变就不下载正文。
+• 我的记忆（首页）：一眼看清最近注意力花在哪、哪些线索值得接着研究，标题下方就是本地全文搜索主入口（Ctrl/Cmd+K）。
+• 主题聚类：把零散的访问聚成主题，重复搜索、浅层扫读、深度阅读一目了然；反复搜索没解决的意图单独浮现。
+• 全文搜索：对本地记录的标题、域名、URL 做即时本地搜索，不上传检索词。
+• 历史管理：按时间或主题浏览、按域名筛选与清理本地记录（不影响浏览器原生历史）。
+• 右键跟踪与关注更新：右键「跟踪此网页」自动定期检查变化，用条件请求比对差异，只提示重要更新；订阅源与常访站点自动关注。
+• 完整备份与恢复：一键导出带 SHA-256 校验的 ZIP 备份并原子恢复，换电脑或重装浏览器不丢数据。
 
-隐私：无账号、无服务器、不接外部 AI 接口。浏览记录与兴趣画像只保存在本机浏览器数据库中，你随时可以删除或导出；扩展不采集账号密码、表单内容或任何身份信息。安装后持续记录，不提供关闭开关，只能用排除域名限制范围。
+隐私：无账号、无服务器、不接外部 AI 接口。浏览记录与兴趣画像只保存在本机浏览器数据库中，随时可删除或导出；不采集账号密码或表单内容。安装后持续自动记录，不提供关闭记录开关，可通过排除域名限定范围。
 
 界面语言：简体中文与英文，跟随浏览器语言自动切换。
 
-适合长期积累研究线索、阅读清单，又不想把浏览记录和兴趣交给云端的人使用。
+适合长期积累资料、备课、写论文、做技术调研，又不想把浏览历史和兴趣交给云端的人。
 
-## 搜索词（7 个，中英各自一套，共 14 个单词）
+## 搜索词（中英各 7 个）
 
-`browsing history` · `web memory` · `local first` · `topic clustering` · `history search` · `personalized feed` · `reading recommendations`
+- 英文（合计 14 个单词）：`browsing history` · `web memory` · `local first` · `topic clustering` · `history search` · `personalized feed` · `reading recommendations`
+- 中文：`网页记忆` · `数据备份` · `浏览历史` · `本地搜索` · `主题聚类` · `热点推荐` · `订阅更新`
 
 ## 属性
 
@@ -114,11 +113,11 @@ WebMemory 是一款纯本地运行的浏览记忆工具，而且它还会用你�
 
 ### 单一用途说明
 
-记录并整理用户在浏览器中的访问历史，在本地生成主题聚类、今日简报、价值评分与意图推荐，并提供全文搜索、右键跟踪页面更新与备份恢复能力。
+记录并整理用户在浏览器中的访问历史，在本地生成主题聚类、记忆摘要、价值评分与意图推荐，并提供全文搜索、订阅更新提醒与备份恢复能力。
 
-### 权限理由（下列 8 条对应在审的 1.0.0 包；下次提审需再加 `favicon` 一条）
+### 权限理由（下列 9 条已全部填入在审 1.0.0 包后台）
 
-- **favicon（下次提审补充模板）**：`favicon`：仅在管理页列表与卡片中显示网站图标，读取浏览器本地缓存的 `/_favicon/` 图标资源，不请求任何第三方图标服务，也不向外部发送用户访问过的网址。
+- **favicon**：仅在管理页列表与卡片中显示网站图标，读取浏览器本地缓存的 `/_favicon/` 图标资源，不请求任何第三方图标服务，也不向外部发送用户访问过的网址。
 
 - history：读取浏览器当前仍保留的全部历史以生成本地访问记录与主题聚类，并支持增量同步；用户也可用排除域名限制记录范围。数据仅保存在本地，不上传。
 - tabs：获取当前标签页地址与切换事件，用于实时记录访问并计算页面停留时长，作为价值评分与简报的依据。
@@ -163,7 +162,7 @@ https://xuhongda.github.io/webmemory/privacy.html
 | 小型促销磁贴（可选） | `store/promo-small-440x280.png` | 440×280 |
 
 > 中英两个语言页面的图标、截图、两张磁贴都可以用「Duplicate … for all languages」同步，之后只维护英文页再同步即可。
-> 首图用 `07-discover.png`（推荐流，能看清「契合你主动添加的兴趣」的理由行）。这张由 `node scripts/capture-screenshots.mjs` 从真实构建里抓取：临时把可选站点权限提为安装即授予以便无头抓取，正式包与源码的权限声明不变。本版合并 tab 后已重截（1280×800，两段导航）；其余 6 张为旧界面，暂可沿用，改版后用同一脚本重截（`--all` 会一并抓简报页，`--docs-set` 输出 docs/screenshots 的多宽度图）。
+> 全部 7 张截图已统一用 `node scripts/capture-store-screenshots.mjs` 从当前构建产物 `.output/chrome-mv3` 重截（1280×800，暖纸光晕版界面）：脚本复制一份构建到临时目录、只把可选站点权限提为安装即授予以便无头抓取，正式包与源码的权限声明不变；再用临时 profile 写入 33 条示例历史并清空聚类缓存，让扩展自己算出主题聚合与推荐，逐页实拍。首图 `07-discover.png` 会先点「AI 与人工智能」筛掉随机时政/娱乐热榜，只保留技术族条目，再取景到带理由行的推荐卡。`WM_ONLY=discover` 可只重跑发现页，`--docs` 另出 docs/screenshots 多宽度图。
 
 ## 认证备注（Notes for certification）
 
@@ -172,9 +171,9 @@ https://xuhongda.github.io/webmemory/privacy.html
 ## 提交前后注意事项
 
 1. **走通一次完整更新表单的顺序**（2027-01-02 实测）：总览页 `Update` → Packages 上传新 zip（校验 Status 变 Complete）→ Availability / Properties / Privacy / Store listings 四页内容会从上一版自动带入，只需确认 → 认证页选「No, testers can access…」→ Publish。
-   - 若上一版仍在 **In review**，Publish 会报 `Your extension is in-review. Update cannot be published right now`；此时先去概览页把仍在审核的那张卡片 `Cancel submission`（后台提示取消需 5–10 分钟生效），生效后回来点 Publish 即可，**草稿里的商店一览与截图不会被清空**，不必重填。
+   - 若上一版仍在 **In review**，Publish 会报 `Your extension is in-review. Update cannot be published right now`；此时只能去概览页把仍在审核的那张卡片 `Cancel submission`（后台提示取消需 5–10 分钟生效）。**注意：未发布过的产品取消后旧 Product ID 作废并生成新身份，Privacy 与 Store listings 会被清空需重填（Duplicate 只同步图片不同步描述与搜索词）**，仅 Packages 里已上传的包保留。尽量在提审前一次确认好，避免 Cancel。
    - 「Duplicate … for all languages」只同步**图片**（图标、两张磁贴、截图），**不同步描述与搜索词**；英文一览必须单独填英文描述 + 7 个英文搜索词，否则状态停在 Incomplete，Publish 按钮不可用。7 个英文词：`browsing history / web memory / local first / topic clustering / history search / personalized feed / reading recommendations`。
 2. 通过后商店页地址形如 `https://microsoftedge.microsoft.com/addons/detail/<id>`；未发布前后台「Extension identity → URL」显示 Will be available once the extension is published。
 3. 后续更新：改 `wxt.config.ts` 与 `package.json`（顺带 `package-lock.json`）版本号 → `npm run release` → 按上面第 1 条走 → Publish，manifest 版本必须递增。
-4. 新增权限必须同步在隐私页补一条理由，否则会被退回。在审 1.0.0 包权限为 `history, tabs, idle, storage, alarms, downloads, notifications, contextMenus`；本地工作区 `wxt.config.ts` 已新增 `favicon`（共 9 项），下版提审前务必将 `favicon` 理由补入后台并更新 GitHub Pages 隐私页。
+4. 新增权限必须同步在隐私页补一条理由，否则会被退回。当前在审 1.0.0 包权限为 9 项（含 `favicon`），后台理由与线上 GitHub Pages 隐私页均已同步。若未来通过「Update」走正常升级提审，Availability / Properties / Privacy / Store listings 会自动带入上一版内容；但 Properties 类别若显示 Empty 需补选 `Productivity` 保存一次才会解锁 `Publish`。
 5. 「修改发布说明 / 描述」中的界面名称：新首页为「我的记忆」（英文对应 My Memory），不再叫「今日简报」主标题；功能详情以 `docs/design-principles.md` 和 `README.md` 最新功能一览为准。
