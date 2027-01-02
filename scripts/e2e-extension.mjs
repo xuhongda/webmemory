@@ -279,7 +279,8 @@ try {
   });
   await managerPage.goto(`${managerUrl}#/dashboard`, { waitUntil: 'networkidle' });
   await managerPage.getByRole('heading', { name: '我的记忆' }).waitFor({ state: 'visible' });
-  assert.equal(await managerPage.locator('nav a').count(), 4, '左侧导航应收敛为 4 个核心入口');
+  assert.equal(await managerPage.locator('nav a').count(), 3, '左侧导航应收敛为 3 个高频内容入口');
+  assert.equal(await managerPage.getByRole('link', { name: '设置' }).count(), 1, '低频设置入口应放在顶栏右侧');
   assert.equal(await managerPage.locator('nav a').filter({ hasText: '全文搜索' }).count(), 0, '全文搜索不再占用侧边栏入口');
   assert.equal(await managerPage.locator('nav a').filter({ hasText: '备份' }).count(), 0, '备份恢复不再单独占用侧边栏入口');
 
@@ -360,7 +361,7 @@ try {
   await managerPage.locator('[data-link="open-discover"]').click();
   await managerPage.waitForURL(/#\/discover/, { timeout: 10_000 });
   await managerPage.getByRole('heading', { name: '为你发现' }).waitFor({ state: 'visible', timeout: 15_000 });
-  assert.equal(await managerPage.locator('nav a').count(), 4, '左侧导航仍应保持 4 个核心入口');
+  assert.equal(await managerPage.locator('nav a').count(), 3, '左侧导航仍应保持 3 个高频内容入口');
   assert.equal(await managerPage.getByRole('tablist', { name: '为你发现子模块' }).getByRole('tab').count(), 2, '为你发现应只包含推荐内容/关注与订阅两个子入口');
   console.log(`[E2E:${browserLabel}] ✓ Slim Dashboard links cleanly to dedicated Discover page with 2 tabs`);
 

@@ -195,7 +195,7 @@ onUnmounted(() => {
           <Search class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input v-model="keyword" type="search" class="input w-full pl-10" :placeholder="t('search.placeholder')" :aria-label="t('search.aria')" />
         </div>
-        <button type="submit" class="btn-primary px-6">{{ t('search.submit') }}</button>
+        <button type="submit" class="btn-secondary px-6">{{ t('search.submit') }}</button>
       </form>
 
       <div class="flex flex-wrap items-end gap-3">

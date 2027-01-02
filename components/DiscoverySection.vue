@@ -13,7 +13,7 @@ import type {
   RecommendationRecord,
   SearchEngineId,
 } from '../types';
-import { discoveryService } from '../services/discoveryService';
+import { discoveryService, type DiscoveryRefreshStage } from '../services/discoveryService';
 import { requestCrawlPermissions } from '../services/permissionService';
 import { openOriginalUrl, pushToast, refreshTick } from '../app/state';
 import { getRecommendedSearchEngine, getSearchEngineLabel } from '../utils/searchEngines';
@@ -300,7 +300,34 @@ function onOpen(entry: FeedEntry) {
 }
 
 const bootstrapping = ref(false);
+const bootstrapStage = ref<DiscoveryRefreshStage>('sources');
+const bootstrapElapsedSeconds = ref(0);
 const bootstrapSummary = ref<{ ran: boolean; feedsChecked: number; saved: number; feedCount: number } | null>(null);
+let bootstrapTimer: number | undefined;
+
+function startBootstrapTimer(): void {
+  stopBootstrapTimer();
+  bootstrapElapsedSeconds.value = 0;
+  bootstrapTimer = window.setInterval(() => {
+    bootstrapElapsedSeconds.value += 1;
+  }, 1000);
+}
+
+function stopBootstrapTimer(): void {
+  if (bootstrapTimer !== undefined) {
+    window.clearInterval(bootstrapTimer);
+    bootstrapTimer = undefined;
+  }
+}
+
+const bootstrapStageText = computed(() => {
+  const key = `discover.bootstrapStage${bootstrapStage.value.charAt(0).toUpperCase()}${bootstrapStage.value.slice(1)}` as MessageKey;
+  return t(key);
+});
+
+const bootstrapElapsedText = computed(() =>
+  t('discover.bootstrapElapsed', { seconds: bootstrapElapsedSeconds.value }),
+);
 
 /** 库里一条推荐都没有时自动补内容：先按常看站点找源（一个都没有就内置兜底），再抓一轮。 */
 async function runBootstrap(options: { ignoreCooldown?: boolean } = {}) {
@@ -308,15 +335,24 @@ async function runBootstrap(options: { ignoreCooldown?: boolean } = {}) {
   if (!props.hasPermission) return;
   if (overview.value && overview.value.stats.totalStored > 0) return;
   bootstrapping.value = true;
+  bootstrapStage.value = 'sources';
+  startBootstrapTimer();
   try {
-    const result = await discoveryService.bootstrapIfEmpty(options);
+    const result = await discoveryService.bootstrapIfEmpty({
+      ...options,
+      onProgress: (progress) => {
+        bootstrapStage.value = progress.stage;
+      },
+    });
     if (!result.ran) return;
     bootstrapSummary.value = result;
     await load();
     emit('changed');
   } catch {
+    bootstrapSummary.value = { ran: true, feedsChecked: 0, saved: 0, feedCount: 0 };
     // 失败信息由空状态与「刷新发现」给出，不弹重复报错
   } finally {
+    stopBootstrapTimer();
     bootstrapping.value = false;
   }
 }
@@ -568,16 +604,17 @@ onUnmounted(() => {
   window.removeEventListener('scroll', onFeedScroll);
   window.removeEventListener('resize', onFeedScroll);
   if (fillFrame) cancelAnimationFrame(fillFrame);
+  stopBootstrapTimer();
 });
 defineExpose({ reload: load });
 </script>
 
 <template>
-  <section class="space-y-5" :aria-label="t('discover.aria')">
-    <div class="flex flex-wrap items-start justify-between gap-3">
+  <section class="discover-feed space-y-4" :aria-label="t('discover.aria')">
+    <div class="discover-feed-head flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <div class="flex items-center gap-1.5">
-          <p class="text-[17px] font-semibold tracking-[-0.01em] text-[#0F172A]" data-discovery-summary>{{ summaryText }}</p>
+          <p class="text-[15px] font-semibold tracking-[-0.01em] text-[#0F172A]" data-discovery-summary>{{ summaryText }}</p>
           <button
             v-if="overview && summaryText === t('discover.summaryReady')"
             type="button"
@@ -600,9 +637,9 @@ defineExpose({ reload: load });
           <p v-if="builtinOnlyFeeds" data-discovery-builtin-hint>{{ t('discover.builtinOnlyHint') }}</p>
         </div>
       </div>
-      <div v-if="hasPermission" class="flex items-center gap-2">
+      <div v-if="hasPermission" class="discover-feed-actions flex items-center gap-1">
         <button
-          class="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#5B6573] transition-colors hover:bg-white hover:text-[#202733] hover:shadow-sm"
+          class="discover-icon-button"
           :title="t('discover.searchMore')"
           :aria-label="t('discover.searchMore')"
           data-action="open-search-panel"
@@ -610,9 +647,15 @@ defineExpose({ reload: load });
         >
           <Search class="h-4 w-4" :stroke-width="1.9" />
         </button>
-        <button class="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#3568D4] px-4 text-[13px] font-medium text-white shadow-[0_2px_8px_rgba(62,92,135,0.18)] transition-colors hover:bg-[#2856B8] disabled:opacity-60" :disabled="refreshing" data-action="refresh-discovery" @click="refreshAll">
-          <RefreshCw class="h-3.5 w-3.5" :stroke-width="2" :class="{ 'animate-spin': refreshing }" />
-          {{ refreshing ? t('discover.refreshing') : t('discover.refresh') }}
+        <button
+          class="discover-icon-button"
+          :title="refreshing ? t('discover.refreshing') : t('discover.refresh')"
+          :aria-label="refreshing ? t('discover.refreshing') : t('discover.refresh')"
+          :disabled="refreshing"
+          data-action="refresh-discovery"
+          @click="refreshAll"
+        >
+          <RefreshCw class="h-4 w-4" :stroke-width="1.9" :class="{ 'animate-spin': refreshing }" />
         </button>
       </div>
     </div>
@@ -667,7 +710,7 @@ defineExpose({ reload: load });
       </ul>
     </div>
 
-    <div class="sticky top-14 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 bg-[#FAFBFD]/88 px-1 py-2 backdrop-blur-md">
+    <div class="discover-filter-bar sticky top-14 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 px-1 py-2 backdrop-blur-md">
       <div class="flex max-w-full flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" :aria-label="t('discover.sortAria')">
         <button
           v-for="chip in categoryChips"
@@ -767,7 +810,12 @@ defineExpose({ reload: load });
     >
       <RefreshCw class="h-5 w-5 animate-spin text-[#3568D4]" :stroke-width="1.9" />
       <p class="mt-3 text-[14px] font-medium text-[#202733]">{{ t('discover.bootstrapTitle') }}</p>
-      <p class="mt-1.5 max-w-md text-[12.5px] leading-[1.8] text-[#8A94A6]">{{ t('discover.bootstrapDesc') }}</p>
+      <p class="mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[12.5px] text-[#5B6573]">
+        <span data-discovery-bootstrap-stage>{{ bootstrapStageText }}</span>
+        <span class="text-[#C4CDDA]">·</span>
+        <span data-discovery-bootstrap-elapsed>{{ bootstrapElapsedText }}</span>
+      </p>
+      <p class="mt-1 max-w-md text-[12px] leading-[1.8] text-[#8A94A6]">{{ t('discover.bootstrapDesc') }}</p>
     </div>
 
     <div v-else-if="!loading && !items.length" class="rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center text-[14px] leading-[1.8] text-[#5B6573]">

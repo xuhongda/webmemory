@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { LayoutDashboard, History, Compass, Settings, X, ShieldCheck } from 'lucide-vue-next';
+import { LayoutDashboard, History, Compass, X, ShieldCheck } from 'lucide-vue-next';
 import { trackingService } from '../services/trackingService';
 import { refreshTick } from '../app/state';
 import { t } from '../i18n';
@@ -16,7 +16,6 @@ const navItems = computed(() => [
   { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
   { to: '/history', label: t('nav.history'), icon: History },
   { to: '/discover', label: t('nav.discover'), icon: Compass },
-  { to: '/settings', label: t('nav.settings'), icon: Settings },
 ]);
 
 const unreadUpdates = ref(0);
@@ -31,7 +30,7 @@ onMounted(loadUnread);
 watch(() => route.fullPath, loadUnread);
 watch(refreshTick, loadUnread);
 
-const isActive = (path: string) => route.path === path || (path === '/settings' && route.path === '/backup');
+const isActive = (path: string) => route.path === path;
 </script>
 
 <template>

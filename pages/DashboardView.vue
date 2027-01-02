@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
-import { RefreshCw, Upload, ArrowUpRight } from 'lucide-vue-next';
+import { RefreshCw, Upload, ArrowUpRight, ChevronRight } from 'lucide-vue-next';
 import type { DashboardInsightData, InsightCard as InsightCardModel, TopicBundle } from '../types';
 import { insightService } from '../services/insightService';
 import { importBrowserHistory } from '../services/browserImportService';
@@ -28,12 +28,9 @@ const showFullDigest = ref(false);
 const importModalOpen = ref(false);
 const importing = ref(false);
 const importResultText = ref('');
-const importDays = ref<number | null>(90);
 const importProgress = ref<ImportProgress | null>(null);
 let importController: AbortController | null = null;
 const selectedBundle = ref<TopicBundle | null>(null);
-
-const importRangeOptions = [7, 30, 90, 365, null] as const;
 
 const followingCount = ref(0);
 
@@ -98,7 +95,7 @@ const reviewPages = computed(() => {
     if (p.isSearchPage || seen.has(p.canonicalUrl)) continue;
     seen.add(p.canonicalUrl);
     pages.push(p);
-    if (pages.length >= 5) break;
+    if (pages.length >= 8) break;
   }
   return pages;
 });
@@ -178,7 +175,7 @@ async function runImportBrowserHistory() {
   importProgress.value = { phase: 'search', percent: 2, processed: 0, total: 0 };
   importController = new AbortController();
   try {
-    const result = await importBrowserHistory(importDays.value, {
+    const result = await importBrowserHistory({
       signal: importController.signal,
       onProgress: (progress) => { importProgress.value = progress; },
     });
@@ -222,7 +219,7 @@ onUnmounted(() => {
           <RefreshCw class="h-3.5 w-3.5" :stroke-width="1.75" :class="{ 'animate-spin': rebuilding }" />
           {{ rebuilding ? t('dash.analyzing') : t('dash.reanalyze') }}
         </button>
-        <button class="btn-primary" @click="importModalOpen = true; importResultText = ''">
+        <button class="btn-secondary" @click="importModalOpen = true; importResultText = ''">
           <Upload class="h-3.5 w-3.5" :stroke-width="1.75" />{{ t('dash.importHistory') }}
         </button>
       </div>
@@ -240,11 +237,11 @@ onUnmounted(() => {
             </div>
             <p class="hero-text">{{ data.activity.headline }}</p>
             <div class="hero-actions">
-              <RouterLink to="/discover" class="btn-primary btn-sm" data-link="open-discover">
+              <RouterLink to="/discover" class="hero-action" data-link="open-discover">
                 {{ t('dash.continueResearch') }}
                 <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.8" />
               </RouterLink>
-              <button class="btn-secondary btn-sm" :aria-expanded="showFullDigest" data-action="toggle-digest-detail" @click="showFullDigest = !showFullDigest">
+              <button class="hero-action is-muted" :aria-expanded="showFullDigest" data-action="toggle-digest-detail" @click="showFullDigest = !showFullDigest">
                 {{ showFullDigest ? t('dash.hideDigest') : t('dash.showDigest') }}
               </button>
             </div>
@@ -277,7 +274,7 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <div class="dash-columns">
+      <div class="dash-columns" :class="{ 'dash-columns--single': !leadCards.length }">
         <div class="dash-main">
       <section class="dashboard-panel dashboard-topics" :aria-label="t('dash.topicsAria')">
         <div class="panel-head">
@@ -285,16 +282,22 @@ onUnmounted(() => {
             <h2 class="panel-title">{{ t('dash.recentTopics') }}</h2>
             <p class="panel-sub">{{ t('dash.topicSub') }}</p>
           </div>
-          <RouterLink :to="{ path: '/history', query: { mode: 'topic' } }" class="btn-secondary btn-sm">{{ t('dash.allTopics') }}</RouterLink>
+          <RouterLink :to="{ path: '/history', query: { mode: 'topic' } }" class="quiet-link">{{ t('dash.allTopics') }}</RouterLink>
         </div>
 
         <div v-if="data.topics.length" class="topic-list">
           <div
             v-for="bundle in data.topics.slice(0, 4)"
             :key="bundle.topic.key"
-            class="topic-row"
+            class="topic-row topic-row-open"
+            role="button"
+            tabindex="0"
+            :aria-label="t('topicCard.detail')"
             data-topic-card
             data-interest-shift
+            @click="openTopic(bundle)"
+            @keydown.enter.prevent="openTopic(bundle)"
+            @keydown.space.prevent="openTopic(bundle)"
           >
             <div class="topic-copy">
               <div class="topic-title-line">
@@ -305,7 +308,7 @@ onUnmounted(() => {
                 {{ t('dash.topicPages', { n: bundle.pages.length }) }} · {{ bundle.topic.keywords.slice(0, 4).join(' / ') }}
               </p>
             </div>
-            <button class="btn-secondary btn-sm" :aria-label="t('topicCard.detail')" @click="openTopic(bundle)">{{ t('dash.topicDetail') }}</button>
+            <ChevronRight class="topic-arrow h-4 w-4" :stroke-width="1.8" aria-hidden="true" />
           </div>
         </div>
         <div v-else class="empty-panel">
@@ -315,7 +318,7 @@ onUnmounted(() => {
 
         <p v-if="dismissedCount > 0" class="dismissed-line">
           {{ t('dash.reducedCount', { n: dismissedCount }) }} ·
-          <button class="text-link" @click="restoreDismissed">{{ t('dash.restoreAll') }}</button>
+          <button class="quiet-link" @click="restoreDismissed">{{ t('dash.restoreAll') }}</button>
         </p>
       </section>
         </div>
@@ -336,7 +339,7 @@ onUnmounted(() => {
       <section v-if="reviewPages.length" class="dashboard-panel dashboard-review" :aria-label="t('dash.reviewTitleLong')">
         <div class="panel-head">
           <h2 class="panel-title">{{ t('dash.reviewTitle') }}</h2>
-          <RouterLink to="/history" class="text-link" data-link="open-history">{{ t('dash.allRecords') }}</RouterLink>
+          <RouterLink to="/history" class="quiet-link" data-link="open-history">{{ t('dash.allRecords') }}</RouterLink>
         </div>
         <ul class="recent-list">
           <li v-for="page in reviewPages" :key="page.url" class="recent-row">
@@ -365,8 +368,8 @@ onUnmounted(() => {
           <p>{{ t('dash.footerStats', { follow: followingCount }) }}</p>
         </div>
         <div class="banner-actions">
-          <RouterLink :to="{ path: '/discover', query: { tab: 'following' } }" class="btn-secondary btn-sm" data-link="open-following">{{ t('dash.followingUpdates') }}</RouterLink>
-          <RouterLink to="/discover" class="btn-primary btn-sm" data-link="open-discover">
+          <RouterLink :to="{ path: '/discover', query: { tab: 'following' } }" class="btn-subtle btn-sm" data-link="open-following">{{ t('dash.followingUpdates') }}</RouterLink>
+          <RouterLink to="/discover" class="btn-secondary btn-sm" data-link="open-discover">
             {{ t('dash.goDiscover') }} <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.75" />
           </RouterLink>
         </div>
@@ -381,19 +384,6 @@ onUnmounted(() => {
         <p class="mt-2 text-[13px] leading-[1.8] text-[#5B6573]">
           {{ t('dash.importModalDesc') }}
         </p>
-        <div class="mt-4">
-          <span class="label-text">{{ t('dash.importRangeLabel') }}</span>
-          <div class="mt-2 flex flex-wrap gap-2">
-            <button
-              v-for="option in importRangeOptions"
-              :key="String(option)"
-              class="rounded-full border px-3 py-1 text-[12px] transition-colors"
-              :class="importDays === option ? 'border-[#3568D4] bg-[#F2F4F7] text-[#3568D4]' : 'border-[#E6EAF1] text-[#5B6573] hover:border-[#C9D5E5]'"
-              :disabled="importing"
-              @click="importDays = option"
-            >{{ option === null ? t('dash.importRangeAll') : t('dash.importRangeDays', { n: option }) }}</button>
-          </div>
-        </div>
         <ProgressBar
           v-if="importProgress"
           class="mt-4"

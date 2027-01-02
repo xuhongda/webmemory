@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { Globe, Plus, Trash2, ShieldCheck, HardDrive, X, RefreshCw } from 'lucide-vue-next';
 import type { AppSettings, HistoryStats } from '../types';
@@ -24,8 +24,7 @@ const stats = ref<HistoryStats>({ totalRecords: 0, totalVisits: 0, todayRecords:
 const domainInput = ref('');
 const addingDomain = ref(false);
 const importing = ref(false);
-const importRange = ref<'7' | '30' | '90' | '365' | 'all'>('90');
-const importDays = computed<number | null>(() => (importRange.value === 'all' ? null : Number(importRange.value)));
+const importError = ref('');
 const importProgress = ref<ImportProgress | null>(null);
 let importController: AbortController | null = null;
 let progressFrame = 0;
@@ -56,11 +55,13 @@ function flushImportProgress() {
   }
 }
 
-async function loadSettings() {
+async function loadSettings(): Promise<boolean> {
   try {
     settings.value = await settingsService.getSettings();
+    return true;
   } catch (err) {
     pushToast('error', t('settings.loadFailed', { msg: err instanceof Error ? err.message : String(err) }));
+    return false;
   }
 }
 
@@ -105,24 +106,33 @@ async function removeDomain(domain: string) {
   }
 }
 
-async function runBrowserImport() {
+async function runBrowserImport(options: { silent?: boolean } = {}) {
   if (importing.value) return;
   importing.value = true;
+  importError.value = '';
   importProgress.value = { phase: 'search', percent: 2, processed: 0, total: 0 };
   importController = new AbortController();
   try {
-    const result = await importBrowserHistory(importDays.value, {
+    const result = await importBrowserHistory({
       signal: importController.signal,
       onProgress: scheduleImportProgress,
     });
     flushImportProgress();
-    pushToast('success', t('settings.importResult', { fetched: result.fetched, added: result.added, updated: result.updated, skipped: result.skippedExcluded }), 6500);
+    await loadSettings();
     refreshData();
+    if (!options.silent) {
+      pushToast('success', t('settings.importResult', { fetched: result.fetched, added: result.added, updated: result.updated, skipped: result.skippedExcluded }), 6500);
+    }
   } catch (err) {
     if (isOperationCancelled(err)) {
-      pushToast('info', t('dash.importCancelled'), 5000);
+      if (!options.silent) pushToast('info', t('dash.importCancelled'), 5000);
     } else {
-      pushToast('error', t('settings.importFailed', { msg: err instanceof Error ? err.message : String(err) }), 6500);
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('[WebMemory] Browser history sync failed:', err);
+      importError.value = t('settings.importErrorHint');
+      if (!options.silent) {
+        pushToast('error', t('settings.importFailed', { msg: message }), 6500);
+      }
     }
   } finally {
     flushImportProgress();
@@ -171,10 +181,17 @@ function scrollToBackup() {
 }
 
 onMounted(() => {
-  void loadSettings();
-  void loadStats();
-  void checkPersistence();
-  if (route.query.section === 'import') window.setTimeout(scrollToBackup, 200);
+  void (async () => {
+    const [settingsReady] = await Promise.all([
+      loadSettings(),
+      loadStats(),
+      checkPersistence(),
+    ]);
+    if (settingsReady && !settings.value.initialImportCompleted) {
+      await runBrowserImport({ silent: true });
+    }
+    if (route.query.section === 'import') window.setTimeout(scrollToBackup, 200);
+  })();
 });
 
 onBeforeUnmount(() => {
@@ -251,33 +268,12 @@ watch(refreshTick, () => void loadStats());
       </div>
 
       <div class="settings-body">
-        <div class="import-controls">
-          <label class="settings-select-wrap">
-            <span class="sr-only">{{ t('dash.importRangeLabel') }}</span>
-            <select
-              v-model="importRange"
-              class="settings-select"
-              :disabled="importing"
-              :aria-label="t('dash.importRangeLabel')"
-              data-action="import-range"
-            >
-              <option value="7">{{ t('dash.importRangeDays', { n: 7 }) }}</option>
-              <option value="30">{{ t('dash.importRangeDays', { n: 30 }) }}</option>
-              <option value="90">{{ t('dash.importRangeDays', { n: 90 }) }}</option>
-              <option value="365">{{ t('dash.importRangeDays', { n: 365 }) }}</option>
-              <option value="all">{{ t('dash.importRangeAll') }}</option>
-            </select>
-          </label>
-          <button
-            class="btn-secondary"
-            :disabled="importing"
-            data-action="import-browser-history"
-            @click="runBrowserImport"
-          >
-            <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': importing }" />
-            {{ importing ? t('settings.importing') : t('settings.import') }}
-          </button>
-          <button v-if="importing" class="btn-subtle" data-action="cancel-browser-import" @click="cancelImport">
+        <div v-if="importing" class="import-controls">
+          <span class="import-status" role="status">
+            <RefreshCw class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            {{ t('settings.importing') }}
+          </span>
+          <button class="btn-subtle import-cancel" data-action="cancel-browser-import" @click="cancelImport">
             {{ t('dash.cancelImport') }}
           </button>
         </div>
@@ -288,6 +284,10 @@ watch(refreshTick, () => void loadStats());
           :percent="importProgress.percent"
           :message="importProgress.phase === 'search' ? t('dash.importPhaseSearch') : t('dash.importPhaseWrite', { done: importProgress.processed, total: importProgress.total })"
         />
+
+        <p v-else-if="importError" class="import-error" role="alert">
+          {{ importError }}
+        </p>
 
         <div class="settings-danger">
           <button

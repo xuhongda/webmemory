@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { Compass, Plus, X } from 'lucide-vue-next';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { ChevronDown, Compass, Minus, Plus, RotateCcw, X } from 'lucide-vue-next';
 import type { DiscoverPreferences, TopicBundle } from '../types';
 import { discoveryService } from '../services/discoveryService';
 import { insightService } from '../services/insightService';
@@ -53,8 +53,25 @@ const allInterestTopics = computed<InterestTopic[]>(() => {
 });
 
 const interestTopics = computed(() => allInterestTopics.value.slice(0, MAX_TOPIC_CHIPS));
-const hiddenTopicCount = computed(() => Math.max(0, allInterestTopics.value.length - interestTopics.value.length));
+const activeInterestTopics = computed(() => interestTopics.value.filter((topic) => !topic.blocked));
+const summaryItems = computed(() => [
+  ...activeInterestTopics.value.map((topic) => topic.title),
+  ...(prefs.value?.customInterests ?? []),
+].slice(0, 4));
+const summaryHasMore = computed(() => (
+  activeInterestTopics.value.length + (prefs.value?.customInterests.length ?? 0) > summaryItems.value.length
+));
+const summaryText = computed(() => {
+  if (loading.value && !prefs.value) return t('prefs.loading');
+  if (!summaryItems.value.length) return t('prefs.interestsEmptySummary');
+  const items = summaryItems.value.join('、');
+  return summaryHasMore.value
+    ? t('prefs.interestSummaryMore', { items })
+    : items;
+});
 const isEmpty = computed(() => interestTopics.value.length === 0 && (prefs.value?.customInterests.length ?? 0) === 0);
+const showEditor = ref(false);
+const rootRef = ref<HTMLElement | null>(null);
 
 async function load() {
   try {
@@ -131,82 +148,118 @@ async function removeCustomInterest(value: string) {
   );
 }
 
-onMounted(load);
+function closeEditorOnOutsideClick(event: MouseEvent) {
+  if (!showEditor.value || !rootRef.value) return;
+  if (!rootRef.value.contains(event.target as Node)) showEditor.value = false;
+}
+
+function closeEditorOnEscape(event: KeyboardEvent) {
+  if (event.key === 'Escape') showEditor.value = false;
+}
+
+onMounted(() => {
+  void load();
+  document.addEventListener('click', closeEditorOnOutsideClick);
+  document.addEventListener('keydown', closeEditorOnEscape);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', closeEditorOnOutsideClick);
+  document.removeEventListener('keydown', closeEditorOnEscape);
+});
+
 defineExpose({ reload: load });
 </script>
 
 <template>
   <section
-    class="rounded-[16px] bg-white px-4 py-3.5 ring-1 ring-slate-900/[0.04] shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+    ref="rootRef"
+    class="interest-panel is-compact"
     :aria-label="t('prefs.interestsTitle')"
     data-discover-interests
   >
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0 flex-1">
-        <h2 class="flex items-center gap-1.5 text-[13px] font-semibold text-[#202733]">
-          <Compass class="h-3.5 w-3.5 shrink-0 text-[#3568D4]" :stroke-width="1.8" />
-          {{ t('prefs.interestsTitle') }}
-        </h2>
-        <p class="mt-1 text-[12px] leading-[1.6] text-[#8A94A6]">{{ t('prefs.interestsNote') }}</p>
+    <button
+      type="button"
+      class="interest-summary"
+      :aria-expanded="showEditor"
+      aria-controls="discover-interest-editor"
+      :aria-label="showEditor ? t('prefs.interestsCollapse') : t('prefs.interestsExpand')"
+      data-action="toggle-interest-editor"
+      @click="showEditor = !showEditor"
+    >
+      <Compass class="interest-summary-icon" :stroke-width="1.8" />
+      <span class="interest-summary-label">{{ t('prefs.interestsSummary') }}</span>
+      <span class="interest-summary-text" :title="summaryText">{{ summaryText }}</span>
+      <ChevronDown class="interest-chevron" :class="{ 'is-open': showEditor }" :stroke-width="2" />
+    </button>
+
+    <div v-if="showEditor" id="discover-interest-editor" class="interest-editor">
+      <div class="interest-editor-head">
+        <p class="interest-editor-note">{{ t('prefs.interestsNote') }}</p>
+        <form class="interest-add-form" @submit.prevent="addCustomInterest">
+          <input
+            v-model="customInput"
+            class="interest-input"
+            :placeholder="t('prefs.interestPlaceholder')"
+            :aria-label="t('prefs.interestAria')"
+            maxlength="40"
+          />
+          <button type="submit" class="btn-secondary interest-add-button" :disabled="busyKey === 'custom-interest'" data-action="add-custom-interest">
+            <Plus class="h-3.5 w-3.5" :stroke-width="2" />{{ t('prefs.add') }}
+          </button>
+        </form>
       </div>
-      <form class="flex shrink-0 items-center gap-2" @submit.prevent="addCustomInterest">
-        <input
-          v-model="customInput"
-          class="input !h-8 !min-h-8 !w-[188px] !py-1 text-[12px]"
-          :placeholder="t('prefs.interestPlaceholder')"
-          :aria-label="t('prefs.interestAria')"
-          maxlength="40"
-        />
-        <button type="submit" class="btn-secondary !h-8 !px-2.5 !text-[12px]" :disabled="busyKey === 'custom-interest'" data-action="add-custom-interest">
-          <Plus class="h-3.5 w-3.5" :stroke-width="1.9" />{{ t('prefs.add') }}
-        </button>
-      </form>
-    </div>
 
-    <div v-if="loading && !prefs" class="mt-2 h-6 animate-pulse rounded-full bg-[#F7F8FA]" aria-hidden="true"></div>
+      <div v-if="loading && !prefs" class="interest-skeleton" aria-hidden="true"></div>
 
-    <div v-else-if="prefs" class="mt-2.5 flex flex-wrap items-center gap-1.5">
-      <template v-if="interestTopics.length">
+      <div v-else-if="prefs" class="interest-chip-row">
+        <template v-if="interestTopics.length">
+          <span
+            v-for="topic in interestTopics"
+            :key="topic.key"
+            class="interest-chip"
+            :class="{ 'is-blocked': topic.blocked }"
+            :data-interest-topic="topic.key"
+            :title="topic.keywords.join(' · ')"
+          >
+            <span class="interest-chip-text">{{ topic.title }}</span>
+            <button
+              type="button"
+              class="interest-chip-action"
+              :disabled="busyKey === `topic-${topic.key}`"
+              :aria-label="topic.blocked ? `${t('prefs.restoreRec')} ${topic.title}` : `${t('prefs.lessRec')} ${topic.title}`"
+              :title="topic.blocked ? t('prefs.restoreRec') : t('prefs.lessRec')"
+              data-action="toggle-topic-block"
+              @click="toggleBlocked(topic)"
+            >
+              <RotateCcw v-if="topic.blocked" class="h-3 w-3" :stroke-width="2" />
+              <Minus v-else class="h-3 w-3" :stroke-width="2" />
+            </button>
+          </span>
+        </template>
+
         <span
-          v-for="topic in interestTopics"
-          :key="topic.key"
-          class="inline-flex max-w-full items-center gap-1 rounded-full py-1 pl-2.5 pr-1 text-[12px]"
-          :class="topic.blocked ? 'bg-[#F8FAFC] text-[#8A94A6]' : 'bg-[#F7F8FA] text-[#5B6573]'"
-          :data-interest-topic="topic.key"
-          :title="topic.keywords.join(' · ')"
+          v-for="item in prefs.customInterests"
+          :key="item"
+          class="interest-chip is-custom"
+          data-custom-interest
         >
-          <span class="max-w-[160px] truncate" :class="topic.blocked ? 'line-through decoration-slate-300' : ''">{{ topic.title }}</span>
+          <span class="interest-chip-text">{{ item }}</span>
           <button
             type="button"
-            class="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-white"
-            :class="topic.blocked ? 'text-[#3568D4]' : 'text-[#8A94A6] hover:text-[#202733]'"
-            :disabled="busyKey === `topic-${topic.key}`"
-            :aria-label="topic.blocked ? `${t('prefs.restoreRec')} ${topic.title}` : `${t('prefs.lessRec')} ${topic.title}`"
-            data-action="toggle-topic-block"
-            @click="toggleBlocked(topic)"
-          >{{ topic.blocked ? t('prefs.restoreRec') : t('prefs.lessRec') }}</button>
+            class="interest-chip-action"
+            :aria-label="t('prefs.removeInterestAria', { item })"
+            :title="t('prefs.removeInterestAria', { item })"
+            @click="removeCustomInterest(item)"
+          >
+            <X class="h-3 w-3" :stroke-width="2" />
+          </button>
         </span>
-        <span v-if="hiddenTopicCount > 0" class="text-[11.5px] text-[#8A94A6]">{{ t('prefs.moreTopics', { n: hiddenTopicCount }) }}</span>
-      </template>
 
-      <span
-        v-for="item in prefs.customInterests"
-        :key="item"
-        class="inline-flex max-w-full items-center gap-1 rounded-full bg-[#F2F4F7] py-1 pl-2.5 pr-1 text-[12px] text-[#2856B8]"
-        data-custom-interest
-      >
-        <span class="max-w-[160px] truncate">{{ item }}</span>
-        <button
-          type="button"
-          class="shrink-0 rounded-full p-0.5 text-[#6E8FC4] transition-colors hover:bg-white hover:text-[#2856B8]"
-          :aria-label="t('prefs.removeInterestAria', { item })"
-          @click="removeCustomInterest(item)"
-        >
-          <X class="h-3 w-3" :stroke-width="2" />
-        </button>
-      </span>
+        <span v-if="isEmpty" class="interest-empty">{{ t('prefs.noInterests') }}</span>
+      </div>
 
-      <span v-if="isEmpty" class="text-[12px] text-[#8A94A6]">{{ t('prefs.noInterests') }}</span>
+      <p v-if="prefs" class="interest-auto-hint">{{ t('prefs.interestsAutoHint') }}</p>
     </div>
   </section>
 </template>

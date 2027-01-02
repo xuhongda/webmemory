@@ -52,7 +52,7 @@ describe('history collector', () => {
     const source: HistorySource = { search: async () => items };
     const { store, stored } = createMemoryStore({ excludedDomains: ['skip.com'] });
     const collector = createHistoryCollector(source, store);
-    const summary = await collector.importBrowserHistory({ days: 7 });
+    const summary = await collector.importBrowserHistory();
 
     expect(summary.fetched).toBe(3);
     expect(summary.valid).toBe(2);

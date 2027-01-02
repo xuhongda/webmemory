@@ -4,7 +4,7 @@ WebMemory 支持 **JSON 数据导出**、**ZIP 完整备份导出** 以及 **JSO
 
 ## 1. 导出方式
 
-在左侧导航打开 **Backup（备份与恢复）**：
+打开右上角 **设置**，在 **备份与恢复** 中操作：
 
 - 点击 **导出 JSON**：生成 `WebMemory_backup_YYYY-MM-DD_HH-mm-ss.json`。
 - 点击 **导出 ZIP 完整备份**：生成 `WebMemory_backup_YYYY-MM-DD_HH-mm-ss.zip`。

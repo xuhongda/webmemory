@@ -232,4 +232,91 @@ describe('FollowingService unified follow flow', () => {
     expect(outcome.status).toBe('unchanged');
     expect(await following.tracking.getOverview()).toMatchObject({ unreadCount: 0 });
   });
+
+  it('automatically follows frequent domains without RSS and honors manual removal', async () => {
+    const db = makeDb();
+    const following = new FollowingService(db);
+    const now = Date.now();
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('https://frequent.example/')) {
+        return new Response(pageHtml('常看栏目', '这是一个没有 RSS 的高频栏目页，正文长度足以建立首次网页快照。'), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    }));
+
+    await following.historyRepository.upsertBatch([{
+      url: 'https://frequent.example/article/1',
+      title: '高频文章',
+      domain: 'frequent.example',
+      firstVisitTime: now - 86_400_000,
+      lastVisitTime: now,
+      visitCount: 12,
+      totalDwellMs: 5 * 60_000,
+      activeDays: 4,
+    }]);
+
+    const first = await following.autoFollowFrequentSites({ force: true });
+    expect(first).toMatchObject({ scannedDomains: 1, candidateDomains: 1, added: 1, pages: 1, feeds: 0 });
+    const pages = await db.trackedPages.toArray();
+    expect(pages).toHaveLength(1);
+    expect(pages[0]).toMatchObject({
+      domain: 'frequent.example',
+      url: 'https://frequent.example/',
+      sourceType: 'auto',
+    });
+
+    // 已有该域名的关注项时不会重复添加。
+    const second = await following.autoFollowFrequentSites({ force: true });
+    expect(second.added).toBe(0);
+    expect(await db.trackedPages.count()).toBe(1);
+
+    await following.remove('page', pages[0]!.id!);
+    const afterRemove = await following.autoFollowFrequentSites({ force: true });
+    expect(afterRemove.added).toBe(0);
+    expect(await db.trackedPages.count()).toBe(0);
+    const decisions = await following.discovery.getAutoSourceDecisions();
+    expect(decisions['frequent.example']).toMatchObject({ status: 'dismissed' });
+
+    // 用户手动重新添加后，解除自动忽略状态。
+    const manual = await following.addFollow('https://frequent.example/news');
+    expect(manual.kind).toBe('page');
+    const manualDecision = (await following.discovery.getAutoSourceDecisions())['frequent.example'];
+    expect(manualDecision).toMatchObject({ status: 'added', manual: true });
+  });
+
+  it('discovers RSS for newly frequent domains even when another feed already exists', async () => {
+    const db = makeDb();
+    const following = new FollowingService(db);
+    await following.addFollow('http://webmemory.test:4312/feed.xml');
+
+    const now = Date.now();
+    await following.historyRepository.upsertBatch([{
+      url: 'https://rss.example.com/article/1',
+      title: '高频博客文章',
+      domain: 'rss.example.com',
+      firstVisitTime: now - 86_400_000,
+      lastVisitTime: now,
+      visitCount: 10,
+      totalDwellMs: 4 * 60_000,
+      activeDays: 3,
+    }]);
+
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === 'https://rss.example.com/feed.xml') {
+        return new Response(rssXml('高频博客', 'https://rss.example.com/article/1'), {
+          status: 200,
+          headers: { 'content-type': 'application/rss+xml' },
+        });
+      }
+      return new Response('not found', { status: 404 });
+    }));
+
+    const added = await following.discovery.discoverAutoFeeds(5);
+    expect(added).toBe(1);
+    const feeds = await db.feeds.toArray();
+    expect(feeds).toHaveLength(2);
+    expect(feeds.some((feed) => feed.domain === 'rss.example.com' && feed.sourceType === 'auto')).toBe(true);
+  });
 });

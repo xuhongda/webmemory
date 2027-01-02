@@ -33,7 +33,7 @@ describe('import progress and cancellation', () => {
     const service = makeService();
     const collector = createHistoryCollector({ search: async () => items(1500) } as HistorySource, service);
     const seen: ImportProgress[] = [];
-    const summary = await collector.importBrowserHistory({ days: 7, onProgress: (p) => seen.push(p) });
+    const summary = await collector.importBrowserHistory({ onProgress: (p) => seen.push(p) });
 
     expect(summary.added).toBe(1500);
     expect(seen[0]?.phase).toBe('search');
@@ -50,7 +50,6 @@ describe('import progress and cancellation', () => {
 
     try {
       await collector.importBrowserHistory({
-        days: 7,
         signal: controller.signal,
         onProgress: (p) => {
           // 第一批写入完成后取消，验证整个事务回滚。
@@ -65,19 +64,21 @@ describe('import progress and cancellation', () => {
     expect((await service.getStats()).totalRecords).toBe(0);
   });
 
-  it('passes the chosen range to the browser history query', async () => {
+  it('queries all retained browser history without an end time', async () => {
     const service = makeService();
     let startTime: number | undefined;
+    let endTime: number | undefined;
     const collector = createHistoryCollector({
-      search: async (options) => { startTime = options.startTime; return []; },
+      search: async (options) => {
+        startTime = options.startTime;
+        endTime = options.endTime;
+        return [];
+      },
     } as HistorySource, service);
 
-    await collector.importBrowserHistory({ days: 7 });
-    const expected = Date.now() - 7 * 86_400_000;
-    expect(Math.abs((startTime ?? 0) - expected)).toBeLessThan(5000);
-
-    await collector.importBrowserHistory({ days: null });
+    await collector.importBrowserHistory();
     expect(startTime).toBe(0);
+    expect(endTime).toBeUndefined();
   });
 });
 

@@ -309,7 +309,28 @@ export interface DashboardInsightData {
 }
 
 export type FeedRecordSourceType = 'auto' | 'custom';
+export type TrackedPageSourceType = 'auto' | 'custom';
 export type FollowScheduleMode = 'auto' | 'manual';
+export type AutoSourceDecisionStatus = 'added' | 'failed' | 'dismissed';
+
+export interface AutoSourceDomainDecision {
+  domain: string;
+  status: AutoSourceDecisionStatus;
+  at: number;
+  url?: string;
+  kind?: FollowItemKind;
+  nextAttemptAt?: number;
+  manual?: boolean;
+}
+
+export interface AutoFollowResult {
+  scannedDomains: number;
+  candidateDomains: number;
+  added: number;
+  feeds: number;
+  pages: number;
+  skipped: number;
+}
 
 /**
  * 推荐条目的来源类型：rss 订阅源 / search 公开搜索 / hot 平台热榜中段 / local 本地采集到的未读完内容。
@@ -317,7 +338,7 @@ export type FollowScheduleMode = 'auto' | 'manual';
  */
 export type RecommendationSourceType = 'rss' | 'search' | 'hot' | 'local';
 /** 接入热榜的平台，目前只有可直读网页的两家。 */
-export type HotPlatformId = 'zhihu' | 'weibo';
+export type HotPlatformId = 'zhihu' | 'weibo' | 'douyin';
 
 export interface AdaptiveScheduleState {
   scheduleMode?: FollowScheduleMode;
@@ -396,6 +417,8 @@ export interface TrackedPageRecord extends AdaptiveScheduleState {
   url: string;
   title: string;
   domain: string;
+  /** auto 表示由高频浏览自动建立，custom 表示用户手动添加；老数据缺省按手动处理。 */
+  sourceType?: TrackedPageSourceType;
   intervalMinutes: number;
   enabled: boolean;
   lastCheckedAt: number;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { Menu, Search, RefreshCw } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { Menu, Search, RefreshCw, Settings } from 'lucide-vue-next';
 import { refreshData, pushToast } from '../app/state';
 import { GLOBAL_SEARCH_EVENT } from '../utils/events';
 import { historyService } from '../services/historyService';
@@ -9,8 +9,10 @@ import { t } from '../i18n';
 
 const emit = defineEmits<{ openMenu: [] }>();
 const router = useRouter();
+const route = useRoute();
 const keyword = ref('');
 const refreshing = ref(false);
+const isSettingsActive = computed(() => route.path === '/settings' || route.path === '/backup');
 
 async function submitSearch() {
   const query = keyword.value.trim();
@@ -36,28 +38,29 @@ async function refreshNow() {
 </script>
 
 <template>
-  <header class="sticky top-0 z-20 flex h-14 items-center gap-4 border-b border-[#E6EAF1] bg-[#FAFBFD] px-6 sm:px-10 lg:px-12">
+  <header class="sticky top-0 z-20 border-b border-[#E6EAF1] bg-[#FAFBFD]">
+    <div class="mx-auto flex h-14 w-full max-w-[1240px] items-center gap-4 px-6 sm:px-10 lg:px-12">
     <button class="rounded-md p-1.5 text-[#5B6573] hover:bg-[#F7F8FA] lg:hidden" :aria-label="t('topbar.openMenu')" @click="emit('openMenu')">
       <Menu class="h-[17px] w-[17px]" :stroke-width="1.75" />
     </button>
 
-    <form class="flex w-full min-w-0 max-w-[560px] items-center gap-2" role="search" @submit.prevent="submitSearch">
+    <form class="flex w-full min-w-0 max-w-[560px] items-center" role="search" @submit.prevent="submitSearch">
       <div class="relative min-w-0 flex-1">
-        <Search class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#5B6573]" :stroke-width="1.75" />
+        <Search class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#8A94A6]" :stroke-width="1.75" />
         <input
           v-model="keyword"
           type="search"
-          class="input h-9 w-full bg-[#F7F8FA] pl-9 pr-4 text-[13px] !border-transparent focus:!bg-white focus:!border-[#E6EAF1] focus:!shadow-none"
+          class="input h-9 w-full rounded-full bg-[#F1F3F6] pl-9 pr-4 text-[13px] !border-transparent focus:!bg-white focus:!border-[#E1E7F0] focus:!shadow-[0_0_0_3px_rgba(53,104,212,0.08)]"
           :placeholder="t('topbar.searchPlaceholder')"
           :aria-label="t('topbar.searchAria')"
+          data-action="topbar-search"
         />
       </div>
-      <button type="submit" class="btn-secondary !h-9 shrink-0 !px-4" data-action="topbar-search">{{ t('topbar.searchButton') }}</button>
     </form>
 
     <div class="ml-auto flex items-center gap-3">
       <button
-        class="rounded-md p-1.5 text-[#5B6573] transition-colors hover:bg-[#F7F8FA] hover:text-[#202733]"
+        class="rounded-full p-2 text-[#8A94A6] transition-colors hover:bg-[#F1F3F6] hover:text-[#4B5563]"
         :title="t('topbar.refreshTitle')"
         :aria-label="t('topbar.refreshAria')"
         :disabled="refreshing"
@@ -65,6 +68,20 @@ async function refreshNow() {
       >
         <RefreshCw class="h-4 w-4" :stroke-width="1.75" :class="refreshing ? 'animate-spin' : ''" />
       </button>
+      <RouterLink
+        to="/settings"
+        class="rounded-full p-2 transition-colors"
+        :class="isSettingsActive
+          ? 'bg-[#F1F3F6] text-[#3568D4]'
+          : 'text-[#8A94A6] hover:bg-[#F1F3F6] hover:text-[#4B5563]'"
+        :title="t('nav.settings')"
+        :aria-label="t('nav.settings')"
+        :aria-current="isSettingsActive ? 'page' : undefined"
+        data-action="open-settings"
+      >
+        <Settings class="h-4 w-4" :stroke-width="1.75" />
+      </RouterLink>
+    </div>
     </div>
   </header>
 </template>

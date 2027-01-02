@@ -4,7 +4,6 @@ import { throwIfAborted } from '../utils/abort';
 import type { UpsertOptions } from '../database/historyRepository';
 
 export const MAX_HISTORY_IMPORT_RESULTS = 100_000;
-export const DEFAULT_INITIAL_IMPORT_DAYS = 90;
 
 export interface HistorySearchItem {
   url?: string;
@@ -88,7 +87,7 @@ export function mergeHistoryInputs(existing: HistoryInput, incoming: HistoryInpu
 
 export interface HistoryCollector {
   recordItems(items: HistorySearchItem[]): Promise<{ added: number; updated: number }>;
-  importBrowserHistory(options?: { days?: number | null; maxResults?: number } & ImportOptions): Promise<CollectSummary>;
+  importBrowserHistory(options?: { maxResults?: number } & ImportOptions): Promise<CollectSummary>;
   syncIncremental(): Promise<CollectSummary>;
 }
 
@@ -124,7 +123,6 @@ export function createHistoryCollector(source: HistorySource, store: CollectorSt
 
   async function importRange(
     startTime: number,
-    days: number | null,
     maxResults: number,
     options: ImportOptions = {},
   ): Promise<CollectSummary> {
@@ -132,8 +130,7 @@ export function createHistoryCollector(source: HistorySource, store: CollectorSt
     throwIfAborted(signal);
     onProgress?.({ phase: 'search', percent: 2, processed: 0, total: 0 });
     const settings = await store.getSettings();
-    const endTime = days === null || days === 0 ? undefined : Date.now();
-    const items = await source.search({ text: '', startTime, endTime, maxResults });
+    const items = await source.search({ text: '', startTime, maxResults });
     throwIfAborted(signal);
     onProgress?.({ phase: 'search', percent: 8, processed: items.length, total: items.length });
     const inputs = items.map(historyItemToInput).filter((item): item is HistoryInput => item !== null);
@@ -168,16 +165,15 @@ export function createHistoryCollector(source: HistorySource, store: CollectorSt
   return {
     recordItems,
     async importBrowserHistory(options) {
-      const days = options?.days === undefined ? DEFAULT_INITIAL_IMPORT_DAYS : options.days;
       const maxResults = Math.min(Math.max(options?.maxResults ?? MAX_HISTORY_IMPORT_RESULTS, 1), 500_000);
-      const startTime = days === null || days === 0 ? 0 : Date.now() - days * 86_400_000;
-      return importRange(startTime, days, maxResults, { onProgress: options?.onProgress, signal: options?.signal });
+      return importRange(0, maxResults, { onProgress: options?.onProgress, signal: options?.signal });
     },
     async syncIncremental() {
       const settings = await store.getSettings();
       const overlap = 10 * 60 * 1000;
-      const startTime = settings.lastSyncTime > 0 ? Math.max(0, settings.lastSyncTime - overlap) : Date.now() - DEFAULT_INITIAL_IMPORT_DAYS * 86_400_000;
-      return importRange(startTime, null, MAX_HISTORY_IMPORT_RESULTS);    },
+      const startTime = settings.lastSyncTime > 0 ? Math.max(0, settings.lastSyncTime - overlap) : 0;
+      return importRange(startTime, MAX_HISTORY_IMPORT_RESULTS);
+    },
   };
 }
 

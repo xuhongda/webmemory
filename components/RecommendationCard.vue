@@ -33,7 +33,7 @@ const emit = defineEmits<{
 
 <template>
   <article
-    class="group mb-3.5 break-inside-avoid rounded-[18px] bg-white p-4 shadow-[0_1px_2px_rgba(24,33,48,0.04)] ring-1 ring-slate-900/[0.04] transition-[border-color,box-shadow] duration-200 hover:shadow-[0_10px_28px_-20px_rgba(24,33,48,0.24)] hover:ring-slate-900/[0.08]"
+    class="group mb-3.5 break-inside-avoid rounded-[18px] bg-white p-4 shadow-[0_1px_2px_rgba(24,33,48,0.04)] ring-1 ring-slate-900/[0.04] transition-[border-color,background-color,box-shadow] duration-200 hover:bg-[#f8fafd]"
     data-recommendation-card
     :data-source-type="item.sourceType"
     :data-content-category="item.category"

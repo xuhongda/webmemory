@@ -26,7 +26,11 @@
       --red: #C0524B;
       --red-soft: #F2F4F7;
       --shadow-card: 0 1px 2px rgba(16, 24, 40, .045), 0 8px 24px -18px rgba(16, 24, 40, .16);
-      --shadow-hover: 0 1px 2px rgba(16, 24, 40, .04), 0 14px 34px -24px rgba(16, 24, 40, .22), inset 0 1px 0 rgba(255, 255, 255, .92);
+      --shadow-hover:
+        inset 0 0 0 1px rgba(207, 217, 232, 1),
+        inset 0 1px 0 rgba(255, 255, 255, .92),
+        inset 0 0 32px -16px rgba(15, 23, 42, .24),
+        inset 0 12px 24px -20px rgba(15, 23, 42, .18);
       --radius-xl: 22px;
       --radius-lg: 18px;
       --radius-md: 14px;
@@ -94,17 +98,17 @@
     /* ===== Main / topbar ===== */
     .main { min-width: 0; }
     .topbar {
-      height: 66px; display: flex; align-items: center; gap: 16px;
-      padding: 0 38px; background: rgba(245,247,251,.86);
-      border-bottom: 1px solid rgba(231,237,246,.8);
+      height: 64px; display: flex; align-items: center; gap: 16px;
+      padding: 0 max(38px, calc((100% - 1240px) / 2)); background: rgba(250,251,253,.92);
+      border-bottom: 1px solid rgba(230,234,241,.95);
       position: sticky; top: 0; z-index: 20; backdrop-filter: blur(16px);
     }
     .global-search {
-      width: min(560px, 52vw); height: 40px; display: flex; align-items: center;
-      gap: 9px; padding: 0 5px 0 13px;
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 999px; box-shadow: 0 1px 2px rgba(16,24,40,.035);
-      color: var(--text-4);
+      width: min(560px, 52vw); height: 38px; display: flex; align-items: center;
+      gap: 9px; padding: 0 14px;
+      background: #f1f3f6; border: 1px solid transparent;
+      border-radius: 999px; box-shadow: none;
+      color: #98a2b3;
     }
     .global-search input {
       flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
@@ -209,6 +213,56 @@
     }
     .interest-manage:hover { background: #eef3fb; color: var(--brand-strong); }
 
+    .interest-bar { display: block; padding: 0; overflow: visible; }
+    .interest-bar > summary {
+      display: flex; align-items: center; gap: 9px; padding: 12px 14px;
+      list-style: none; cursor: pointer; border-radius: var(--radius-lg);
+      transition: background .15s ease;
+    }
+    .interest-bar > summary::-webkit-details-marker { display: none; }
+    .interest-bar > summary:hover { background: #fafbfd; }
+    .interest-summary-icon { width: 15px; height: 15px; flex: none; color: #7b8798; }
+    .interest-summary-label { flex: none; color: var(--text); font-size: 12.5px; font-weight: 680; }
+    .interest-summary-text {
+      min-width: 0; flex: 1; overflow: hidden; color: var(--text-3);
+      font-size: 12.5px; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .interest-chevron { width: 14px; height: 14px; flex: none; color: #9aa4b2; transition: transform .18s ease; }
+    .interest-bar[open] .interest-chevron { transform: rotate(180deg); }
+    .interest-editor { padding: 0 14px 13px; border-top: 1px solid #edf0f5; }
+    .interest-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 0 9px; }
+    .interest-editor-note { margin: 0; color: #8a94a6; font-size: 11.5px; line-height: 1.55; }
+    .interest-add-form { display: flex; flex: none; align-items: center; gap: 7px; }
+    .interest-input {
+      width: 214px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px;
+      background: #f4f6f8; color: var(--text); font-size: 12px; outline: none;
+      transition: background .15s, box-shadow .15s;
+    }
+    .interest-input:focus { background: #fff; box-shadow: 0 0 0 3px rgba(53,104,212,.12); }
+    .interest-add-button {
+      height: 30px; padding: 0 12px; font-size: 12px;
+      border-color: transparent; background: #f1f3f6; color: var(--text-2);
+      box-shadow: none;
+    }
+    .interest-add-button:hover { background: #e7ebf1; border-color: transparent; box-shadow: none; }
+    .interest-chip-row { display: flex; flex-wrap: wrap; gap: 7px; }
+    .interest-chip {
+      display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 4px 0 11px;
+      border: 1px solid transparent; border-radius: 999px; background: #f5f7fa;
+      color: #5b6573; font-size: 12px; transition: background .15s, border-color .15s;
+    }
+    .interest-chip:hover { border-color: #e0e6ef; background: #fff; }
+    .interest-chip.is-blocked { background: #fafbfc; border-color: #edf0f5; color: #98a2b3; }
+    .interest-chip.is-blocked .interest-chip-text { text-decoration: line-through; text-decoration-color: #c2cad6; }
+    .interest-chip.is-custom { background: #f2f4f7; color: #415066; }
+    .interest-chip-text { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .interest-chip-action {
+      width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0;
+      border-radius: 50%; background: transparent; color: #a3adbc; cursor: pointer;
+    }
+    .interest-chip-action:hover { background: #e7ebf1; color: #415066; }
+    .interest-auto-hint { margin: 9px 0 0; color: #9aa4b2; font-size: 11px; line-height: 1.55; }
+
     /* ===== Feed toolbar ===== */
     .feed-toolbar {
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
@@ -245,7 +299,7 @@
       box-shadow: var(--shadow-card);
       transition: border-color .18s ease, box-shadow .2s ease;
     }
-    .feature:hover { border-color: #d2def1; box-shadow: var(--shadow-hover); }
+    .feature:hover { border-color: #cfd9e8; background: #f8fafd; box-shadow: var(--shadow-hover); }
     .feature-copy { padding: 26px 28px 22px; display: flex; flex-direction: column; min-width: 0; }
     .source-line { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 12px; }
     .avatar-sm {
@@ -310,7 +364,7 @@
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
       box-shadow: var(--shadow-card); transition: border-color .18s ease, box-shadow .2s ease;
     }
-    .card:hover { border-color: #d2def1; box-shadow: var(--shadow-hover); }
+    .card:hover { border-color: #cfd9e8; background: #f8fafd; box-shadow: var(--shadow-hover); }
     .card-source { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
     .card-source .source-name { font-size: 12px; }
     .card-time { margin-left: auto; color: var(--text-4); font-size: 11px; white-space: nowrap; }
@@ -377,7 +431,7 @@
       border-radius: var(--radius-lg); box-shadow: var(--shadow-card); position: relative;
       transition: border-color .18s ease, box-shadow .2s ease;
     }
-    .update-card:hover { border-color: #d2def1; box-shadow: var(--shadow-hover); }
+    .update-card:hover { border-color: #cfd9e8; background: #f8fafd; box-shadow: var(--shadow-hover); }
     .update-card.unread { border-color: #e1e7f0; background: #ffffff; }
     .unread-dot { position: absolute; left: -4px; top: 24px; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 4px #eaf2ff; }
     .update-meta { display: flex; align-items: center; gap: 8px; color: var(--text-4); font-size: 11.5px; }
@@ -549,7 +603,7 @@
     .topic-summary .topic-hint,
     .topic-summary > span:last-child { display: none; }
     .topic-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
-    .topic-card { display: flex; flex-direction: column; padding: 18px; transition: border-color .12s ease, background-color .12s ease; }
+    .topic-card { display: flex; flex-direction: column; padding: 18px; transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease; }
     .topic-card:hover { border-color: #d5dce7; background: #fdfefe; }
     .topic-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
     .topic-card h3 { margin: 0; font-size: 14px; line-height: 1.45; font-weight: 800; }
@@ -777,7 +831,7 @@
       box-shadow: none; border-color: var(--border);
     }
     .feature:hover, .update-card:hover, .rec-card:hover {
-      border-color: #d8e0ec; box-shadow: 0 10px 28px -22px rgba(16,24,40,.35);
+      border-color: #d3dce9; box-shadow: var(--shadow-hover);
     }
 
     .source-add {
@@ -957,6 +1011,119 @@
     .source-meta.is-error { color: var(--red); }
     .source-meta.is-error .inline-link { color: #B44742; font-weight: 750; }
     .source-meta.is-error .inline-link:hover { color: #9A3B35; }
+
+    /* 我的记忆最终收敛：搜索合一、标题即入口、状态不铺点、线索不嵌套描边框 */
+    .search-go { display: none; }
+    .topbar-right .icon-btn { color: #98a2b3; }
+    .topbar-right .icon-btn:hover { background: #f1f3f6; color: #4b5563; }
+
+    #screen-dashboard .topic-row {
+      grid-template-columns: minmax(0, 1fr) 16px;
+      gap: 12px;
+      padding: 13px 10px;
+      margin: 0 -10px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background-color .15s ease;
+    }
+    #screen-dashboard .topic-row:hover { background: #f8fafc; }
+    #screen-dashboard .topic-row::after {
+      content: "";
+      width: 7px;
+      height: 7px;
+      justify-self: end;
+      border-top: 1.6px solid #98a2b3;
+      border-right: 1.6px solid #98a2b3;
+      transform: rotate(45deg);
+      opacity: .34;
+      transition: opacity .15s ease, border-color .15s ease;
+    }
+    #screen-dashboard .topic-row:hover::after { opacity: 1; border-color: #5b6573; }
+    #screen-dashboard .topic-title a:hover { color: #111827; }
+    #screen-dashboard .trend::before,
+    #screen-dashboard .insight-tag::before { display: none; }
+    #screen-dashboard .trend,
+    #screen-dashboard .insight-tag { background: transparent; }
+
+    #screen-dashboard aside > .panel:first-child {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      margin-bottom: 18px;
+    }
+    #screen-dashboard aside > .panel:first-child .panel-head { margin-bottom: 12px; }
+    #screen-dashboard .continue-item {
+      padding: 16px 18px;
+      margin: 0 0 12px;
+      border: 1px solid var(--border);
+      border-top: 1px solid var(--border);
+      border-radius: 15px;
+      background: #fff;
+      box-shadow: var(--shadow-card);
+    }
+    #screen-dashboard .continue-item:last-child { margin-bottom: 0; }
+    .continue-title {
+      display: block;
+      margin: 0 0 6px;
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 780;
+      line-height: 1.55;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+    .continue-title:hover { color: #111827; }
+    #screen-dashboard .continue-item p { margin-bottom: 0; }
+    #screen-dashboard .panel-head .text-link {
+      padding: 4px 8px;
+      border-radius: 8px;
+      color: var(--text-4);
+      font-weight: 650;
+      text-decoration: none;
+    }
+    #screen-dashboard .panel-head .text-link:hover {
+      background: #f1f3f6;
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    /* 可点击行/线索卡：柔和投影，普通分组面板不浮起 */
+    #screen-dashboard .topic-row {
+      transition: background-color .16s ease, border-color .16s ease, box-shadow .18s ease;
+    }
+    #screen-dashboard .topic-row:hover,
+    #screen-dashboard .topic-row:focus-visible {
+      background: #f8fafd;
+      border-top-color: transparent;
+      outline: none;
+      box-shadow:
+        inset 0 0 0 1px #cfd9e8,
+        inset 0 1px 0 rgba(255, 255, 255, .92),
+        inset 0 0 30px -16px rgba(15, 23, 42, .22),
+        inset 0 10px 22px -20px rgba(15, 23, 42, .16);
+    }
+    #screen-dashboard .continue-item {
+      transition: border-color .18s ease, box-shadow .18s ease;
+    }
+    #screen-dashboard .continue-item:hover {
+      border-color: #cfd9e8;
+      background: #f8fafd;
+      box-shadow:
+        inset 0 0 0 1px #cfd9e8,
+        inset 0 1px 0 rgba(255, 255, 255, .92),
+        inset 0 0 30px -16px rgba(15, 23, 42, .22),
+        inset 0 10px 22px -20px rgba(15, 23, 42, .16);
+    }
+    #screen-dashboard .dash-columns > .panel.card,
+    #screen-dashboard aside > .panel.card:not(:first-child) {
+      transition: border-color .18s ease, box-shadow .18s ease;
+    }
+    #screen-dashboard .dash-columns > .panel.card:hover,
+    #screen-dashboard aside > .panel.card:not(:first-child):hover {
+      border-color: var(--border);
+      box-shadow: var(--shadow-card);
+    }
   </style>
 </head>
 <body data-view="feed">
@@ -1014,13 +1181,11 @@
         <label class="global-search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input placeholder="搜索你看过的网页、URL 或关键词…" />
-          <button class="search-go" type="button">搜索</button>
         </label>
         <div class="topbar-right">
-          <button class="icon-btn" type="button" title="刷新">
+          <button class="icon-btn" type="button" title="刷新" aria-label="刷新">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
           </button>
-          <span class="avatar" aria-label="用户头像"></span>
         </div>
       </header>
 
@@ -1033,7 +1198,7 @@
               <p class="page-sub">中午好。2027 年 1 月 2 日星期六，这是你最近留下的阅读足迹。</p>
             </div>
             <div class="head-actions">
-              <button class="btn" type="button">
+              <button class="btn btn-gray" type="button">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
                 重新分析
               </button>
@@ -1071,7 +1236,7 @@
                   <h2 class="panel-title">近期兴趣主题</h2>
                   <p class="panel-sub">按浏览次数、停留时间和最近活跃程度归纳。</p>
                 </div>
-                <button class="btn sm" type="button">全部主题</button>
+                <button class="btn btn-gray sm" type="button">全部主题</button>
               </div>
 
               <div class="topic-row">
@@ -1101,19 +1266,13 @@
                 <div class="panel-head"><h2 class="panel-title">值得继续研究</h2></div>
                 <div class="continue-item">
                   <span class="insight-tag">未完成线索</span>
-                  <h4>Claude 登录后的安全确认与权限边界</h4>
+                  <a class="continue-title" href="#">Claude 登录后的安全确认与权限边界</a>
                   <p>相关页面提到了登录确认、设备校验和账号权限，可继续整理成一份可执行的安全检查清单。</p>
-                  <button class="text-link" type="button">打开线索
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="13" height="13"><path d="M7 17 17 7M8 7h9v9"/></svg>
-                  </button>
                 </div>
                 <div class="continue-item">
                   <span class="insight-tag">考试与材料</span>
-                  <h4>教师招聘报名条件、材料和审核时间</h4>
+                  <a class="continue-title" href="#">教师招聘报名条件、材料和审核时间</a>
                   <p>报名要求可能随地区和岗位变化，建议以官方公告、专业代码和资格证学段逐项核对。</p>
-                  <button class="text-link" type="button">查看相关历史
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="13" height="13"><path d="M7 17 17 7M8 7h9v9"/></svg>
-                  </button>
                 </div>
               </section>
 
@@ -1408,34 +1567,46 @@
             </div>
           </div>
 
-          <div class="interest-bar" aria-label="阅读口味">
-            <span class="interest-title">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3l1.7 4.8L18.5 9.5l-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
-              阅读口味
-            </span>
-            <div class="chip-row">
-              <span class="chip">AI 编程
-                <button type="button" title="减少这类内容" aria-label="减少 AI 编程推荐"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12h14"/></svg></button>
-              </span>
-              <span class="chip">物理教学
-                <button type="button" title="减少这类内容" aria-label="减少物理教学推荐"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12h14"/></svg></button>
-              </span>
-              <span class="chip custom">独立开发
-                <button type="button" title="删除自定义兴趣" aria-label="删除独立开发"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-              </span>
-              <span class="chip">教师招聘
-                <button type="button" title="减少这类内容" aria-label="减少教师招聘推荐"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 12h14"/></svg></button>
-              </span>
+          <details class="interest-bar" aria-label="推荐依据">
+            <summary class="interest-summary">
+              <svg class="interest-summary-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.7 4.8L18.5 9.5l-4.8 1.7L12 16l-1.7-4.8L5.5 9.5l4.8-1.7z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+              <span class="interest-summary-label">推荐依据</span>
+              <span class="interest-summary-text">AI 编程、物理教学、独立开发、教师招聘 等</span>
+              <svg class="interest-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div class="interest-editor">
+              <div class="interest-editor-head">
+                <p class="interest-editor-note">改动会即时生效，无需额外开关。</p>
+                <form class="interest-add-form" onsubmit="return false">
+                  <input class="interest-input" placeholder="例如：向量数据库、独立开发" aria-label="添加兴趣" />
+                  <button class="btn sm interest-add-button" type="submit">添加</button>
+                </form>
+              </div>
+              <div class="interest-chip-row">
+                <span class="interest-chip">
+                  <span class="interest-chip-text">AI 编程</span>
+                  <button class="interest-chip-action" type="button" title="减少这类内容" aria-label="减少 AI 编程推荐"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button>
+                </span>
+                <span class="interest-chip">
+                  <span class="interest-chip-text">物理教学</span>
+                  <button class="interest-chip-action" type="button" title="减少这类内容" aria-label="减少物理教学推荐"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button>
+                </span>
+                <span class="interest-chip is-custom">
+                  <span class="interest-chip-text">独立开发</span>
+                  <button class="interest-chip-action" type="button" title="删除独立开发" aria-label="删除独立开发"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+                </span>
+                <span class="interest-chip">
+                  <span class="interest-chip-text">教师招聘</span>
+                  <button class="interest-chip-action" type="button" title="减少这类内容" aria-label="减少教师招聘推荐"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button>
+                </span>
+                <span class="interest-chip is-blocked">
+                  <span class="interest-chip-text">红书 · 小红</span>
+                  <button class="interest-chip-action" type="button" title="恢复推荐" aria-label="恢复小红书推荐"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+                </span>
+              </div>
+              <p class="interest-auto-hint">更多主题会随浏览自动补充；减少的主题可在这里恢复。</p>
             </div>
-            <label class="interest-add">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>
-              <input style="width:112px;border:0;outline:0;background:transparent;color:var(--text);font-size:12px" placeholder="添加兴趣" />
-            </label>
-            <button class="interest-manage" type="button">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h13M21 18h-1"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="19" cy="18" r="2"/></svg>
-              调整
-            </button>
-          </div>
+          </details>
 
           <div class="feed-toolbar">
             <div class="category-row" role="tablist" aria-label="内容分类">

@@ -5,6 +5,7 @@ import { getDomainFromUrl } from '../utils/url';
 import { assertSafePublicHttpUrl, isSafePublicHttpUrl } from '../utils/urlSafety';
 
 const DEFAULT_TIMEOUT_MS = 12_000;
+const FEED_DISCOVERY_TIMEOUT_MS = 8_000;
 const DEFAULT_MAX_BYTES = 2_500_000;
 
 interface ConditionalFetchOptions {
@@ -119,8 +120,14 @@ function extractFeedTitle(xml: string): string {
   return twice.replace(/\s+/g, ' ').trim().slice(0, 120);
 }
 
-export async function crawlFeed(url: string): Promise<FetchedFeed> {
-  const xml = await fetchTextResource(url, { accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.5' });
+export async function crawlFeed(
+  url: string,
+  options: { timeoutMs?: number } = {},
+): Promise<FetchedFeed> {
+  const xml = await fetchTextResource(url, {
+    accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.5',
+    ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+  });
   if (!/<(rss|feed|rdf:RDF)\b/i.test(xml) && !/<(item|entry)\b/i.test(xml)) {
     throw new Error('该地址未返回有效的 RSS/Atom XML 格式。');
   }
@@ -128,7 +135,11 @@ export async function crawlFeed(url: string): Promise<FetchedFeed> {
   return { url, title: extractFeedTitle(xml) || getDomainFromUrl(url), items };
 }
 
-export async function discoverAndVerifyFeeds(siteOrFeedUrl: string): Promise<FetchedFeed[]> {
+export async function discoverAndVerifyFeeds(
+  siteOrFeedUrl: string,
+  options: { timeoutMs?: number } = {},
+): Promise<FetchedFeed[]> {
+  const timeoutMs = options.timeoutMs ?? FEED_DISCOVERY_TIMEOUT_MS;
   const cleanUrl = siteOrFeedUrl.trim();
   const origin = (() => {
     try {
@@ -141,7 +152,7 @@ export async function discoverAndVerifyFeeds(siteOrFeedUrl: string): Promise<Fet
   // Fast path: user pasted a direct feed URL.
   if (/\.(xml|rss|atom)(\?|$)/i.test(cleanUrl) || /\/(feed|rss|atom)\/?$/i.test(cleanUrl)) {
     try {
-      return [await crawlFeed(cleanUrl)];
+      return [await crawlFeed(cleanUrl, { timeoutMs })];
     } catch {
       // Fall through to HTML discovery.
     }
@@ -149,7 +160,7 @@ export async function discoverAndVerifyFeeds(siteOrFeedUrl: string): Promise<Fet
 
   let candidates: string[] = [];
   try {
-    const html = await fetchTextResource(cleanUrl);
+    const html = await fetchTextResource(cleanUrl, { timeoutMs });
     candidates = discoverFeedLinks(html, cleanUrl);
   } catch {
     // Try origin root below.
@@ -157,7 +168,7 @@ export async function discoverAndVerifyFeeds(siteOrFeedUrl: string): Promise<Fet
 
   if (candidates.length === 0 && origin !== cleanUrl) {
     try {
-      const html = await fetchTextResource(origin);
+      const html = await fetchTextResource(origin, { timeoutMs });
       candidates = discoverFeedLinks(html, origin);
     } catch {
       // Ignore and try common feed paths.
@@ -168,17 +179,14 @@ export async function discoverAndVerifyFeeds(siteOrFeedUrl: string): Promise<Fet
     candidates = [`${origin}/feed.xml`, `${origin}/feed`, `${origin}/rss.xml`, `${origin}/rss`, `${origin}/atom.xml`, `${origin}/index.xml`];
   }
 
-  const verified: FetchedFeed[] = [];
-  for (const candidate of candidates.slice(0, 4)) {
-    try {
-      const feed = await crawlFeed(candidate);
-      verified.push(feed);
-      if (verified.length >= 2) break;
-    } catch {
-      // Try next candidate.
-    }
-  }
-  return verified;
+  // 常见 RSS 路径彼此独立，并发探测；单个慢请求最多等一个超时，不再串行叠加。
+  const results = await Promise.allSettled(
+    candidates.slice(0, 4).map((candidate) => crawlFeed(candidate, { timeoutMs })),
+  );
+  return results
+    .filter((result): result is PromiseFulfilledResult<FetchedFeed> => result.status === 'fulfilled')
+    .map((result) => result.value)
+    .slice(0, 2);
 }
 
 export interface PageSnapshot {

@@ -14,6 +14,16 @@ export const AUTO_REFRESH_INTERVAL_MS = 15 * 60_000;
 /** 首次进入发现页自动补充内容的冷却时间：失败后不会每次开页都重打一遍网络。 */
 export const BOOTSTRAP_COOLDOWN_MS = 10 * 60_000;
 
+/** 高频常看站点的自动订阅/网页关注决策；用户显式删除的域名会长期保留为 dismissed。 */
+export const AUTO_SOURCE_DECISIONS_KEY = 'webmemoryAutoSourceDecisionsV1';
+export const AUTO_FOLLOW_LAST_RUN_KEY = 'followingAutoFrequentDomainsLastRunV1';
+export const AUTO_FOLLOW_WINDOW_MS = 30 * 24 * 60 * 60_000;
+export const AUTO_FOLLOW_MIN_VISITS = 8;
+export const AUTO_FOLLOW_MIN_DWELL_MS = 3 * 60_000;
+export const AUTO_FOLLOW_MAX_DOMAINS = 3;
+export const AUTO_FOLLOW_RUN_INTERVAL_MS = 6 * 60 * 60_000;
+export const AUTO_FOLLOW_FAILURE_RETRY_MS = 24 * 60 * 60_000;
+
 export const DEFAULT_FOLLOWING_INTERVAL_MINUTES = 60;
 export const DEFAULT_FEED_INTERVAL_MINUTES = 60;
 export const DEFAULT_SOURCE_RETRY_MS = 10 * 60_000;

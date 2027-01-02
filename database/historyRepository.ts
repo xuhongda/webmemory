@@ -24,6 +24,22 @@ export type NormalizedHistoryInput = Required<
 
 const LOCAL_DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
+export interface DomainVisitCandidate {
+  url: string;
+  title: string;
+  visitCount: number;
+  dwellMs: number;
+  lastVisitTime: number;
+}
+
+export interface DomainVisitStats {
+  domain: string;
+  visits: number;
+  dwellMs: number;
+  lastVisitTime: number;
+  candidates: DomainVisitCandidate[];
+}
+
 function normalizeDwellFields(
   input: Pick<HistoryInput, 'totalDwellMs' | 'dailyDwellMs' | 'activeDays' | 'lastDwellDay'>,
 ): Pick<HistoryInput, 'totalDwellMs' | 'dailyDwellMs' | 'activeDays' | 'lastDwellDay'> {
@@ -314,6 +330,76 @@ export class HistoryRepository {
     return Array.from(counts.entries())
       .map(([domain, count]) => ({ domain, count }))
       .sort((a, b) => b.count - a.count || a.domain.localeCompare(b.domain))
+      .slice(0, limit);
+  }
+
+  /** 高频站点统计：访问次数与停留时长按 URL 汇总，并保留每个域名最可能作为栏目页的候选 URL。 */
+  async getFrequentDomains(
+    sinceTs: number,
+    options: { limit?: number; minVisits?: number; minDwellMs?: number; candidateLimit?: number } = {},
+  ): Promise<DomainVisitStats[]> {
+    const limit = options.limit ?? 12;
+    const minVisits = options.minVisits ?? 8;
+    const minDwellMs = options.minDwellMs ?? 3 * 60_000;
+    const candidateLimit = options.candidateLimit ?? 8;
+
+    interface MutableDomainStats extends DomainVisitStats {
+      candidates: DomainVisitCandidate[];
+    }
+    const domains = new Map<string, MutableDomainStats>();
+
+    await this.table.where('lastVisitTime').aboveOrEqual(sinceTs).each((record) => {
+      if (!record.domain || !isSupportedWebUrl(record.url)) return;
+      const domain = record.domain.toLowerCase();
+      const visitCount = Number.isFinite(record.visitCount) && record.visitCount > 0
+        ? Math.round(record.visitCount)
+        : 1;
+      const rawDwellMs = record.totalDwellMs ?? 0;
+      const dwellMs = Number.isFinite(rawDwellMs) && rawDwellMs > 0
+        ? Math.round(rawDwellMs)
+        : 0;
+
+      let entry = domains.get(domain);
+      if (!entry) {
+        entry = {
+          domain,
+          visits: 0,
+          dwellMs: 0,
+          lastVisitTime: 0,
+          candidates: [],
+        };
+        domains.set(domain, entry);
+      }
+
+      entry.visits += visitCount;
+      entry.dwellMs += dwellMs;
+      entry.lastVisitTime = Math.max(entry.lastVisitTime, record.lastVisitTime ?? 0);
+      entry.candidates.push({
+        url: record.url,
+        title: record.title || record.url,
+        visitCount,
+        dwellMs,
+        lastVisitTime: record.lastVisitTime ?? 0,
+      });
+    });
+
+    return Array.from(domains.values())
+      .filter((entry) => entry.visits >= minVisits && entry.dwellMs >= minDwellMs)
+      .map((entry) => ({
+        ...entry,
+        candidates: entry.candidates
+          .sort((a, b) => {
+            const scoreA = a.visitCount * 10 + a.dwellMs / 60_000 + a.lastVisitTime / 86_400_000;
+            const scoreB = b.visitCount * 10 + b.dwellMs / 60_000 + b.lastVisitTime / 86_400_000;
+            return scoreB - scoreA;
+          })
+          .slice(0, candidateLimit),
+      }))
+      .sort((a, b) => {
+        const scoreA = a.visits * 10 + a.dwellMs / 60_000 + a.lastVisitTime / 86_400_000;
+        const scoreB = b.visits * 10 + b.dwellMs / 60_000 + b.lastVisitTime / 86_400_000;
+        return scoreB - scoreA || a.domain.localeCompare(b.domain);
+      })
       .slice(0, limit);
   }
 

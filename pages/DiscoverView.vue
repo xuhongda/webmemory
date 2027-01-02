@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
-import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, ChevronDown, Compass } from 'lucide-vue-next';
+import { useRoute, useRouter } from 'vue-router';
+import { ChevronDown, Compass } from 'lucide-vue-next';
 import { discoveryService } from '../services/discoveryService';
 import { followingService } from '../services/followingService';
 import { requestCrawlPermissions } from '../services/permissionService';
@@ -101,19 +101,12 @@ onMounted(loadSummary);
 </script>
 
 <template>
-  <div class="discover-shell space-y-6">
-    <header class="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 class="page-title !text-[24px]">{{ t('disc.title') }}</h1>
-        <p class="mt-1.5 text-[13px] leading-[1.7] text-[#5B6573]">{{ t('disc.subtitle') }}</p>
-      </div>
-      <RouterLink to="/dashboard" class="btn-secondary">
-        <ArrowLeft class="h-3.5 w-3.5" :stroke-width="1.75" />
-        {{ t('disc.backToDash') }}
-      </RouterLink>
+  <div class="discover-shell">
+    <header class="discover-page-head">
+      <h1 class="page-title !text-[22px]">{{ t('disc.title') }}</h1>
     </header>
 
-    <div v-if="!hasPermission" class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#F7F8FA] px-4 py-3">
+    <div v-if="!hasPermission" class="discover-permission-banner flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#F7F8FA] px-4 py-3">
       <div class="flex min-w-0 flex-1 items-start gap-2.5">
         <Compass class="mt-0.5 h-4 w-4 shrink-0 text-[#5B6573]" :stroke-width="1.8" />
         <p class="min-w-0 text-[12.5px] leading-[1.7] text-[#5B6573]">
@@ -126,34 +119,40 @@ onMounted(loadSummary);
       </button>
     </div>
 
-    <div class="flex max-w-full items-center gap-1 overflow-x-auto border-b border-[#E6EAF1]" role="tablist" :aria-label="t('disc.tabsAria')">
-      <button
-        role="tab"
-        :aria-selected="activeTab === 'discover'"
-        class="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-medium transition-colors"
-        :class="activeTab === 'discover' ? 'border-[#3568D4] text-[#202733]' : 'border-transparent text-[#5B6573] hover:text-[#202733]'"
-        @click="switchTab('discover')"
-      >
-        {{ t('disc.tabRecommend') }}
-      </button>
-      <button
-        role="tab"
-        :aria-selected="activeTab === 'following'"
-        class="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-medium transition-colors"
-        :class="activeTab === 'following' ? 'border-[#3568D4] text-[#202733]' : 'border-transparent text-[#5B6573] hover:text-[#202733]'"
-        @click="switchTab('following')"
-      >
-        {{ t('disc.tabFollowing') }}
-        <span
-          v-if="unreadCount > 0"
-          class="rounded-full px-1.5 py-0.5 text-[11px] leading-none"
-          :class="activeTab === 'following' ? 'bg-[#F2F4F7] text-[#2856B8]' : 'bg-[#E4EAF3] text-[#2856B8]'"
-        >{{ unreadCount }}</span>
-      </button>
+    <div class="discover-topbar" :class="{ 'is-following': activeTab === 'following' }">
+      <div class="discover-tabs flex max-w-full items-center gap-1 overflow-x-auto" role="tablist" :aria-label="t('disc.tabsAria')">
+        <button
+          role="tab"
+          :aria-selected="activeTab === 'discover'"
+          class="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-medium transition-colors"
+          :class="activeTab === 'discover' ? 'border-[#3568D4] text-[#202733]' : 'border-transparent text-[#5B6573] hover:text-[#202733]'"
+          @click="switchTab('discover')"
+        >
+          {{ t('disc.tabRecommend') }}
+        </button>
+        <button
+          role="tab"
+          :aria-selected="activeTab === 'following'"
+          class="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-medium transition-colors"
+          :class="activeTab === 'following' ? 'border-[#3568D4] text-[#202733]' : 'border-transparent text-[#5B6573] hover:text-[#202733]'"
+          @click="switchTab('following')"
+        >
+          {{ t('disc.tabFollowing') }}
+          <span
+            v-if="unreadCount > 0"
+            class="rounded-full px-1.5 py-0.5 text-[11px] leading-none"
+            :class="activeTab === 'following' ? 'bg-[#F2F4F7] text-[#2856B8]' : 'bg-[#E4EAF3] text-[#2856B8]'"
+          >{{ unreadCount }}</span>
+        </button>
+      </div>
+      <DiscoverInterests
+        v-if="activeTab === 'discover'"
+        class="discover-interest-slot"
+        @changed="handlePreferencesChanged"
+      />
     </div>
 
-    <div v-if="activeTab === 'discover'" class="space-y-5">
-      <DiscoverInterests @changed="handlePreferencesChanged" />
+    <div v-if="activeTab === 'discover'" class="discover-content">
       <DiscoverySection
         :has-permission="hasPermission"
         :refresh-key="discoveryRefreshKey"
@@ -162,10 +161,10 @@ onMounted(loadSummary);
         @open-following="switchTab('following')"
       />
 
-      <section class="rounded-[12px] border border-[#E6EAF1] bg-white">
+      <section class="discover-preferences-card rounded-[12px] border border-[#E6EAF1] bg-white">
         <button
           type="button"
-          class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+          class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
           :aria-expanded="showPreferences"
           aria-controls="discover-preferences-panel"
           data-action="toggle-discover-preferences"
@@ -177,7 +176,7 @@ onMounted(loadSummary);
           </span>
           <ChevronDown class="h-4 w-4 shrink-0 text-[#8A94A6] transition-transform" :class="{ 'rotate-180': showPreferences }" />
         </button>
-        <div v-if="showPreferences" id="discover-preferences-panel" class="border-t border-[#E6EAF1] px-5 pb-5 pt-4">
+        <div v-if="showPreferences" id="discover-preferences-panel" class="border-t border-[#E6EAF1] px-4 pb-4 pt-3">
           <DiscoverPreferences @changed="handlePreferencesChanged" />
         </div>
       </section>

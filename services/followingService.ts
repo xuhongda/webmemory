@@ -1,19 +1,29 @@
 import type {
+  AutoFollowResult,
   FeedRecord,
   FollowItemKind,
   FollowingAddResult,
   FollowingItem,
   FollowingOverview,
   TrackedPageRecord,
+  TrackedPageSourceType,
 } from '../types';
 import { DiscoveryRepository } from '../database/discoveryRepository';
+import { HistoryRepository, type DomainVisitStats } from '../database/historyRepository';
 import { SettingsRepository } from '../database/settingsRepository';
 import { database, type WebMemoryDatabase } from '../database/db';
 import { TrackingService, type TrackChangeNotifier } from './trackingService';
-import { DiscoveryService } from './discoveryService';
+import { DiscoveryService, isLowSignalFollowDomain } from './discoveryService';
 import { hasCrawlPermissions } from './permissionService';
 import { crawlFeed, discoverAndVerifyFeeds, type FetchedFeed } from '../collectors/webCrawler';
 import {
+  AUTO_FOLLOW_FAILURE_RETRY_MS,
+  AUTO_FOLLOW_LAST_RUN_KEY,
+  AUTO_FOLLOW_MAX_DOMAINS,
+  AUTO_FOLLOW_MIN_DWELL_MS,
+  AUTO_FOLLOW_MIN_VISITS,
+  AUTO_FOLLOW_RUN_INTERVAL_MS,
+  AUTO_FOLLOW_WINDOW_MS,
   DEFAULT_FEED_INTERVAL_MINUTES,
   DEFAULT_FOLLOWING_INTERVAL_MINUTES,
   FOLLOWING_INTERVAL_KEY,
@@ -109,14 +119,57 @@ function isSectionLikeUrl(rawUrl: string): boolean {
   return SECTION_PATH_PATTERN.test(path);
 }
 
+function cleanFollowUrl(rawUrl: string): string {
+  try {
+    const url = new URL(rawUrl);
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+/** 优先监控栏目/首页，而不是某一篇具体文章；只有文章页证据时回退到站点根路径。 */
+export function chooseFrequentFollowUrl(domain: DomainVisitStats): string | null {
+  const supported = domain.candidates.filter((candidate) => isSupportedWebUrl(candidate.url));
+  if (supported.length === 0) {
+    return isSupportedWebUrl(`https://${domain.domain}/`) ? `https://${domain.domain}/` : null;
+  }
+
+  const root = supported.find((candidate) => {
+    try {
+      const url = new URL(candidate.url);
+      return url.pathname === '/' || url.pathname === '';
+    } catch {
+      return false;
+    }
+  });
+  if (root) return cleanFollowUrl(root.url);
+
+  const sections = supported.filter((candidate) => isSectionLikeUrl(candidate.url));
+  if (sections.length > 0) {
+    const best = sections.reduce((current, candidate) => {
+      const score = (item: typeof candidate) =>
+        item.visitCount * 10 + item.dwellMs / 60_000 + item.lastVisitTime / 86_400_000;
+      return score(candidate) > score(current) ? candidate : current;
+    }, sections[0]!);
+    return cleanFollowUrl(best.url);
+  }
+
+  // 只有具体文章页证据时，也优先监控站点根路径；单篇文章通常不会持续更新。
+  return `https://${domain.domain}/`;
+}
+
 export class FollowingService {
   readonly repository: DiscoveryRepository;
+  readonly historyRepository: HistoryRepository;
   readonly tracking: TrackingService;
   readonly discovery: DiscoveryService;
   private readonly settingsRepository: SettingsRepository;
 
   constructor(private readonly db: WebMemoryDatabase = database) {
     this.repository = new DiscoveryRepository(db);
+    this.historyRepository = new HistoryRepository(db);
     this.tracking = new TrackingService(db);
     this.discovery = new DiscoveryService(db);
     this.settingsRepository = new SettingsRepository(db);
@@ -265,8 +318,16 @@ export class FollowingService {
     return Math.max(5, Math.min(10_080, Math.round(Number.isFinite(raw) ? raw : DEFAULT_FOLLOWING_INTERVAL_MINUTES)));
   }
 
-  async addFollow(rawUrl: string): Promise<FollowingAddResult> {
+  async addFollow(
+    rawUrl: string,
+    options: {
+      sourceType?: TrackedPageSourceType;
+      /** 自动发现时，首次抓取失败的网页不保留错误项，避免高频站点失败后塞满关注列表。 */
+      persistFailedPage?: boolean;
+    } = {},
+  ): Promise<FollowingAddResult> {
     const trimmed = rawUrl.trim();
+    const sourceType = options.sourceType ?? 'custom';
     if (!isSupportedWebUrl(trimmed)) throw new Error('请输入有效的 http:// 或 https:// 网页地址。');
     assertSafePublicHttpUrl(trimmed);
     if (!(await hasCrawlPermissions())) {
@@ -279,7 +340,9 @@ export class FollowingService {
       const saved = await this.saveFeed(fetched, {
         siteUrl: github.siteUrl,
         preferredTitle: github.suggestedTitle,
+        sourceType,
       });
+      await this.rememberFollowDecision(saved.domain, saved.url, 'feed', sourceType);
       return {
         kind: 'feed',
         id: saved.id!,
@@ -292,7 +355,11 @@ export class FollowingService {
 
     if (isFeedLikeUrl(trimmed)) {
       const fetched = await crawlFeed(trimmed);
-      const saved = await this.saveFeed(fetched, { siteUrl: new URL(trimmed).origin });
+      const saved = await this.saveFeed(fetched, {
+        siteUrl: new URL(trimmed).origin,
+        sourceType,
+      });
+      await this.rememberFollowDecision(saved.domain, saved.url, 'feed', sourceType);
       return {
         kind: 'feed',
         id: saved.id!,
@@ -307,7 +374,11 @@ export class FollowingService {
       const verified = await discoverAndVerifyFeeds(trimmed).catch(() => []);
       if (verified.length > 0) {
         const fetched = verified[0]!;
-        const saved = await this.saveFeed(fetched, { siteUrl: new URL(trimmed).origin });
+        const saved = await this.saveFeed(fetched, {
+          siteUrl: new URL(trimmed).origin,
+          sourceType,
+        });
+        await this.rememberFollowDecision(saved.domain, saved.url, 'feed', sourceType);
         return {
           kind: 'feed',
           id: saved.id!,
@@ -320,7 +391,13 @@ export class FollowingService {
     }
 
     const interval = await this.getDefaultInterval();
-    const page = await this.tracking.addTrackedPage(trimmed, interval);
+    const page = await this.tracking.addTrackedPage(trimmed, interval, sourceType);
+    if (options.persistFailedPage === false && page.lastStatus === 'error' && page.id !== undefined) {
+      const error = page.lastError || '页面暂时无法访问';
+      await this.tracking.removeTrackedPage(page.id).catch(() => undefined);
+      throw new Error(error);
+    }
+    await this.rememberFollowDecision(page.domain, page.url, 'page', sourceType);
     return {
       kind: 'page',
       id: page.id!,
@@ -332,9 +409,23 @@ export class FollowingService {
     };
   }
 
+  private async rememberFollowDecision(
+    domain: string,
+    url: string,
+    kind: FollowItemKind,
+    sourceType: TrackedPageSourceType,
+  ): Promise<void> {
+    await this.discovery.recordAutoSourceDecision(domain, {
+      status: 'added',
+      url,
+      kind,
+      manual: sourceType === 'custom',
+    }).catch(() => undefined);
+  }
+
   private async saveFeed(
     fetched: FetchedFeed,
-    options: { siteUrl: string; preferredTitle?: string },
+    options: { siteUrl: string; preferredTitle?: string; sourceType?: TrackedPageSourceType },
   ): Promise<FeedRecord> {
     const now = Date.now();
     const saved = await this.repository.upsertFeed({
@@ -342,7 +433,7 @@ export class FollowingService {
       siteUrl: options.siteUrl,
       title: options.preferredTitle || fetched.title || getDomainFromUrl(fetched.url),
       domain: getDomainFromUrl(fetched.url),
-      sourceType: 'custom',
+      sourceType: options.sourceType === 'auto' ? 'auto' : 'custom',
       enabled: true,
       intervalMinutes: DEFAULT_FEED_INTERVAL_MINUTES,
       lastFetchedAt: now,
@@ -354,6 +445,106 @@ export class FollowingService {
       await this.discovery.setEnabled(true);
     }
     return saved;
+  }
+
+  /**
+   * 根据近 30 天的高频浏览自动建立关注：有 RSS 就订阅，没有就监控稳定的栏目/首页。
+   * 全局最多每 6 小时跑一次；单域名失败 24 小时后重试，用户删除后不会自动复活。
+   */
+  async autoFollowFrequentSites(options: { force?: boolean } = {}): Promise<AutoFollowResult> {
+    const result: AutoFollowResult = {
+      scannedDomains: 0,
+      candidateDomains: 0,
+      added: 0,
+      feeds: 0,
+      pages: 0,
+      skipped: 0,
+    };
+
+    if (!(await hasCrawlPermissions())) return result;
+    if (!(await this.discovery.getAutoDiscoveryEnabled())) return result;
+
+    const now = Date.now();
+    if (!options.force) {
+      const lastRun = await this.settingsRepository.getValue<number>(AUTO_FOLLOW_LAST_RUN_KEY, 0);
+      if (now - lastRun < AUTO_FOLLOW_RUN_INTERVAL_MS) return result;
+    }
+    await this.settingsRepository.setValue(AUTO_FOLLOW_LAST_RUN_KEY, now);
+
+    const [domainStats, feeds, pages, decisions] = await Promise.all([
+      this.historyRepository.getFrequentDomains(now - AUTO_FOLLOW_WINDOW_MS, {
+        limit: 12,
+        minVisits: AUTO_FOLLOW_MIN_VISITS,
+        minDwellMs: AUTO_FOLLOW_MIN_DWELL_MS,
+      }),
+      this.repository.listFeeds(),
+      this.repository.listTrackedPages(),
+      this.discovery.getAutoSourceDecisions(),
+    ]);
+
+    result.scannedDomains = domainStats.length;
+    const existingDomains = new Set(
+      [...feeds, ...pages]
+        .map((item) => item.domain.trim().toLowerCase())
+        .filter(Boolean),
+    );
+
+    const candidates: DomainVisitStats[] = [];
+    for (const stat of domainStats) {
+      const domain = stat.domain.trim().toLowerCase();
+      const decision = decisions[domain];
+      const failedAndCooling =
+        decision?.status === 'failed' &&
+        typeof decision.nextAttemptAt === 'number' &&
+        now < decision.nextAttemptAt;
+
+      if (
+        isLowSignalFollowDomain(domain) ||
+        existingDomains.has(domain) ||
+        decision?.status === 'dismissed' ||
+        failedAndCooling
+      ) {
+        result.skipped += 1;
+        continue;
+      }
+
+      candidates.push(stat);
+      if (candidates.length >= AUTO_FOLLOW_MAX_DOMAINS) break;
+    }
+
+    result.candidateDomains = candidates.length;
+    for (const stat of candidates) {
+      const domain = stat.domain.trim().toLowerCase();
+      const url = chooseFrequentFollowUrl(stat);
+      if (!url) {
+        result.skipped += 1;
+        continue;
+      }
+
+      try {
+        const added = await this.addFollow(url, {
+          sourceType: 'auto',
+          persistFailedPage: false,
+        });
+        result.added += 1;
+        if (added.kind === 'feed') result.feeds += 1;
+        else result.pages += 1;
+        await this.discovery.recordAutoSourceDecision(domain, {
+          status: 'added',
+          url: added.url,
+          kind: added.kind,
+        });
+      } catch (error) {
+        result.skipped += 1;
+        await this.discovery.recordAutoSourceDecision(domain, {
+          status: 'failed',
+          url,
+          nextAttemptAt: Date.now() + AUTO_FOLLOW_FAILURE_RETRY_MS,
+        }).catch(() => undefined);
+      }
+    }
+
+    return result;
   }
 
   async setEnabled(kind: FollowItemKind, id: number, enabled: boolean): Promise<void> {
@@ -372,8 +563,18 @@ export class FollowingService {
   }
 
   async remove(kind: FollowItemKind, id: number): Promise<void> {
-    if (kind === 'page') await this.tracking.removeTrackedPage(id);
-    else await this.discovery.deleteFeed(id);
+    let domain: string | undefined;
+    if (kind === 'page') {
+      domain = (await this.repository.getTrackedPage(id))?.domain;
+      await this.tracking.removeTrackedPage(id);
+    } else {
+      domain = (await this.repository.getFeed(id))?.domain;
+      await this.discovery.deleteFeed(id);
+    }
+    // 用户显式删除后，不再因为高频访问自动把同一站点加回来；手动添加会清除该决策。
+    if (domain) {
+      await this.discovery.dismissAutoSource(domain, kind).catch(() => undefined);
+    }
   }
 
   checkPageNow(id: number, notifier?: TrackChangeNotifier) {

@@ -211,7 +211,7 @@ onBeforeUnmount(() => {
             <Copy v-else class="h-3.5 w-3.5" />
             {{ copied ? t('shareQr.copiedShort') : t('shareQr.copy') }}
           </button>
-          <button class="btn-primary !py-1.5 !text-xs" @click="emit('close')">{{ t('common.close') }}</button>
+          <button class="btn-secondary !py-1.5 !text-xs" @click="emit('close')">{{ t('common.close') }}</button>
         </div>
       </div>
     </div>

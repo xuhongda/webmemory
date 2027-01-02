@@ -1,4 +1,5 @@
 import type {
+  AutoSourceDomainDecision,
   DiscoverPreferences,
   DiscoverViewMode,
   DiscoveryOverview,
@@ -38,6 +39,7 @@ import {
   discoverAndVerifyFeeds,
   crawlFeed,
   isTransientSearchError,
+  type FetchedFeed,
   type WebSearchOutcome,
 } from '../collectors/webCrawler';
 import { hasCrawlPermissions } from './permissionService';
@@ -48,8 +50,13 @@ import type { ProfileConfidenceStats } from '../analysis/profileConfidence';
 import type { Consumption } from '../analysis/consumption';
 import {
   AUTO_DISCOVERY_ENABLED_KEY,
+  AUTO_FOLLOW_MIN_DWELL_MS,
+  AUTO_FOLLOW_MIN_VISITS,
+  AUTO_FOLLOW_WINDOW_MS,
   AUTO_REFRESH_INTERVAL_MS,
+  AUTO_SOURCE_DECISIONS_KEY,
   DEFAULT_DISCOVERY_SOURCES,
+  type DefaultDiscoverySource,
   DEFAULT_FEED_INTERVAL_MINUTES,
   DEFAULT_FOLLOWING_INTERVAL_MINUTES,
   DEFAULT_SOURCE_RETRY_MS,
@@ -83,6 +90,16 @@ import {
 } from '../utils/searchEngines';
 
 const LOW_FEED_DOMAIN_PATTERN = /(^|\.)(google\.[a-z.]+|bing\.com|baidu\.com|duckduckgo\.com|so\.com|sogou\.com)$/i;
+
+/** 搜索结果页、登录型平台等不适合自动建立网页/订阅监控的域名。 */
+export function isLowSignalFollowDomain(domain: string): boolean {
+  const normalized = domain.trim().toLowerCase().replace(/\.$/, '');
+  return LOW_FEED_DOMAIN_PATTERN.test(normalized) || isKnownNoFeedPlatformDomain(normalized);
+}
+
+const SOURCE_DISCOVERY_TIMEOUT_MS = 6_000;
+const FEED_FETCH_TIMEOUT_MS = 8_000;
+const FIRST_RUN_BUILTIN_SOURCE_LIMIT = 8;
 /** 推荐池深度：够翻三四批，又不至于把低频内容也塞进来。 */
 const FEED_POOL_LIMIT = RANKING_PROFILE.pool.limit;
 /** 单域名放宽的硬顶：再少源也不让同一个站铺满整条信息流。 */
@@ -116,6 +133,40 @@ function cleanStringList(value: unknown, maxItems: number, maxLength: number): s
     if (result.length >= maxItems) break;
   }
   return result;
+}
+
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const runnerCount = Math.max(1, Math.min(concurrency, items.length));
+  await Promise.all(
+    Array.from({ length: runnerCount }, async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex;
+        nextIndex += 1;
+        results[index] = await worker(items[index]!, index);
+      }
+    }),
+  );
+  return results;
+}
+
+export type DiscoveryRefreshStage = 'sources' | 'articles' | 'ranking';
+
+export interface DiscoveryRefreshProgress {
+  stage: DiscoveryRefreshStage;
+  done: number;
+  total: number;
+}
+
+interface DiscoveryRefreshOptions {
+  discoverSources?: boolean;
+  force?: boolean;
+  onProgress?: (progress: DiscoveryRefreshProgress) => void;
 }
 
 interface SearchAttempt {
@@ -169,6 +220,8 @@ export class DiscoveryService {
   private readonly affinityRepository: AffinityRepository;
   private readonly hotSource: HotSourceService;
   private readonly exposureSource: ExposureService;
+  /** 首跑探测订阅源时已经拉过的 RSS，正式入库后直接复用，避免同一批源请求两次。 */
+  private readonly prefetchedFeeds = new Map<string, FetchedFeed>();
 
   constructor(private readonly db: WebMemoryDatabase = database) {
     this.repository = new DiscoveryRepository(db);
@@ -525,7 +578,10 @@ export class DiscoveryService {
    * 用户不需要先点「刷新发现」；失败后 10 分钟内不重复打网络。
    */
   async bootstrapIfEmpty(
-    options: { ignoreCooldown?: boolean } = {},
+    options: {
+      ignoreCooldown?: boolean;
+      onProgress?: (progress: DiscoveryRefreshProgress) => void;
+    } = {},
   ): Promise<{ ran: boolean; feedsChecked: number; saved: number; feedCount: number }> {
     if (!(await hasCrawlPermissions())) return { ran: false, feedsChecked: 0, saved: 0, feedCount: 0 };
     const stored = await this.repository.listStoredRecommendations();
@@ -537,9 +593,13 @@ export class DiscoveryService {
     await this.settingsRepository.setValue(LAST_BOOTSTRAP_KEY, Date.now());
     const feeds = await this.repository.listFeeds();
     try {
-      const result = await this.refreshFeedsAndScore(8, { discoverSources: feeds.length === 0 });
+      const result = await this.refreshFeedsAndScore(8, {
+        discoverSources: feeds.length === 0,
+        onProgress: options.onProgress,
+      });
       return { ran: true, feedsChecked: result.feedsChecked, saved: result.scoredSaved, feedCount: feeds.length };
     } catch {
+      this.prefetchedFeeds.clear();
       return { ran: true, feedsChecked: 0, saved: 0, feedCount: feeds.length };
     }
   }
@@ -583,18 +643,52 @@ export class DiscoveryService {
     await this.repository.deleteFeed(id);
   }
 
-  async discoverAutoFeeds(maxSites = 5): Promise<number> {
-    const profile = await this.buildProfile();
-    const existingFeeds = await this.repository.listFeeds();
-    const coveredDomains = new Set(existingFeeds.map((f) => f.domain));
-    const triedMap = await this.settingsRepository.getValue<Record<string, number>>(TRIED_DOMAINS_KEY, {});
+  async discoverAutoFeeds(
+    maxSites = 5,
+    options: {
+      concurrency?: number;
+      fallbackToBuiltin?: boolean;
+      persistTried?: boolean;
+      triedMap?: Record<string, number>;
+      profile?: InterestProfile;
+      existingFeeds?: FeedRecord[];
+    } = {},
+  ): Promise<number> {
     const now = Date.now();
+    const [profile, existingFeeds, triedMap, decisions, frequentDomains] = await Promise.all([
+      options.profile ?? this.buildProfile(),
+      options.existingFeeds ?? this.repository.listFeeds(),
+      options.triedMap ??
+        this.settingsRepository.getValue<Record<string, number>>(TRIED_DOMAINS_KEY, {}),
+      this.getAutoSourceDecisions(),
+      this.historyRepository
+        .getFrequentDomains(now - AUTO_FOLLOW_WINDOW_MS, {
+          limit: 12,
+          minVisits: AUTO_FOLLOW_MIN_VISITS,
+          minDwellMs: AUTO_FOLLOW_MIN_DWELL_MS,
+        })
+        .catch(() => []),
+    ]);
+    const coveredDomains = new Set(existingFeeds.map((f) => f.domain));
 
-    const candidateDomains = Object.entries(profile.preferredDomains)
-      .sort((a, b) => b[1] - a[1])
+    // 主题画像提供长期兴趣权重；原始高频访问保证主题分析尚未重建时，常看站点也能被发现。
+    const domainScores = new Map<string, number>();
+    for (const [domain, score] of Object.entries(profile.preferredDomains)) {
+      domainScores.set(domain, score);
+    }
+    for (const stat of frequentDomains) {
+      const rawVisitScore = stat.visits / 10 + stat.dwellMs / 3_600_000;
+      domainScores.set(
+        stat.domain,
+        (domainScores.get(stat.domain) ?? 0) + rawVisitScore,
+      );
+    }
+
+    const candidateDomains = Array.from(domainScores.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([domain]) => domain)
-      .filter((domain) => !LOW_FEED_DOMAIN_PATTERN.test(domain))
-      .filter((domain) => !isKnownNoFeedPlatformDomain(domain))
+      .filter((domain) => !isLowSignalFollowDomain(domain))
+      .filter((domain) => decisions[domain]?.status !== 'dismissed')
       .filter((domain) => {
         if (coveredDomains.has(domain)) return false;
         const triedAt = triedMap[domain] ?? 0;
@@ -603,17 +697,21 @@ export class DiscoveryService {
       .slice(0, maxSites);
 
     let added = 0;
-    for (const domain of candidateDomains) {
+    await mapWithConcurrency(candidateDomains, options.concurrency ?? 3, async (domain) => {
       triedMap[domain] = now;
       let verified: Awaited<ReturnType<typeof discoverAndVerifyFeeds>> = [];
       try {
-        verified = await discoverAndVerifyFeeds(`https://${domain}/`);
+        verified = await discoverAndVerifyFeeds(`https://${domain}/`, {
+          timeoutMs: SOURCE_DISCOVERY_TIMEOUT_MS,
+        });
       } catch {
         verified = [];
       }
       if (verified.length === 0) {
         try {
-          verified = await discoverAndVerifyFeeds(`http://${domain}/`);
+          verified = await discoverAndVerifyFeeds(`http://${domain}/`, {
+            timeoutMs: SOURCE_DISCOVERY_TIMEOUT_MS,
+          });
         } catch {
           verified = [];
         }
@@ -636,39 +734,102 @@ export class DiscoveryService {
         coveredDomains.add(domain);
         added += 1;
       }
-    }
+    });
 
-    if (existingFeeds.length === 0 && added === 0) {
+    if (
+      existingFeeds.length === 0 &&
+      added === 0 &&
+      options.fallbackToBuiltin !== false
+    ) {
       added += await this.seedDefaultFeeds(now, triedMap, profile);
     }
 
-    await this.settingsRepository.setValue(TRIED_DOMAINS_KEY, triedMap);
+    if (options.persistTried !== false) {
+      await this.settingsRepository.setValue(TRIED_DOMAINS_KEY, triedMap);
+    }
     return added;
   }
 
-  private async seedDefaultFeeds(now: number, triedMap: Record<string, number>, profile: InterestProfile): Promise<number> {
+  /** 首跑时，常看站点探测和内置来源种子并行；两者共用同一份已尝试域名记录。 */
+  private async discoverFirstRunSources(now: number): Promise<number> {
+    const [profile, existingFeeds, triedMap] = await Promise.all([
+      this.buildProfile(),
+      this.repository.listFeeds(),
+      this.settingsRepository.getValue<Record<string, number>>(TRIED_DOMAINS_KEY, {}),
+    ]);
+
+    const shouldFetchBuiltins = existingFeeds.length === 0;
+    const [autoAdded, builtinResults] = await Promise.all([
+      this.discoverAutoFeeds(3, {
+        concurrency: 3,
+        fallbackToBuiltin: false,
+        persistTried: false,
+        triedMap,
+        profile,
+        existingFeeds,
+      }),
+      shouldFetchBuiltins
+        ? this.fetchDefaultFeedCandidates(now, triedMap, profile, FIRST_RUN_BUILTIN_SOURCE_LIMIT)
+        : Promise.resolve([]),
+    ]);
+
+    // 保留原策略：常看站点能找到源时，不把通用内置源也铺进来。
+    const builtinAdded = autoAdded === 0
+      ? await this.saveDefaultFeedCandidates(triedMap, builtinResults)
+      : 0;
+
+    await this.settingsRepository.setValue(TRIED_DOMAINS_KEY, triedMap);
+    return autoAdded + builtinAdded;
+  }
+
+  private async seedDefaultFeeds(
+    now: number,
+    triedMap: Record<string, number>,
+    profile: InterestProfile,
+    limit = 10,
+    concurrency = 6,
+  ): Promise<number> {
+    const results = await this.fetchDefaultFeedCandidates(now, triedMap, profile, limit, concurrency);
+    return this.saveDefaultFeedCandidates(triedMap, results);
+  }
+
+  private async fetchDefaultFeedCandidates(
+    now: number,
+    triedMap: Record<string, number>,
+    profile: InterestProfile,
+    limit: number,
+    concurrency = 6,
+  ): Promise<Array<{ source: DefaultDiscoverySource; feed: FetchedFeed | null }>> {
+    const decisions = await this.getAutoSourceDecisions();
     const fresh = DEFAULT_DISCOVERY_SOURCES.filter((source) => {
+      const domain = getDomainFromUrl(source.url);
+      if (decisions[domain]?.status === 'dismissed') return false;
       const triedAt = triedMap[source.url] ?? 0;
       return now - triedAt > DEFAULT_SOURCE_RETRY_MS;
     });
     // 按用户自己的兴趣画像挑源（关心的题材优先、题材家族尽量铺开），而不是所有人同一份清单。
-    const candidates = selectSeedSources(profile, fresh, 10);
+    const candidates = selectSeedSources(profile, fresh, limit);
+    return mapWithConcurrency(candidates, concurrency, async (source) => {
+      try {
+        const feed = await crawlFeed(source.url, { timeoutMs: FEED_FETCH_TIMEOUT_MS });
+        return { source, feed };
+      } catch {
+        return { source, feed: null };
+      }
+    });
+  }
+
+  private async saveDefaultFeedCandidates(
+    triedMap: Record<string, number>,
+    results: ReadonlyArray<{ source: DefaultDiscoverySource; feed: FetchedFeed | null }>,
+  ): Promise<number> {
     let added = 0;
-    for (let i = 0; i < candidates.length; i += 4) {
-      const batch = candidates.slice(i, i + 4);
-      const outcomes = await Promise.all(
-        batch.map(async (source) => {
-          triedMap[source.url] = now;
-          try {
-            return { source, feed: await crawlFeed(source.url) };
-          } catch {
-            return null;
-          }
-        }),
-      );
-      for (const outcome of outcomes) {
-        if (!outcome) continue;
-        const { source, feed } = outcome;
+    for (const { source, feed } of results) {
+      triedMap[source.url] = Date.now();
+      if (!feed) continue;
+      this.prefetchedFeeds.set(source.url, feed);
+      this.prefetchedFeeds.set(feed.url, feed);
+      try {
         await this.repository.upsertFeed({
           url: feed.url,
           siteUrl: source.siteUrl,
@@ -677,12 +838,15 @@ export class DiscoveryService {
           sourceType: 'auto',
           enabled: true,
           intervalMinutes: DEFAULT_FEED_INTERVAL_MINUTES,
+          // 已经抓到 RSS，但推荐条目要等本轮统一打分入库；仍标记为待抓取，避免被刷新间隔跳过。
           lastFetchedAt: 0,
           lastStatus: 'never',
           lastError: '',
           itemCount: 0,
         });
         added += 1;
+      } catch {
+        // 单个内置源入库失败不影响其他来源；后续自动刷新会按重试间隔再次尝试。
       }
     }
     return added;
@@ -701,28 +865,34 @@ export class DiscoveryService {
 
   refreshFeedsAndScore(
     maxFeeds = 10,
-    options: { discoverSources?: boolean; force?: boolean } = {},
+    options: DiscoveryRefreshOptions = {},
   ): Promise<{ feedsChecked: number; feedsFailed: number; scoredSaved: number; discoveredSources: number }> {
-    const run = this.refreshQueue.then(() => this.doRefreshFeedsAndScore(maxFeeds, options));
+    const run = this.refreshQueue
+      .then(() => this.doRefreshFeedsAndScore(maxFeeds, options))
+      .finally(() => this.prefetchedFeeds.clear());
     this.refreshQueue = run.catch(() => undefined);
     return run;
   }
 
   private async doRefreshFeedsAndScore(
     maxFeeds: number,
-    options: { discoverSources?: boolean; force?: boolean },
+    options: DiscoveryRefreshOptions,
   ): Promise<{ feedsChecked: number; feedsFailed: number; scoredSaved: number; discoveredSources: number }> {
     if (!(await hasCrawlPermissions())) {
       throw new Error('请先授权网站抓取权限，才能抓取订阅源与公开网页。');
     }
+    this.prefetchedFeeds.clear();
 
+    const now = Date.now();
     let discoveredCount = 0;
     if (options.discoverSources) {
       const autoDiscoveryEnabled = await this.settingsRepository.getValue<boolean>(AUTO_DISCOVERY_ENABLED_KEY, true);
-      if (autoDiscoveryEnabled) discoveredCount = await this.discoverAutoFeeds(5);
+      if (autoDiscoveryEnabled) {
+        options.onProgress?.({ stage: 'sources', done: 0, total: 0 });
+        discoveredCount = await this.discoverFirstRunSources(now);
+      }
     }
 
-    const now = Date.now();
     const enabledFeeds = (await this.repository.listFeeds()).filter((f) => f.enabled);
     enabledFeeds.sort((a, b) => a.lastFetchedAt - b.lastFetchedAt);
     const eligibleFeeds =
@@ -738,14 +908,16 @@ export class DiscoveryService {
         : enabledFeeds;
     const targetFeeds = eligibleFeeds.slice(0, maxFeeds);
     if (options.force === false && targetFeeds.length === 0) {
+      this.prefetchedFeeds.clear();
       await this.settingsRepository.setValue(LAST_AUTO_REFRESH_KEY, now);
       return { feedsChecked: 0, feedsFailed: 0, scoredSaved: 0, discoveredSources: discoveredCount };
     }
     const candidates: Array<RawCandidateItem & { feedId?: number }> = [];
     const succeededFeedIds = new Set<number>();
     let feedsFailed = 0;
-    for (let i = 0; i < targetFeeds.length; i += 4) {
-      const batch = targetFeeds.slice(i, i + 4);
+    options.onProgress?.({ stage: 'articles', done: 0, total: targetFeeds.length });
+    for (let i = 0; i < targetFeeds.length; i += 6) {
+      const batch = targetFeeds.slice(i, i + 6);
       const results = await Promise.all(batch.map((feed) => this.fetchAndRecordFeed(feed)));
       for (let j = 0; j < batch.length; j += 1) {
         const feedId = batch[j]!.id;
@@ -757,8 +929,14 @@ export class DiscoveryService {
           feedsFailed += 1;
         }
       }
+      options.onProgress?.({
+        stage: 'articles',
+        done: Math.min(i + batch.length, targetFeeds.length),
+        total: targetFeeds.length,
+      });
     }
 
+    options.onProgress?.({ stage: 'ranking', done: 0, total: 0 });
     const profile = await this.buildProfile();
     const knownUrls = await this.buildKnownCanonicalSet();
     const scored = scoreCandidates(candidates, profile, knownUrls, now, this.contentLocale());
@@ -800,7 +978,9 @@ export class DiscoveryService {
 
   private async fetchAndRecordFeed(feed: FeedRecord): Promise<{ ok: boolean; items: RawCandidateItem[] }> {
     try {
-      const fetched = await crawlFeed(feed.url);
+      const cachedFeed = this.prefetchedFeeds.get(feed.url);
+      const fetched = cachedFeed ?? (await crawlFeed(feed.url, { timeoutMs: FEED_FETCH_TIMEOUT_MS }));
+      this.prefetchedFeeds.delete(feed.url);
       const now = Date.now();
       const externalIds = fetched.items.map((item) => makeExternalId(item.url));
       const existingCount = await this.repository.countExistingRecommendations(externalIds);
@@ -873,9 +1053,9 @@ export class DiscoveryService {
     const lastAuto = await this.settingsRepository.getValue<number>(LAST_AUTO_REFRESH_KEY, 0);
     if (Date.now() - lastAuto < AUTO_REFRESH_INTERVAL_MS) return false;
 
-    const feeds = await this.repository.listFeeds();
     try {
-      await this.refreshFeedsAndScore(4, { discoverSources: feeds.length === 0, force: false });
+      // 已有订阅源时也要继续发现新的高频域名；具体域名的 24 小时重试退避仍由 discoverAutoFeeds 控制。
+      await this.refreshFeedsAndScore(4, { discoverSources: true, force: false });
       notifyDataChanged('discovery');
       return true;
     } catch {
@@ -967,6 +1147,73 @@ export class DiscoveryService {
 
   async getEnabledSetting(): Promise<boolean> {
     return this.settingsRepository.getValue<boolean>(DISCOVERY_ENABLED_KEY, false);
+  }
+
+  async getAutoDiscoveryEnabled(): Promise<boolean> {
+    return this.settingsRepository.getValue<boolean>(AUTO_DISCOVERY_ENABLED_KEY, true);
+  }
+
+  async getAutoSourceDecisions(): Promise<Record<string, AutoSourceDomainDecision>> {
+    const raw = await this.settingsRepository.getValue<unknown>(AUTO_SOURCE_DECISIONS_KEY, {});
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const result: Record<string, AutoSourceDomainDecision> = {};
+    for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (!key || !value || typeof value !== 'object') continue;
+      const decision = value as Partial<AutoSourceDomainDecision>;
+      if (
+        decision.status !== 'added' &&
+        decision.status !== 'failed' &&
+        decision.status !== 'dismissed'
+      ) {
+        continue;
+      }
+      result[key.toLowerCase()] = {
+        domain: key.toLowerCase(),
+        status: decision.status,
+        at: Number.isFinite(decision.at) ? Number(decision.at) : Date.now(),
+        ...(typeof decision.url === 'string' ? { url: decision.url } : {}),
+        ...(decision.kind === 'feed' || decision.kind === 'page' ? { kind: decision.kind } : {}),
+        ...(Number.isFinite(decision.nextAttemptAt)
+          ? { nextAttemptAt: Number(decision.nextAttemptAt) }
+          : {}),
+        ...(decision.manual === true ? { manual: true } : {}),
+      };
+    }
+    return result;
+  }
+
+  async recordAutoSourceDecision(
+    domain: string,
+    patch: Pick<AutoSourceDomainDecision, 'status'> &
+      Partial<Omit<AutoSourceDomainDecision, 'domain' | 'at' | 'status'>>,
+  ): Promise<void> {
+    const normalized = domain.trim().toLowerCase().replace(/\.$/, '');
+    if (!normalized) return;
+    const decisions = await this.getAutoSourceDecisions();
+    const nextDecision: AutoSourceDomainDecision = {
+      ...decisions[normalized],
+      domain: normalized,
+      at: Date.now(),
+      ...patch,
+    };
+    if (patch.status === 'added' || patch.status === 'dismissed') {
+      delete nextDecision.nextAttemptAt;
+    }
+    decisions[normalized] = nextDecision;
+    await this.settingsRepository.setValue(AUTO_SOURCE_DECISIONS_KEY, decisions);
+  }
+
+  async dismissAutoSource(domain: string, kind?: AutoSourceDomainDecision['kind']): Promise<void> {
+    await this.recordAutoSourceDecision(domain, { status: 'dismissed', ...(kind ? { kind } : {}) });
+  }
+
+  async clearAutoSourceDecision(domain: string): Promise<void> {
+    const normalized = domain.trim().toLowerCase().replace(/\.$/, '');
+    if (!normalized) return;
+    const decisions = await this.getAutoSourceDecisions();
+    if (!decisions[normalized]) return;
+    delete decisions[normalized];
+    await this.settingsRepository.setValue(AUTO_SOURCE_DECISIONS_KEY, decisions);
   }
 
   async getRecommendationCount(): Promise<number> {

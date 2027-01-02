@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { ThumbsUp, EyeOff, ExternalLink, ArrowUpRight } from 'lucide-vue-next';
+import { ThumbsUp, EyeOff, ArrowUpRight } from 'lucide-vue-next';
 import type { InsightCard, InsightCardType } from '../types';
 import { insightService } from '../services/insightService';
 import { openOriginalUrl, pushToast } from '../app/state';
@@ -76,20 +76,20 @@ async function reduceRecommendation() {
     <div>
       <div class="flex items-center justify-between gap-2">
         <span class="tag-muted">{{ label }}</span>
-        <div v-if="card.urls.length" class="flex items-center gap-1.5">
+        <div v-if="card.urls.length" class="insight-actions">
           <button
-            class="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[12px] transition-colors"
-            :class="liked ? 'border-[#D5DCE7] bg-[#F2F4F7] text-[#2856B8]' : 'border-[#E6EAF1] text-[#5B6573] hover:border-[#D5DCE7] hover:bg-[#F7F8FA]'"
+            class="insight-action"
+            :class="{ 'is-active': liked }"
             :title="t('insightCard.helpful')"
             :aria-label="t('insightCard.helpful')"
             :aria-pressed="liked"
             :disabled="busy"
             @click="markHelpful"
           >
-            <ThumbsUp class="h-3 w-3" :stroke-width="1.75" />{{ t('insightCard.helpfulShort') }}
+            <ThumbsUp class="h-3.5 w-3.5" :stroke-width="1.75" />
           </button>
           <button
-            class="btn-icon !h-7 !w-7"
+            class="insight-action"
             :title="t('insightCard.reduce')"
             :aria-label="t('insightCard.reduce')"
             :disabled="busy"
@@ -100,7 +100,9 @@ async function reduceRecommendation() {
         </div>
       </div>
 
-      <h3 class="article-title mt-3">{{ card.title }}</h3>
+      <button type="button" class="insight-title article-title mt-3" @click="handlePrimary">
+        {{ card.title }}
+      </button>
       <p class="mt-2 text-[14px] leading-[1.8] text-[#5B6573]">{{ card.description }}</p>
 
       <ul v-if="card.urls.length" class="mt-3 space-y-1.5">
@@ -122,13 +124,7 @@ async function reduceRecommendation() {
         </li>
       </ul>
 
-      <p class="mt-3 text-[12px] leading-[1.6] text-[#5B6573]">{{ card.reason.replace(/^推荐依据：/, '') }}</p>
-    </div>
-
-    <div class="mt-4 flex items-center justify-end border-t border-[#EDF0F5] pt-3.5">
-      <button class="btn-soft !h-8 !text-[12px]" @click="handlePrimary">
-        {{ card.type === 'noise' ? card.actionLabel : t('insightCard.open') }} <ExternalLink class="h-3 w-3" :stroke-width="1.75" />
-      </button>
+      <p class="mt-3 text-[12px] leading-[1.6] text-[#8A94A6]">{{ card.reason.replace(/^推荐依据：/, '') }}</p>
     </div>
   </article>
 </template>

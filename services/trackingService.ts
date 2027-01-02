@@ -2,6 +2,7 @@ import type {
   PageUpdateRecord,
   QuickTrackResult,
   TrackedPageRecord,
+  TrackedPageSourceType,
   TrackCheckOutcome,
   TrackingOverview,
   UpdateDiff,
@@ -52,7 +53,11 @@ export class TrackingService {
     return { hasPermission, pages, updates, unreadCount };
   }
 
-  async addTrackedPage(rawUrl: string, intervalMinutes = 60): Promise<TrackedPageRecord> {
+  async addTrackedPage(
+    rawUrl: string,
+    intervalMinutes = 60,
+    sourceType: TrackedPageRecord['sourceType'] = 'custom',
+  ): Promise<TrackedPageRecord> {
     const trimmed = rawUrl.trim();
     assertSafePublicHttpUrl(trimmed);
     if (!(await hasCrawlPermissions())) {
@@ -77,6 +82,7 @@ export class TrackingService {
       url,
       title: snapshot?.title || trimmed,
       domain,
+      sourceType,
       intervalMinutes: boundedInterval,
       scheduleMode: 'auto',
       effectiveIntervalMinutes: boundedInterval,

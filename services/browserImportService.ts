@@ -4,8 +4,8 @@ import { notifyDataChanged } from '../utils/events';
 
 const collector = createHistoryCollector(createChromeHistorySource(), historyService);
 
-export async function importBrowserHistory(days: number | null, options: ImportOptions = {}): Promise<CollectSummary> {
-  const result = await collector.importBrowserHistory({ days, onProgress: options.onProgress, signal: options.signal });
+export async function importBrowserHistory(options: ImportOptions = {}): Promise<CollectSummary> {
+  const result = await collector.importBrowserHistory({ onProgress: options.onProgress, signal: options.signal });
   if (result.added > 0 || result.updated > 0) notifyDataChanged('manual-history-import');
   return result;
 }

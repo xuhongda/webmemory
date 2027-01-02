@@ -2,7 +2,6 @@ import { defineBackground } from 'wxt/utils/define-background';
 import {
   createChromeHistorySource,
   createHistoryCollector,
-  DEFAULT_INITIAL_IMPORT_DAYS,
   type CollectSummary,
 } from '../collectors/historyCollector';
 import { createLiveVisitQueue } from '../collectors/liveCollector';
@@ -11,6 +10,7 @@ import { historyService } from '../services/historyService';
 import { insightService } from '../services/insightService';
 import { trackingService } from '../services/trackingService';
 import { discoveryService } from '../services/discoveryService';
+import { followingService } from '../services/followingService';
 import { exposureService } from '../services/exposureService';
 import {
   TRACK_PAGE_MENU_ID,
@@ -63,16 +63,16 @@ export default defineBackground(() => {
     void chrome.action.setTitle({ title: msgText('actionTitle', 'Open WebMemory') });
   };
 
-  const runSync = (mode: 'initial' | 'incremental' | 'manual', days?: number | null) =>
+  const runSync = (mode: 'initial' | 'incremental' | 'manual') =>
     runExclusive(async () => {
       try {
         let result: CollectSummary;
         if (mode === 'manual') {
-          result = await collector.importBrowserHistory({ days: days === undefined ? DEFAULT_INITIAL_IMPORT_DAYS : days });
+          result = await collector.importBrowserHistory();
         } else {
           const settings = await historyService.getSettings();
           if (!settings.initialImportCompleted) {
-            result = await collector.importBrowserHistory({ days: DEFAULT_INITIAL_IMPORT_DAYS });
+            result = await collector.importBrowserHistory();
           } else if (mode === 'incremental') {
             result = await collector.syncIncremental();
           } else {
@@ -121,6 +121,10 @@ export default defineBackground(() => {
         .checkDuePages(5, sendUpdateNotification)
         .then((outcomes) => {
           if (outcomes.length > 0) notifyDataChanged('tracking');
+          return followingService.autoFollowFrequentSites();
+        })
+        .then((result) => {
+          if (result.added > 0) notifyDataChanged('tracking');
           return discoveryService.runScheduledRefresh();
         })
         .catch((error) => console.error('[WebMemory] Discovery/tracking tick failed:', error));
@@ -187,10 +191,9 @@ export default defineBackground(() => {
       return false;
     }
     if (msg.type === 'WEBMEMORY_IMPORT_HISTORY') {
-      const payload = (msg.payload ?? {}) as { days?: number | null };
       void liveQueue
         .flush()
-        .then(() => runSync('manual', payload.days))
+        .then(() => runSync('manual'))
         .then((data) => sendResponse({ ok: true, data }))
         .catch((error) => sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) }));
       return true;
