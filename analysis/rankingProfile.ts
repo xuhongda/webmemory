@@ -82,7 +82,11 @@ export const RANKING_PROFILE = {
     saturation: { pageCount: 4, termCount: 200, dwellMinutes: 3 },
     weights: { page: 0.35, topic: 0.25, term: 0.25, dwell: 0.15 },
     thresholds: { cold: 0.25, warm: 0.5 },
-    shares: { cold: 0.5, warm: 0.3, stable: 0.15, floor: 0.1, ceil: 0.5 },
+    /**
+     * 画像成立后热点仍占四分之一：热度是公共先验，用户自己也常靠它「发现」，
+     * 所以不再压到 15%（那是把「为你发现」做成了纯兴趣回音壁）。
+     */
+    shares: { cold: 0.5, warm: 0.3, stable: 0.25, floor: 0.1, ceil: 0.5 },
   },
 
   /** 热榜取数与筛选。 */

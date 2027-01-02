@@ -337,8 +337,8 @@ export interface AutoFollowResult {
  * hot 与 local 都不改变界面形态，只做候选池的输入与配额。
  */
 export type RecommendationSourceType = 'rss' | 'search' | 'hot' | 'local';
-/** 接入热榜的平台，目前只有可直读网页的两家。 */
-export type HotPlatformId = 'zhihu' | 'weibo' | 'douyin';
+/** 接入热榜／公开推荐入口的平台：知乎、微博给榜单话题，B站给作品，小红书给发现页首屏，抖音只有话题词。 */
+export type HotPlatformId = 'zhihu' | 'weibo' | 'douyin' | 'bilibili' | 'xiaohongshu';
 
 export interface AdaptiveScheduleState {
   scheduleMode?: FollowScheduleMode;
@@ -409,6 +409,9 @@ export interface FavoriteRecord {
   sourceType: RecommendationSourceType;
   matchedTopicTitle?: string;
   imageUrl?: string;
+  /** 仅 hot：收藏时的平台榜单名次。 */
+  hotPlatform?: HotPlatformId;
+  hotRank?: number;
   savedAt: number;
 }
 
@@ -506,6 +509,8 @@ export interface DiscoverDisplayItem {
   category: DiscoverCategoryId;
   /** 封面图地址；订阅源没给或加载失败时为空。 */
   imageUrl?: string;
+  hotPlatform?: HotPlatformId;
+  hotRank?: number;
   original: RecommendationRecord | null;
 }
 

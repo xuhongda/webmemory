@@ -45,10 +45,10 @@ export interface HotCollectResult {
 
 /**
  * 目标准则只有一条：点开之后用户能看到东西。
- * 知乎、微博给的是可读正文，抖音给的只是话题词——所以抖音的文案必须说清「点开后在站内看」，
- * 不能让它看起来像一条已经准备好的内容。
+ * 知乎、微博给的是榜单话题，B站给的是作品（带封面／UP主），小红书给的是发现页首屏笔记，
+ * 抖音给的只是话题词——所以抖音的文案必须说清「点开后在站内看」，不能装成一条已备好的内容。
  */
-const PLATFORMS: HotPlatformId[] = ['zhihu', 'weibo', 'douyin'];
+const PLATFORMS: HotPlatformId[] = ['zhihu', 'weibo', 'bilibili', 'xiaohongshu', 'douyin'];
 
 function clampScore(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
@@ -58,9 +58,10 @@ function hotReason(platform: HotPlatformId, relevance: number, confidence: numbe
   const name = HOT_PLATFORM_LABELS[platform];
   // 抖音只有话题词、没有作品，卡片必须提前说明「点开是在站内自己挑」。
   if (platform === 'douyin') return `${name}上正在被讨论的话题，点开后在站内自己挑`;
-  if (relevance >= 0.12) return `${name}上正在讨论的话题，跟你最近关注的方向接近`;
-  if (confidence < 0.25) return `${name}上比较广谱的话题，先看看合不合口味`;
-  return `${name}上正在被讨论，方向和你略有交集`;
+  const kind = platform === 'bilibili' ? '视频' : platform === 'xiaohongshu' ? '笔记' : '话题';
+  if (relevance >= 0.12) return `${name}热门里跟你最近关注的方向接近的${kind}`;
+  if (confidence < 0.25) return `${name}上很多人正在看的${kind}，先看看合不合口味`;
+  return `${name}热门里的${kind}，方向和你略有交集`;
 }
 
 export class HotSourceService {
@@ -112,7 +113,7 @@ export class HotSourceService {
       externalId: item.externalId,
       url: item.url,
       title: item.title,
-      summary: '',
+      summary: item.summary ?? (item.author ? `${HOT_PLATFORM_LABELS[item.platform]} · ${item.author}` : ''),
       sourceTitle: HOT_PLATFORM_LABELS[item.platform],
       sourceDomain: getDomainFromUrl(item.url),
       publishedAt: now,
@@ -123,6 +124,7 @@ export class HotSourceService {
       hotPlatform: item.platform,
       hotRank: item.rank,
       family: item.family,
+      ...(item.coverUrl ? { imageUrl: item.coverUrl } : {}),
     };
   }
 
@@ -151,6 +153,9 @@ export class HotSourceService {
           title: item.title,
           rank: item.rank,
           crawledAt: now,
+          ...(item.coverUrl ? { coverUrl: item.coverUrl } : {}),
+          ...(item.summary ? { summary: item.summary } : {}),
+          ...(item.author ? { author: item.author } : {}),
         }));
         const picked = pickHotMidRange(hot, {
           limit: PER_PLATFORM_LIMIT,

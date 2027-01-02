@@ -351,7 +351,9 @@ describe('ranking baseline: 固定数据 + 固定参数 = 可比较的指标', (
   it('中文画像成立：热点退回探索位，首屏多站点多题材', () => {
     const { metrics, hotShareQuota } = runs['zh-CN'].established;
     expect(hotShareQuota).toBeCloseTo(RANKING_PROFILE.explore.shares.stable, 5);
-    expect(metrics.hotShare12).toBeLessThanOrEqual(0.25);
+    // 画像成立后热点占比 0.25：一屏 12 条里给 4 条，其余仍是兴趣与关注内容。
+    expect(metrics.hotShare12).toBeLessThanOrEqual(0.34);
+    expect(metrics.hotShare12).toBeGreaterThanOrEqual(0.2);
     expect(metrics.maxDomainShare12).toBeLessThanOrEqual(0.5);
     expect(metrics.ndcg10).toBeGreaterThan(0.5);
     expect(metrics.precision5).toBeGreaterThan(0.6);

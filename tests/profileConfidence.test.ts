@@ -26,14 +26,14 @@ describe('profile confidence → hot share', () => {
     expect(resolveHotShare(confidence)).toBe(0.5);
   });
 
-  it('falls back to 15% once the profile has real evidence, but never below the 10% floor', () => {
+  it('falls back to 25% once the profile has real evidence, but never below the 10% floor', () => {
     const confidence = computeProfileConfidence(profile(200, 6), {
       pageCount: 400,
       topicCount: 6,
       dwellMs: 40 * 3_600_000,
     });
     expect(confidence).toBeGreaterThanOrEqual(0.5);
-    expect(resolveHotShare(confidence)).toBe(0.15);
+    expect(resolveHotShare(confidence)).toBe(0.25);
     expect(resolveHotShare(NaN)).toBe(0.5);
   });
 

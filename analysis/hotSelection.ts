@@ -19,6 +19,10 @@ export interface HotCandidate {
   rank: number;
   crawledAt: number;
   family?: TopicFamily;
+  /** 平台自带的封面与极短摘要；没有就留空，卡片按无图渲染。 */
+  coverUrl?: string;
+  summary?: string;
+  author?: string;
 }
 
 export interface PickHotOptions {
@@ -38,7 +42,24 @@ export interface PickHotOptions {
 
 /** 冷启动不设相关性门槛，但仍按相关性优先排序。 */
 export const HOT_HEAD_CUTOFF = RANKING_PROFILE.hot.headCut;
+/** 界面热点标识只覆盖切掉公共头部后的前几条，避免一屏出现大量火焰。 */
+export const HOT_BADGE_MAX_RANK = HOT_HEAD_CUTOFF + 4;
 const DEFAULT_MAX_AGE_MS = RANKING_PROFILE.hot.maxAgeHours * 3_600_000;
+
+export interface HotBadgeInput {
+  sourceType?: string | null;
+  hotRank?: number | null;
+}
+
+export function isTopHotRecommendation(item: HotBadgeInput): boolean {
+  return (
+    item.sourceType === 'hot' &&
+    typeof item.hotRank === 'number' &&
+    Number.isFinite(item.hotRank) &&
+    item.hotRank > HOT_HEAD_CUTOFF &&
+    item.hotRank <= HOT_BADGE_MAX_RANK
+  );
+}
 
 function normalizeTitle(title: string): string {
   return title.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');

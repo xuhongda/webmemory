@@ -7,6 +7,7 @@ import { SettingsRepository } from '../database/settingsRepository';
 import { DiscoveryRepository } from '../database/discoveryRepository';
 import { DiscoveryService } from '../services/discoveryService';
 import { HotSourceService } from '../services/hotSourceService';
+import { isTopHotRecommendation } from '../analysis/hotSelection';
 import { isPlatformContentUrl, parseOpenGraph, resolvePlatform } from '../services/exposureService';
 import type { InterestProfile } from '../analysis/interestProfile';
 import type { HotPlatformId } from '../types';
@@ -153,6 +154,14 @@ describe('hot source service', () => {
     // 冷启动：热点占比给到五成
     expect(first.share).toBe(0.5);
     expect(first.confidence).toBe(0);
+  });
+
+  it('只把榜单前段标记为界面热点', () => {
+    expect(isTopHotRecommendation({ sourceType: 'hot', hotRank: 9 })).toBe(true);
+    expect(isTopHotRecommendation({ sourceType: 'hot', hotRank: 12 })).toBe(true);
+    expect(isTopHotRecommendation({ sourceType: 'hot', hotRank: 13 })).toBe(false);
+    expect(isTopHotRecommendation({ sourceType: 'hot', hotRank: 8 })).toBe(false);
+    expect(isTopHotRecommendation({ sourceType: 'rss', hotRank: 9 })).toBe(false);
   });
 
   it('disables a platform after three consecutive failures instead of hammering it', async () => {

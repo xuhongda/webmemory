@@ -14,23 +14,23 @@
     "established": {
       "ndcg10": 1,
       "precision5": 1,
-      "coverage12": 0.909,
+      "coverage12": 0.818,
       "diversity12": 0.421,
       "repetition12": 0,
-      "hotShare12": 0.167,
+      "hotShare12": 0.25,
       "maxDomainShare12": 0.25,
-      "topFamilies": 4,
+      "topFamilies": 3,
       "feedsBack": 12
     },
     "feedback": {
       "ndcg10": 1,
       "precision5": 1,
-      "coverage12": 0.909,
+      "coverage12": 0.818,
       "diversity12": 0.415,
       "repetition12": 0,
-      "hotShare12": 0.167,
+      "hotShare12": 0.25,
       "maxDomainShare12": 0.25,
-      "topFamilies": 4,
+      "topFamilies": 3,
       "feedsBack": 12
     }
   },
@@ -49,23 +49,23 @@
     "established": {
       "ndcg10": 1,
       "precision5": 1,
-      "coverage12": 0.909,
-      "diversity12": 0.422,
+      "coverage12": 0.818,
+      "diversity12": 0.419,
       "repetition12": 0,
-      "hotShare12": 0.167,
+      "hotShare12": 0.25,
       "maxDomainShare12": 0.167,
-      "topFamilies": 4,
+      "topFamilies": 3,
       "feedsBack": 12
     },
     "feedback": {
       "ndcg10": 1,
       "precision5": 1,
-      "coverage12": 0.909,
+      "coverage12": 0.818,
       "diversity12": 0.408,
       "repetition12": 0,
-      "hotShare12": 0.167,
+      "hotShare12": 0.25,
       "maxDomainShare12": 0.167,
-      "topFamilies": 4,
+      "topFamilies": 3,
       "feedsBack": 12
     }
   }
