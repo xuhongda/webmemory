@@ -93,7 +93,10 @@ function parseDiscoverFavorites(raw: unknown): FavoriteRecord[] {
       sourceTitle: boundedText(item.sourceTitle, 200) || domain,
       sourceDomain: boundedText(item.sourceDomain, 200) || domain,
       publishedAt: finiteNonNegative(item.publishedAt),
-      sourceType: item.sourceType === 'search' ? 'search' : 'rss',
+      sourceType:
+        item.sourceType === 'search' || item.sourceType === 'hot' || item.sourceType === 'local'
+          ? item.sourceType
+          : 'rss',
       ...(matchedTopicTitle ? { matchedTopicTitle } : {}),
       savedAt: finitePositive(item.savedAt, Date.now()),
     });

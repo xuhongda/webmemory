@@ -2,8 +2,10 @@ import Dexie, { type Table } from 'dexie';
 import type {
   DigestRecord,
   FavoriteRecord,
+  FeedAffinityRecord,
   FeedRecord,
   HistoryRecord,
+  PageExposureRecord,
   PageSnapshotRecord,
   PageUpdateRecord,
   RecommendationRecord,
@@ -14,7 +16,7 @@ import type {
 } from '../types';
 
 export const DATABASE_NAME = 'WebMemoryDB';
-export const DATABASE_SCHEMA_VERSION = 5;
+export const DATABASE_SCHEMA_VERSION = 6;
 export const DEXIE_LIBRARY_VERSION =
   (Dexie as unknown as { semVer?: string }).semVer ?? String(Dexie.version);
 
@@ -32,6 +34,8 @@ export class WebMemoryDatabase extends Dexie {
   pageUpdates!: Table<PageUpdateRecord, number>;
   favorites!: Table<FavoriteRecord, number>;
   pageSnapshots!: Table<PageSnapshotRecord, number>;
+  pageExposures!: Table<PageExposureRecord, number>;
+  feedAffinities!: Table<FeedAffinityRecord, number>;
 
   constructor(name = DATABASE_NAME) {
     super(name);
@@ -61,6 +65,13 @@ export class WebMemoryDatabase extends Dexie {
     this.version(5).stores({
       favorites: '++id, &externalId, savedAt',
       pageSnapshots: '++id, trackedPageId, capturedAt',
+    });
+    // v6：新增「为你发现」的两类新输入——本地采集的平台曝光、题材家族亲和度。
+    // 只新增表与一个索引，老数据零迁移；sourceType 由两值扩为四值属于类型层变更。
+    this.version(6).stores({
+      recommendations: '++id, &externalId, publishedAt, score, sourceType',
+      pageExposures: '++id, &canonicalUrl, platform, lastSeenAt, [platform+lastSeenAt]',
+      feedAffinities: '++id, &family, updatedAt',
     });
   }
 }

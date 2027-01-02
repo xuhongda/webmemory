@@ -34,7 +34,7 @@ describe('JSON export', () => {
     expect(parsed.app).toBe('WebMemory');
     expect(parsed.formatVersion).toBe(1);
     expect(parsed.recordCount).toBe(1305);
-    expect(parsed.schemaVersion).toBe(5);
+    expect(parsed.schemaVersion).toBe(6);
     expect(parsed.exportedAt).toBe('2026-12-31T10:00:00.000Z');
     expect(parsed.records).toHaveLength(1305);
     expect(parsed.records[1304]?.title).toBe('Page 1304 "quoted"');

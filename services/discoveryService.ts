@@ -30,6 +30,7 @@ import {
   scoreCandidates,
   selectDiverseRecommendations,
   type RawCandidateItem,
+  type ScoredCandidate,
 } from '../analysis/discoveryScoring';
 import { canonicalizeUrl } from '../analysis/canonical';
 import {
@@ -40,6 +41,12 @@ import {
   type WebSearchOutcome,
 } from '../collectors/webCrawler';
 import { hasCrawlPermissions } from './permissionService';
+import { HotSourceService } from './hotSourceService';
+import { ExposureService } from './exposureService';
+import { AffinityRepository } from '../database/affinityRepository';
+import { interleaveFeed } from '../analysis/feedInterleave';
+import { computeProfileConfidence, resolveHotShare, type ProfileConfidenceStats } from '../analysis/profileConfidence';
+import type { Consumption } from '../analysis/consumption';
 import {
   AUTO_DISCOVERY_ENABLED_KEY,
   AUTO_REFRESH_INTERVAL_MS,
@@ -83,6 +90,12 @@ const FEED_POOL_LIMIT = 60;
 const FEED_MAX_PER_DOMAIN = 4;
 /** 单域名放宽的硬顶：再少源也不让同一个站铺满整条信息流。 */
 const FEED_MAX_PER_DOMAIN_CEIL = 12;
+/**
+ * 两类新输入的内部开关。默认开启，但都单独可控：
+ * 一旦热点取数持续失败或数据难看，只关这一个常量即可回到纯订阅源行为，不涉及数据迁移。
+ */
+const HOT_ENABLED = true;
+const LOCAL_ENABLED = true;
 
 function sanitizeViewMode(value: unknown): DiscoverViewMode {
   return value === 'list' ? 'list' : 'card';
@@ -157,12 +170,27 @@ export class DiscoveryService {
   private readonly insightRepository: InsightRepository;
   private readonly historyRepository: HistoryRepository;
   private readonly settingsRepository: SettingsRepository;
+  private readonly affinityRepository: AffinityRepository;
+  private readonly hotSource: HotSourceService;
+  private readonly exposureSource: ExposureService;
 
   constructor(private readonly db: WebMemoryDatabase = database) {
     this.repository = new DiscoveryRepository(db);
     this.insightRepository = new InsightRepository(db);
     this.historyRepository = new HistoryRepository(db);
     this.settingsRepository = new SettingsRepository(db);
+    this.affinityRepository = new AffinityRepository(db);
+    this.hotSource = new HotSourceService(this.settingsRepository);
+    // 与当前服务共用同一个数据库实例：测试库与真实库不会互相串数据。
+    this.exposureSource = new ExposureService(db);
+  }
+
+  /** 画像统计口径：页面数、主题数、累计停留时长，用来算「画像有多可信」。 */
+  private async getProfileStats(): Promise<ProfileConfidenceStats> {
+    const since = Date.now() - 180 * 86_400_000;
+    const recent = await this.historyRepository.getRecentSince(since, 30_000).catch(() => []);
+    const dwellMs = recent.reduce((sum, record) => sum + (record.totalDwellMs ?? 0), 0);
+    return { pageCount: recent.length, topicCount: 0, dwellMs };
   }
 
   private async getFeedbackMap(): Promise<Record<string, 'up' | 'down'>> {
@@ -317,11 +345,22 @@ export class DiscoveryService {
     await this.repository.clearRecommendations();
   }
 
+  /**
+   * 把「收藏 / 点赞 / 点踩」折算成题材家族权重：
+   * 收藏与点赞视为真读了（deep），点踩视为不合口味（shallow，7 天后自动回中性）。
+   * 单条反馈不改标题级结论，只影响这一题材在后续排序里的轻微进退。
+   */
+  private async recordFamilySignal(externalId: string, signal: Consumption): Promise<void> {
+    const row = await this.repository.getByExternalId(externalId).catch(() => undefined);
+    if (!row?.family) return;
+    await this.affinityRepository.record(row.family, signal).catch(() => undefined);
+  }
+
   async setFavorite(
     item: Omit<FavoriteRecord, 'id' | 'savedAt'>,
     saved: boolean,
   ): Promise<FavoriteRecord | null> {
-    return this.repository.setFavorite(
+    const result = await this.repository.setFavorite(
       {
         externalId: item.externalId,
         url: item.url,
@@ -336,6 +375,8 @@ export class DiscoveryService {
       },
       saved,
     );
+    if (saved) await this.recordFamilySignal(item.externalId, 'deep');
+    return result;
   }
 
   async getOverview(): Promise<DiscoveryOverview> {
@@ -383,16 +424,27 @@ export class DiscoveryService {
       .catch(() => []);
     const knownUrls = new Set(recentHistory.map((record) => canonicalizeUrl(record.url)));
     const platformExplorations = buildPlatformExplorations(profile, buildPlatformUsageFromHistory(recentHistory));
-    const reranked = rerankStoredCandidates(stored, profile, knownUrls, now);
+    // 本地采集的条目本来就是「用户看过的页面」，沿用已读过滤会把它们整批滤掉；
+    // 这里只解除它们自身 URL 的排除，其余规则（反馈、屏蔽、去重）保持不变。
+    const knownForRerank = new Set(knownUrls);
+    for (const row of stored) {
+      if (row.sourceType === 'local') knownForRerank.delete(canonicalizeUrl(row.url));
+    }
+    const affinity = await this.affinityRepository.loadWeights(now).catch(() => ({}));
+    const reranked = rerankStoredCandidates(stored, profile, knownForRerank, now, affinity);
     const normalized = reranked.filter(
       (item) =>
         item.feedback !== 'down' &&
         !(item.topicKey && blockedSet.has(item.topicKey)),
     );
+    // 热点与主池分开池化：热点占比由画像置信度决定，若混在一起按分数排序，
+    // 相关性会自然主导一切，配额就只剩一句声明。
+    const mainCandidates = normalized.filter((item) => item.sourceType !== 'hot');
+    const hotCandidates = normalized.filter((item) => item.sourceType === 'hot');
     // 池子放深（60 条候选），单域名额度按可用域名数自动摊：源少时单个源多给几条，
     // 源多时自动收紧，避免某个站把整条信息流刷满。前端滚动即续，不询问用户“看多少条”。
     const domainCount = new Set(
-      normalized.map((item) => item.sourceDomain?.toLowerCase() ?? ''),
+      mainCandidates.map((item) => item.sourceDomain?.toLowerCase() ?? ''),
     ).size;
     const perDomainCap = resolvePerDomainCap(
       domainCount,
@@ -400,11 +452,24 @@ export class DiscoveryService {
       FEED_MAX_PER_DOMAIN,
       FEED_MAX_PER_DOMAIN_CEIL,
     );
-    const diverse = interleaveByCategory(
-      selectDiverseRecommendations(normalized, FEED_POOL_LIMIT, 0.78, perDomainCap),
+    const diverseMain = interleaveByCategory(
+      selectDiverseRecommendations(mainCandidates, FEED_POOL_LIMIT, 0.78, perDomainCap),
       // 按“来源站点”轮转：不同站点代表不同题材，首屏就不会被同一家灌满。
       (item) => item.sourceDomain || item.sourceTitle || 'unknown',
     );
+    // 热点占比随画像置信度走：库空时五成，画像成立后退回探索位，但保留一成下限。
+    const hotShare = resolveHotShare(
+      computeProfileConfidence(profile, {
+        pageCount: recentHistory.length,
+        topicCount: profile.topicVectors.length,
+        dwellMs: recentHistory.reduce((sum, record) => sum + (record.totalDwellMs ?? 0), 0),
+      }),
+    );
+    const hotBudget = Math.max(1, Math.round(FEED_POOL_LIMIT * hotShare));
+    const hotPick = selectDiverseRecommendations(hotCandidates, hotBudget, 0.78, 6);
+    const diverse = interleaveFeed(diverseMain, hotPick, hotShare, {
+      platformOf: (item) => item.hotPlatform,
+    });
 
     const todayStart = getLocalDayStart(now);
     const freshCutoff = now - 48 * 3_600_000;
@@ -711,19 +776,41 @@ export class DiscoveryService {
 
     const profile = await this.buildProfile();
     const knownUrls = await this.buildKnownCanonicalSet();
-    const scored = scoreCandidates(candidates, profile, knownUrls, Date.now());
+    const scored = scoreCandidates(candidates, profile, knownUrls, now);
+
+    // 两类新输入都只贡献候选，不改变存储管线：热点走配额、本地走「没读完」复用。
+    const stats = await this.getProfileStats();
+    const [hotResult, localScored] = await Promise.all([
+      HOT_ENABLED
+        ? this.hotSource.collect(profile, stats).catch(() => ({
+            candidates: [] as ScoredCandidate[],
+            confidence: 0,
+            share: 0,
+            notes: ['热榜取数整体失败'],
+          }))
+        : Promise.resolve({ candidates: [] as ScoredCandidate[], confidence: 0, share: 0, notes: [] as string[] }),
+      LOCAL_ENABLED
+        ? this.exposureSource.listLocalCandidates(profile, 12, now).catch(() => [] as ScoredCandidate[])
+        : Promise.resolve([] as ScoredCandidate[]),
+    ]);
+    const merged = interleaveFeed(
+      [...localScored, ...scored].sort((a, b) => b.score - a.score),
+      hotResult.candidates,
+      hotResult.share,
+      { platformOf: (item) => item.hotPlatform },
+    );
 
     // 只按“本次成功抓取的源”清理失效条目：某个源暂时失败或本次未轮到时，保留它的既有候选，
     // 防止一次网络抖动或空批次把已有推荐整批清空。
     const existing = await this.repository.listStoredRecommendations();
-    const keepExternalIds = new Set(scored.map((s) => s.externalId));
+    const keepExternalIds = new Set(merged.map((s) => s.externalId));
     for (const row of existing) {
       if (row.feedId === undefined || !succeededFeedIds.has(row.feedId)) keepExternalIds.add(row.externalId);
     }
-    await this.repository.mergeScoredRecommendations(scored, keepExternalIds);
+    await this.repository.mergeScoredRecommendations(merged, keepExternalIds);
     await this.settingsRepository.setValue(LAST_AUTO_REFRESH_KEY, Date.now());
 
-    return { feedsChecked: targetFeeds.length, feedsFailed, scoredSaved: scored.length, discoveredSources: discoveredCount };
+    return { feedsChecked: targetFeeds.length, feedsFailed, scoredSaved: merged.length, discoveredSources: discoveredCount };
   }
 
   private async fetchAndRecordFeed(feed: FeedRecord): Promise<{ ok: boolean; items: RawCandidateItem[] }> {
@@ -889,6 +976,8 @@ export class DiscoveryService {
 
   async setRecommendationFeedback(externalId: string, value: 'up' | 'down' | null): Promise<void> {
     await this.repository.setRecommendationFeedback(externalId, value);
+    if (value === 'up') await this.recordFamilySignal(externalId, 'deep');
+    else if (value === 'down') await this.recordFamilySignal(externalId, 'shallow');
   }
 
   async getEnabledSetting(): Promise<boolean> {

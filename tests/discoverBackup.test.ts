@@ -112,7 +112,7 @@ describe('Discover data export and ZIP database info', () => {
 
     const jsonArtifact = await buildJsonExportBlob([baseRecord], undefined, new Date('2027-01-01T00:00:00.000Z'), undefined, discover);
     const parsed = JSON.parse(await jsonArtifact.blob.text());
-    expect(parsed.schemaVersion).toBe(5);
+    expect(parsed.schemaVersion).toBe(6);
     expect(parsed.discover).toEqual(discover);
     expect(parsed.records).toHaveLength(1);
 
@@ -143,7 +143,7 @@ describe('Discover data export and ZIP database info', () => {
     const data = JSON.parse(await readText('data.json'));
     expect(data.discover).toEqual(discover);
     const dbInfo = JSON.parse(await readText('database-info.json'));
-    expect(dbInfo.schemaVersion).toBe(5);
+    expect(dbInfo.schemaVersion).toBe(6);
     expect(dbInfo.tables.favorites.count).toBe(1);
     expect(dbInfo.tables.feeds.count).toBe(1);
     expect(dbInfo.tables.trackedPages.count).toBe(1);

@@ -249,6 +249,12 @@ export class HistoryRepository {
     return this.table.where('lastVisitTime').aboveOrEqual(sinceTs).reverse().limit(maxRecords).toArray();
   }
 
+  /** 按精确 URL 取单条记录：本地采集要用它读已有的停留时长，不额外计时。 */
+  async getByUrl(url: string): Promise<HistoryRecord | undefined> {
+    if (!url) return undefined;
+    return this.table.where('url').equals(url).first();
+  }
+
   async addDwellTime(url: string, deltaMs: number, at = Date.now()): Promise<boolean> {
     if (!Number.isFinite(deltaMs) || deltaMs < 1000) return false;
     const boundedDelta = Math.min(deltaMs, 120_000);

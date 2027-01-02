@@ -11,6 +11,7 @@ import { historyService } from '../services/historyService';
 import { insightService } from '../services/insightService';
 import { trackingService } from '../services/trackingService';
 import { discoveryService } from '../services/discoveryService';
+import { exposureService } from '../services/exposureService';
 import {
   TRACK_PAGE_MENU_ID,
   handleTrackPageMenuClick,
@@ -89,6 +90,8 @@ export default defineBackground(() => {
 
   chrome.history.onVisited.addListener((item) => {
     liveQueue.push(item);
+    // 只采用户真正打开的平台内容页；服务内部自带串行、限速与日额，失败一律吞掉。
+    void exposureService.enqueue(item.url ?? '', item.title ?? '').catch(() => undefined);
   });
 
   void runSync('incremental').catch(() => undefined);

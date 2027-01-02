@@ -2,6 +2,7 @@ import { canonicalizeUrl, isSearchEngineUrl } from './canonical';
 import { buildRawTermCounts, cosineSimilarity, normalizeVector, tokenizeWeighted } from './textFeatures';
 import { cosineMatchProfile, type InterestProfile, type TopicInterestVector } from './interestProfile';
 import { isSafePublicHttpUrl } from '../utils/urlSafety';
+import type { HotPlatformId, RecommendationSourceType } from '../types';
 
 export interface RawCandidateItem {
   externalId: string;
@@ -11,9 +12,14 @@ export interface RawCandidateItem {
   sourceTitle: string;
   sourceDomain: string;
   publishedAt: number;
-  sourceType: 'rss' | 'search';
+  sourceType: RecommendationSourceType;
   /** 条目自带的封面图，随打分一路带到存储层与卡片。 */
   imageUrl?: string;
+  /** 仅 hot：来源平台与榜单名次（名次只做内部排序，不展示）。 */
+  hotPlatform?: HotPlatformId;
+  hotRank?: number;
+  /** 题材家族：热点打散与消费反馈都用它。 */
+  family?: string;
 }
 
 export interface ScoredCandidate extends RawCandidateItem {
@@ -77,6 +83,19 @@ function hashExternalId(url: string): string {
     h = Math.imul(h, 0x01000193);
   }
   return `ext_${(h >>> 0).toString(36)}_${key.length}`;
+}
+
+/**
+ * 只算「标题/摘要与画像的相关性」，不套完整打分与门槛。
+ * 热点候选需要按置信度自己定门槛（冷启动要放宽），所以单独暴露这一步。
+ */
+export function scoreTextRelevance(
+  title: string,
+  summary: string,
+  profile: InterestProfile,
+): number {
+  const { vector } = computeItemVector(title, summary);
+  return cosineMatchProfile(vector, profile).score;
 }
 
 export function makeExternalId(url: string): string {
@@ -283,6 +302,8 @@ type StoredCandidateInput = RawCandidateItem & {
   topicKey?: string;
   matchedTopicTitle?: string;
   feedback?: 'up' | 'down';
+  /** 题材家族：消费反馈按家族加权，做到「这一类内容」而不是「这一条」。 */
+  family?: string;
 };
 
 /**
@@ -294,6 +315,8 @@ export function rerankStoredCandidates<T extends StoredCandidateInput>(
   profile: InterestProfile,
   knownCanonicalUrls: Set<string>,
   now = Date.now(),
+  /** 题材家族权重（0.7–1.3）：来自真实阅读反馈，缺省视为中性 1。 */
+  familyAffinity: Record<string, number> = {},
 ): Array<T & { score: number; relevance: number; reasons: string[] }> {
   const hasPositiveProfile = Object.keys(profile.termWeights).length > 0;
   const seenCanonical = new Set<string>();
@@ -309,7 +332,8 @@ export function rerankStoredCandidates<T extends StoredCandidateInput>(
     const freshScore = Math.max(0, Math.min(100, s.relevance * 80 + s.intentBoost + s.freshness + s.domainAffinity + s.explicitSearchBonus - s.negativePenalty));
     const base = hasPositiveProfile ? 0.55 * item.score + 0.45 * freshScore : item.score - s.negativePenalty * 0.5;
     const feedbackBoost = item.feedback === 'up' ? 12 : 0;
-    const score = Math.max(0, Math.min(100, Math.round(base + feedbackBoost)));
+    const affinity = item.family ? familyAffinity[item.family] ?? 1 : 1;
+    const score = Math.max(0, Math.min(100, Math.round((base + feedbackBoost) * affinity)));
     const matchedFresh = s.topic && s.relevance >= 0.12 ? s.topic : undefined;
 
     result.push({

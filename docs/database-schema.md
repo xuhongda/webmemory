@@ -1,6 +1,6 @@
 # WebMemory 数据库结构说明
 
-WebMemory 使用 **Dexie.js 4.4** 管理浏览器本地 **IndexedDB**，数据库名固定为 `WebMemoryDB`，当前数据库 Schema 版本为 **5**。定义入口为 `database/db.ts`。
+WebMemory 使用 **Dexie.js 4.4** 管理浏览器本地 **IndexedDB**，数据库名固定为 `WebMemoryDB`，当前数据库 Schema 版本为 **6**。定义入口为 `database/db.ts`。
 
 所有界面与业务代码都通过 `services/` 服务层和 `database/` 仓储层访问数据库，页面组件不直接调用 Dexie 表方法。
 
@@ -19,6 +19,8 @@ WebMemory 使用 **Dexie.js 4.4** 管理浏览器本地 **IndexedDB**，数据�
 | `pageUpdates` | `id`（自增） | 跟踪页面检测到正文变化时记录的差异摘要、重要级别、快照引用与已读状态 |
 | `favorites` | `id`（自增） | 用户收藏的外部推荐内容（与推荐缓存解耦，清缓存不丢失） |
 | `pageSnapshots` | `id`（自增） | 跟踪页面的清洗正文快照，用于新旧内容对比（每个页面保留最近 4 份） |
+| `pageExposures` | `id`（自增） | 用户真实打开过的平台内容（抖音/小红书/知乎/B站/微博）的标题、一句摘要与封面地址，按 `canonicalUrl` 唯一 |
+| `feedAffinities` | `id`（自增） | 题材家族亲和度权重（0.7–1.3），来自收藏/点赞/点踩等有效消费反馈，降权带 TTL |
 
 `topics`、`topicPages`、`digests` 为历史洞察派生表，可随时由 `history` 重新聚类生成；用户对主题的自定义标题、目标与状态会在重建时按主题 key / 质心相似度保留。`recommendations` 属于可重新抓取生成的候选缓存（清空浏览历史或“导入替换”时会清空）；`favorites`、`feeds`、`trackedPages`、`pageUpdates` 与 `pageSnapshots` 代表用户的主动收藏与订阅，清空浏览历史时**保留**。
 
@@ -148,15 +150,22 @@ settings: '++id, &key'
 
 - 纯增量新增 `feeds`、`recommendations`、`trackedPages`、`pageUpdates` 四张表；不修改 `history`、`settings` 及 v3 派生表的索引定义，从 v1/v2/v3 升级均完整保留原有数据。
 
-### Schema v5（当前）
+### Schema v5
 
 - 纯增量新增 `favorites`、`pageSnapshots` 两张表；不修改 `history`、`settings` 及 v1–v4 已有表的索引定义，从任意旧版本升级均完整保留已有数据。
 - 旧记录无需迁移：`pageUpdates.important`、`beforeSnapshotId`、`afterSnapshotId` 均为可选项，缺失时界面按“重要更新 / 无快照”兼容展示；`recommendations.relevance`、`discoveredAt` 同样兼容缺失。
 - `history.dailyDwellMs` 是无需索引的可选对象字段，因此不提升 Dexie schema 版本；旧记录缺少该字段时使用累计停留近似口径或显示暂无精确数据。
 
+### Schema v6（当前）
+
+- 纯增量新增 `pageExposures`、`feedAffinities` 两张表，只为 `recommendations` 增加 `sourceType` 索引（便于按来源类型统计与清理）；不修改 `history`、`settings` 及 v3–v5 已有表的索引定义，从任意旧版本升级均完整保留已有数据。
+- `recommendations.sourceType` 从 `rss | search` 扩为 `rss | search | hot | local`，并新增可选字段 `hotPlatform`、`hotRank`、`family`。旧记录保持原值，界面按 `rss` 兼容。
+- `pageExposures` 只保存标题、≤120 字摘要、封面 URL 与停留时长，不保存正文、不保存图片本体、不携带登录态；超过 90 天未再访问的记录在采集时清理。
+- `feedAffinities` 的降权项带 `expiresAt`，读取时过期即回中性（1.0），不需要后台定时任务清理。
+
 ### 后续 Schema 变更规则
 
-1. 在 `WebMemoryDatabase` 构造器中新增 `this.version(N).stores({...}).upgrade(...)`，不要修改 v1～v5 的定义，以保证旧用户可平滑升级（v5 为纯增量建表，因此未改写 v4 定义）。
+1. 在 `WebMemoryDatabase` 构造器中新增 `this.version(N).stores({...}).upgrade(...)`，不要修改 v1～v6 的定义，以保证旧用户可平滑升级（v5、v6 均为纯增量建表，因此未改写更早版本的定义）。
 2. 递增 `DATABASE_SCHEMA_VERSION` 为 `N`。
 3. 如需导出格式同步变更，评估是否递增 `formatVersion`；仅数据库索引升级通常保持 `formatVersion: 1` 并把新的 `schemaVersion` 写入导出元数据。
 4. 导入旧版备份时，`schemaVersion <= 当前 DATABASE_SCHEMA_VERSION` 均允许导入，因为 IndexedDB 记录结构由 `normalizeHistoryInput` 标准化后写入。

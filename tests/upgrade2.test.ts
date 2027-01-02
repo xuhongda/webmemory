@@ -155,7 +155,7 @@ describe('2.0 dashboard 10-second activity brief', () => {
     const cached = await service.getDashboardData(false);
     expect(cached.activity.headline).toBeTruthy();
     expect(db.verno).toBe(DATABASE_SCHEMA_VERSION);
-    expect(DATABASE_SCHEMA_VERSION).toBe(5);
+    expect(DATABASE_SCHEMA_VERSION).toBe(6);
   });
 });
 

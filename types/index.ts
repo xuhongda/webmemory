@@ -311,6 +311,14 @@ export interface DashboardInsightData {
 export type FeedRecordSourceType = 'auto' | 'custom';
 export type FollowScheduleMode = 'auto' | 'manual';
 
+/**
+ * 推荐条目的来源类型：rss 订阅源 / search 公开搜索 / hot 平台热榜中段 / local 本地采集到的未读完内容。
+ * hot 与 local 都不改变界面形态，只做候选池的输入与配额。
+ */
+export type RecommendationSourceType = 'rss' | 'search' | 'hot' | 'local';
+/** 接入热榜的平台，目前只有可直读网页的两家。 */
+export type HotPlatformId = 'zhihu' | 'weibo';
+
 export interface AdaptiveScheduleState {
   scheduleMode?: FollowScheduleMode;
   effectiveIntervalMinutes?: number;
@@ -348,7 +356,7 @@ export interface RecommendationRecord {
   sourceTitle: string;
   sourceDomain: string;
   publishedAt: number;
-  sourceType: 'rss' | 'search';
+  sourceType: RecommendationSourceType;
   score: number;
   relevance?: number;
   reasons: string[];
@@ -360,6 +368,12 @@ export interface RecommendationRecord {
   feedback?: FeedbackValue;
   /** 条目自带的封面图地址；老数据没有这个字段，按无图渲染。 */
   imageUrl?: string;
+  /** 仅 hot：来自哪个平台的榜单。 */
+  hotPlatform?: HotPlatformId;
+  /** 仅 hot：榜单原始名次，只用于内部去重与排序，不上界面。 */
+  hotRank?: number;
+  /** 题材家族，反馈闭环与打散依赖它。 */
+  family?: string;
 }
 
 export interface FavoriteRecord {
@@ -371,7 +385,7 @@ export interface FavoriteRecord {
   sourceTitle: string;
   sourceDomain: string;
   publishedAt: number;
-  sourceType: 'rss' | 'search';
+  sourceType: RecommendationSourceType;
   matchedTopicTitle?: string;
   imageUrl?: string;
   savedAt: number;
@@ -459,7 +473,7 @@ export interface DiscoverDisplayItem {
   sourceTitle: string;
   sourceDomain: string;
   publishedAt: number;
-  sourceType: 'rss' | 'search';
+  sourceType: RecommendationSourceType;
   matchedTopicTitle?: string;
   reasons: string[];
   relevance: number;
@@ -584,4 +598,35 @@ export interface DiscoverBackup {
   favorites: FavoriteRecord[];
   feeds: FeedRecord[];
   trackedPages: TrackedPageRecord[];
+}
+
+/**
+ * 本地采集到的「用户真实打开过」的平台内容。
+ * 只存标题、一句摘要与封面地址，不存正文、不下载图片、不携带登录态。
+ */
+export interface PageExposureRecord {
+  id?: number;
+  url: string;
+  canonicalUrl: string;
+  platform: PlatformExplorationId | 'other';
+  title: string;
+  summary: string;
+  imageUrl?: string;
+  authorName?: string;
+  visitCount: number;
+  /** 累计停留时长（毫秒），来自历史记录已有口径。 */
+  dwellMs: number;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  extraction: 'og' | 'title-only';
+  status: 'ok' | 'login-wall' | 'empty';
+}
+
+/** 题材家族权重：deep 消费加权、shallow 降权（带 TTL），让排序跟着真实阅读走。 */
+export interface FeedAffinityRecord {
+  id?: number;
+  family: string;
+  weight: number;
+  updatedAt: number;
+  expiresAt?: number;
 }

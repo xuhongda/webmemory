@@ -52,7 +52,7 @@ describe('Schema v5 and page tracking service', () => {
   it('creates new tables with unique indexes and preserves existing data on v3->v5 migration', async () => {
     const db = makeDb();
     await db.open();
-    expect(db.verno).toBe(5);
+    expect(db.verno).toBe(6);
     expect(db.trackedPages.schema.indexes.some((i) => i.name === 'url' && i.unique)).toBe(true);
     expect(db.feeds.schema.indexes.some((i) => i.name === 'url' && i.unique)).toBe(true);
     expect(db.recommendations.schema.indexes.some((i) => i.name === 'externalId' && i.unique)).toBe(true);

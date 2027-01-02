@@ -22,7 +22,7 @@ describe('Dexie database and service layer', () => {
   it('creates versioned schema and required indexes', async () => {
     const db = makeDb();
     await db.open();
-    expect(db.verno).toBe(5);
+    expect(db.verno).toBe(6);
     expect(db.history.schema.indexes.map((index) => index.name)).toEqual(
       expect.arrayContaining(['url', 'domain', 'lastVisitTime', 'visitCount']),
     );
@@ -149,7 +149,7 @@ describe('Dexie database and service layer', () => {
 
     const upgraded = new WebMemoryDatabase(name);
     await upgraded.open();
-    expect(upgraded.verno).toBe(5);
+    expect(upgraded.verno).toBe(6);
     expect(await upgraded.history.count()).toBe(1);
     expect(await upgraded.topics.count()).toBe(0);
     expect(await upgraded.topicPages.count()).toBe(0);

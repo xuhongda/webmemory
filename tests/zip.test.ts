@@ -28,7 +28,7 @@ describe('ZIP full backup', () => {
 
     const manifestJson = JSON.parse(await readText('manifest.json'));
     expect(manifestJson).toMatchObject({ app: 'WebMemory', backupVersion: 1, recordCount: 2, totalVisits: 5 });
-    expect(manifestJson.databaseSchemaVersion).toBe(5);
+    expect(manifestJson.databaseSchemaVersion).toBe(6);
 
     const dataText = await readText('data.json');
     expect(JSON.parse(dataText).records).toHaveLength(2);

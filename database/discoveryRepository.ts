@@ -50,6 +50,12 @@ export class DiscoveryRepository {
     return this.db.recommendations.toArray();
   }
 
+  /** 按 externalId 取单条候选：收藏/点踩时要用它找回题材家族。 */
+  async getByExternalId(externalId: string): Promise<RecommendationRecord | undefined> {
+    if (!externalId) return undefined;
+    return this.db.recommendations.where('externalId').equals(externalId).first();
+  }
+
   async countExistingRecommendations(externalIds: string[]): Promise<number> {
     const ids = [...new Set(externalIds.filter(Boolean))];
     if (ids.length === 0) return 0;
@@ -67,8 +73,17 @@ export class DiscoveryRepository {
 
       if (keepExternalIds) {
         // Remove stale RSS rows that are no longer part of active feed items (preserve feedback-marked ones and search rows).
+        // 热点与本地条目没有 feedId，不能用同一个规则保活：热点过 36 小时就下架（否则旧榜单反复出现），
+        // 本地「没读完」条目保留 14 天后自然退场。
+        const HOT_TTL_MS = 36 * 3_600_000;
+        const LOCAL_TTL_MS = 14 * 86_400_000;
         const staleIds = existing
-          .filter((row) => row.sourceType === 'rss' && !keepExternalIds.has(row.externalId) && !row.feedback)
+          .filter((row) => {
+            if (row.sourceType === 'hot') return !row.feedback && now - row.fetchedAt > HOT_TTL_MS;
+            if (row.sourceType === 'local') return !row.feedback && now - row.fetchedAt > LOCAL_TTL_MS;
+            if (row.sourceType === 'rss') return !keepExternalIds.has(row.externalId) && !row.feedback;
+            return false;
+          })
           .map((row) => row.id!)
           .filter(Boolean);
         if (staleIds.length) await this.db.recommendations.bulkDelete(staleIds);
