@@ -1,3 +1,5 @@
+import { RANKING_PROFILE } from './rankingProfile';
+
 /**
  * 把热点按配额掺进主池：配额在这里执行，界面层不再做任何「最多几条热点」的补丁，
  * 这样克制是结构性的，换皮、加卡片样式都不会把比例弄丢。
@@ -15,11 +17,19 @@ export interface InterleaveOptions<T> {
   platformOf?: (item: T) => string | undefined;
 }
 
-/** 一批里应掺入的热点条数：四舍五入但至少给 0，且不超过一批容量。 */
+/**
+ * 一批里应掺入的热点条数。
+ * share 是「热点在一屏里的占比」，而主池一批有 `batchSize` 条，
+ * 因此热点条数 = batchSize × share / (1 - share)：要五成就是一比一，要一成五就是每 12 条给 2 条。
+ * （此前直接用 batchSize × share，冷启动实际只兑出三分之一，配额被悄悄打了折。）
+ */
 export function resolveHotBudget(batchSize: number, share: number): number {
   const size = Math.max(1, Math.floor(batchSize));
   const ratio = Number.isFinite(share) ? Math.max(0, Math.min(1, share)) : 0;
-  return Math.max(0, Math.min(size, Math.round(size * ratio)));
+  if (ratio <= 0) return 0;
+  if (ratio >= 1) return size;
+  const budget = Math.round((size * ratio) / (1 - ratio));
+  return Math.max(0, Math.min(size, budget));
 }
 
 function weaveBatch<T>(main: T[], hot: T[]): T[] {
@@ -49,27 +59,38 @@ export function interleaveFeed<T>(
   share: number,
   options: InterleaveOptions<T> = {},
 ): T[] {
-  const batchSize = options.batchSize ?? 12;
+  const batchSize = options.batchSize ?? RANKING_PROFILE.interleave.batchSize;
   const budget = Math.max(0, options.maxHotPerBatch ?? resolveHotBudget(batchSize, share));
-  const platformCap = Math.max(1, options.maxPerPlatformPerBatch ?? Math.ceil(budget / 2));
+  const platformCap = Math.max(
+    1,
+    options.maxPerPlatformPerBatch ?? Math.ceil(budget * RANKING_PROFILE.interleave.platformCapRatio),
+  );
   const platformOf = options.platformOf ?? (() => undefined);
 
   const pool = [...hot];
   const takeForBatch = (): T[] => {
     const picked: T[] = [];
     const platformCounts = new Map<string, number>();
-    for (let i = 0; i < pool.length && picked.length < budget; i += 1) {
-      const item = pool[i]!;
-      // 平台未知时不做同源限制，否则所有条目会被当成同一个平台而被一刀切掉。
-      const platform = platformOf(item);
-      if (platform) {
-        const used = platformCounts.get(platform) ?? 0;
-        if (used >= platformCap) continue;
-        platformCounts.set(platform, used + 1);
+    while (picked.length < budget && pool.length > 0) {
+      // 优先取「本批还没怎么用过」的平台：两个平台各半，而不是按池内顺序被第一家抢满。
+      let bestIndex = -1;
+      let bestUsed = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < pool.length; i += 1) {
+        // 平台未知时不做同源限制，否则所有条目会被当成同一个平台而被一刀切掉。
+        const platform = platformOf(pool[i]!);
+        const used = platform ? platformCounts.get(platform) ?? 0 : 0;
+        if (platform && used >= platformCap) continue;
+        if (used < bestUsed) {
+          bestUsed = used;
+          bestIndex = i;
+          if (used === 0) break;
+        }
       }
-      picked.push(item);
-      pool.splice(i, 1);
-      i -= 1;
+      if (bestIndex < 0) break;
+      const [item] = pool.splice(bestIndex, 1);
+      const platform = platformOf(item!);
+      if (platform) platformCounts.set(platform, (platformCounts.get(platform) ?? 0) + 1);
+      picked.push(item!);
     }
     return picked;
   };

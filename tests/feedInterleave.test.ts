@@ -15,9 +15,10 @@ function hot(count: number, platform = 'zhihu'): Item[] {
 }
 
 describe('hot interleaving quota', () => {
-  it('turns the share into a per-batch budget', () => {
-    expect(resolveHotBudget(12, 0.5)).toBe(6);
-    expect(resolveHotBudget(12, 0.3)).toBe(4);
+  it('turns a one-screen share into a per-batch budget', () => {
+    // share 指「一屏里热点占多少」，主池一批 12 条，所以五成就是一比一（12 条）。
+    expect(resolveHotBudget(12, 0.5)).toBe(12);
+    expect(resolveHotBudget(12, 0.3)).toBe(5);
     expect(resolveHotBudget(12, 0.15)).toBe(2);
     expect(resolveHotBudget(12, 0.1)).toBe(1);
     expect(resolveHotBudget(12, 0)).toBe(0);
@@ -38,10 +39,10 @@ describe('hot interleaving quota', () => {
   });
 
   it('never lets one platform fill a batch', () => {
-    // 一批 12 条、热点额度 6 条：单平台上限是额度的一半，所以最多 3 条。
+    // 热点额度 12 条时单平台上限是 6 条；只有一家有货就只取 6 条，不硬凑。
     const result = interleaveFeed(main(12), hot(8, 'zhihu'), 0.5, { platformOf: (item) => item.platform });
     const hotCount = result.filter((item) => item.id.startsWith('hot-')).length;
-    expect(hotCount).toBe(3);
+    expect(hotCount).toBe(6);
   });
 
   it('mixes platforms when several are available', () => {
@@ -49,10 +50,11 @@ describe('hot interleaving quota', () => {
       ...hot(4, 'zhihu'),
       ...hot(4, 'weibo').map((item, i) => ({ ...item, id: `hot-w${i}`, platform: 'weibo' })),
     ];
-    // 冷启动 share 0.5 → 一批 6 条热点，两家各 3 条，正好把额度用满。
+    // 冷启动 share 0.5 → 一批 12 条热点，两家各 4 条全部用上，且两边数量相等。
     const oneBatch = interleaveFeed(main(12), mixed, 0.5, { platformOf: (item) => item.platform });
     const hotItems = oneBatch.filter((item) => item.id.startsWith('hot-'));
-    expect(hotItems).toHaveLength(6);
+    expect(hotItems).toHaveLength(8);
+    expect(hotItems.filter((item) => item.platform === 'zhihu')).toHaveLength(4);
     expect(new Set(hotItems.map((item) => item.platform))).toEqual(new Set(['zhihu', 'weibo']));
 
     // 池子只有 8 条，掺完即止，不重复也不硬凑。

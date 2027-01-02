@@ -314,6 +314,21 @@ export function nextFamilyAffinity(prev: number, signal: Consumption, now: numbe
 ### 已知取舍
 
 - 热榜快照跟随订阅源刷新节奏（默认 1 小时），源全部新鲜时会跳过整轮刷新，因此热榜最长可能滞后约 1 小时，仍在 36 小时时效窗内。
-- 热点候选单域名额度为 6（知乎/微博各一域），冷启动时一批 12 条里最多掺 6 条；两平台合计不超过 12 条。
+- 热点候选单域名额度为 6（知乎/微博各一域）；掺入按「一屏占比」换算，冷启动 12 条主池对 12 条热点（各平台 6 条为上限），画像成立后 12 条主池对 2 条热点。
 - `local` 候选只取「未读完」的曝光（停留 < 20s），读完的不再重复推荐，避免与历史页重复。
 
+
+## 14. 算法基座（2027-01-02 落地）
+
+推荐是这个产品的灵魂，所以先把「能改、能测、能回滚」的底座搭好，再谈调优。这一轮只做基座，不追求指标更好看。
+
+| 基座部件 | 位置 | 作用 |
+|---|---|---|
+| 参数单一来源 | `analysis/rankingProfile.ts` | 打分权重、相关性门槛、MMR lambda、站点配额、探索配比、热点时效、消费判定全部集中；业务代码只引用不写字面量 |
+| 统一组装管线 | `analysis/feedComposition.ts` | 重排 → 过滤 → 主池/热点分池 → 精选 → 掺入 → 按站点轮转，抽成纯函数；`getOverview` 与评测脚本跑同一条路径 |
+| 评测基线 | `tests/rankingBaseline.test.ts` + `tests/fixtures/ranking-baseline.json` | 固定种子生成三套场景（冷启动 / 画像成立 / 题材降权），八项指标可比较；`npm run eval` 即可回归 |
+| 变更记录 | `docs/ranking-changelog.md` | 每次调参记「改了什么、为什么、指标怎么变」，并列出不该破的红线 |
+
+改参数的固定流程：改 `rankingProfile` → `npm run eval` → 指标变化符合预期 → `$env:UPDATE_RANKING_BASELINE=1; npm run eval` 落基线 → 在 changelog 补一条。
+
+顺带修掉一个真 bug：`resolveHotBudget` 把「一屏热点占比」当成「一批主池的比例」来算，冷启动承诺的五成实际只兑出三分之一；现已按 `share / (1 - share)` 换算，并改为按平台轮流取，避免两个平台时单平台占大半屏。

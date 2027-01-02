@@ -1,3 +1,5 @@
+import { RANKING_PROFILE } from './rankingProfile';
+
 /**
  * 有效消费判定与题材亲和度：点击不算兴趣，读完才算。
  * 只用「停留时长 + 滚动进度 + 是否收藏」三种本地信号，不依赖任何外部上报。
@@ -7,11 +9,12 @@ export type Consumption = 'deep' | 'shallow' | 'skip';
 export const AFFINITY_MIN = 0.7;
 export const AFFINITY_MAX = 1.3;
 export const AFFINITY_NEUTRAL = 1;
-export const SHALLOW_TTL_MS = 7 * 86_400_000;
-export const DEEP_DWELL_MS = 20_000;
-export const DEEP_SCROLL_RATIO = 0.7;
-export const SHALLOW_DWELL_MS = 5_000;
-export const SHALLOW_SCROLL_RATIO = 0.2;
+const CONSUMPTION = RANKING_PROFILE.consumption;
+export const SHALLOW_TTL_MS = CONSUMPTION.ttlDays * 86_400_000;
+export const DEEP_DWELL_MS = CONSUMPTION.deepDwellMs;
+export const DEEP_SCROLL_RATIO = CONSUMPTION.deepScrollRatio;
+export const SHALLOW_DWELL_MS = CONSUMPTION.shallowDwellMs;
+export const SHALLOW_SCROLL_RATIO = CONSUMPTION.shallowScrollRatio;
 
 export interface ConsumptionInput {
   opened: boolean;
@@ -54,8 +57,8 @@ export function nextFamilyAffinity(
   now = Date.now(),
 ): AffinityUpdate {
   const base = clampWeight(previous);
-  if (signal === 'deep') return { weight: clampWeight(base * 1.08) };
-  if (signal === 'shallow') return { weight: clampWeight(base * 0.85), expiresAt: now + SHALLOW_TTL_MS };
+  if (signal === 'deep') return { weight: clampWeight(base * CONSUMPTION.deepStep) };
+  if (signal === 'shallow') return { weight: clampWeight(base * CONSUMPTION.shallowStep), expiresAt: now + SHALLOW_TTL_MS };
   return { weight: base };
 }
 

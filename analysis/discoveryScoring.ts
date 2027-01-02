@@ -3,6 +3,9 @@ import { buildRawTermCounts, cosineSimilarity, normalizeVector, tokenizeWeighted
 import { cosineMatchProfile, type InterestProfile, type TopicInterestVector } from './interestProfile';
 import { isSafePublicHttpUrl } from '../utils/urlSafety';
 import type { HotPlatformId, RecommendationSourceType } from '../types';
+import { RANKING_PROFILE } from './rankingProfile';
+
+const S = RANKING_PROFILE.scoring;
 
 export interface RawCandidateItem {
   externalId: string;
@@ -50,7 +53,7 @@ const LOW_QUALITY_PATH_PATTERN = /\/(tag|tags|category|categories|author|login|s
 
 export function isLowQualityCandidate(item: Pick<RawCandidateItem, 'url' | 'title' | 'summary'>): boolean {
   const title = item.title.replace(/\s+/g, ' ').trim();
-  if (title.length < 6 || title.length > 200) return true;
+  if (title.length < S.dedupe.minTitleLength || title.length > S.dedupe.maxTitleLength) return true;
   try {
     const path = new URL(item.url).pathname;
     if (LOW_QUALITY_PATH_PATTERN.test(path)) return true;
@@ -117,14 +120,14 @@ function titleBigrams(key: string): Set<string> {
 }
 
 function isNearDuplicateTitle(aKey: string, bKey: string): boolean {
-  if (aKey.length < 6 || bKey.length < 6) return false;
+  if (aKey.length < S.dedupe.minTitleLength || bKey.length < S.dedupe.minTitleLength) return false;
   if (aKey === bKey) return true;
   const aGrams = titleBigrams(aKey);
   const bGrams = titleBigrams(bKey);
   let inter = 0;
   for (const gram of aGrams) if (bGrams.has(gram)) inter += 1;
   const union = aGrams.size + bGrams.size - inter;
-  return union > 0 && inter / union >= 0.68;
+  return union > 0 && inter / union >= S.dedupe.nearDuplicate;
 }
 
 function computeSignals(item: RawCandidateItem, profile: InterestProfile, now: number): ItemSignals {
@@ -138,8 +141,11 @@ function computeSignals(item: RawCandidateItem, profile: InterestProfile, now: n
     let matched = 0;
     for (const t of q.terms) if (tokens.has(t)) matched += 1;
     const ratio = matched / Math.min(3, q.terms.length);
-    if (ratio >= 0.6 && q.query.length >= 2) {
-      const boost = Math.min(18, ratio * 14 + Math.min(4, q.count ?? 0));
+    if (ratio >= S.intent.ratio && q.query.length >= 2) {
+      const boost = Math.min(
+        S.intent.cap,
+        ratio * S.intent.weight + Math.min(S.intent.queryCountCap, q.count ?? 0),
+      );
       if (boost > intentBoost) {
         intentBoost = boost;
         bestIntentQuery = q.query;
@@ -150,27 +156,31 @@ function computeSignals(item: RawCandidateItem, profile: InterestProfile, now: n
   let negativePenalty = 0;
   for (const [term, value] of Object.entries(vector)) {
     const neg = profile.negativeWeights[term];
-    if (neg) negativePenalty += Math.min(0.5, neg * 0.2) * value;
+    if (neg) negativePenalty += Math.min(S.negative.perTermCap, neg * S.negative.factor) * value;
   }
-  negativePenalty = Math.min(45, negativePenalty * 60);
+  negativePenalty = Math.min(S.negative.cap, negativePenalty * S.negative.scale);
 
   const ageDays = item.publishedAt > 0 ? Math.max(0, (now - item.publishedAt) / 86_400_000) : null;
   // 新鲜度只作微调，不再让“新发布”把低相关内容抬进推荐列表。
-  const freshness = ageDays === null ? 3 : 12 * Math.exp(-ageDays / 10);
-  const domainAffinity = Math.min(6, Math.max(0, profile.preferredDomains[item.sourceDomain] ?? 0) * 2.5);
-  const explicitSearchBonus = item.sourceType === 'search' ? 8 : 0;
+  const freshness =
+    ageDays === null ? S.freshnessUnknown : S.freshnessMax * Math.exp(-ageDays / S.freshnessDecayDays);
+  const domainAffinity = Math.min(
+    S.domainAffinityCap,
+    Math.max(0, profile.preferredDomains[item.sourceDomain] ?? 0) * S.domainAffinityWeight,
+  );
+  const explicitSearchBonus = item.sourceType === 'search' ? S.searchBonus : 0;
 
   return { vector, relevance, topic, intentBoost, bestIntentQuery, negativePenalty, domainAffinity, freshness, explicitSearchBonus };
 }
 
 function naturalReason(item: RawCandidateItem, s: ItemSignals, fallback?: string): string {
   if (s.bestIntentQuery) return `正好贴合你最近在找的「${s.bestIntentQuery}」`;
-  if (s.topic && s.relevance >= 0.12) {
+  if (s.topic && s.relevance >= S.reason.topicRelevance) {
     return s.topic.key.startsWith('custom_')
       ? `契合你主动添加的兴趣「${s.topic.title}」`
       : `你最近在关注「${s.topic.title}」，这篇正好接着这个话题`;
   }
-  if (s.domainAffinity >= 2 && s.relevance >= 0.08) return `来自你常看的 ${item.sourceDomain}，主题也与你的兴趣相符`;
+  if (s.domainAffinity >= 2 && s.relevance >= S.reason.domainRelevance) return `来自你常看的 ${item.sourceDomain}，主题也与你的兴趣相符`;
   if (item.sourceType === 'search') return '来自你确认的公开搜索，与你的兴趣方向接近';
   return fallback && fallback.length > 0 ? fallback : '与你的近期阅读兴趣比较接近';
 }
@@ -208,20 +218,22 @@ export function scoreCandidates(
     seenCanonical.add(canonical);
 
     const titleKey = normalizeTitleKey(item.title);
-    if (titleKey.length >= 6 && seenTitleKeys.some((prev) => isNearDuplicateTitle(prev, titleKey))) continue;
+    if (titleKey.length >= S.dedupe.minTitleLength && seenTitleKeys.some((prev) => isNearDuplicateTitle(prev, titleKey))) continue;
 
     const s = computeSignals(item, profile, now);
-    const relevanceTerm = s.relevance * 80;
+    const relevanceTerm = s.relevance * S.relevanceWeight;
     const isSearch = item.sourceType === 'search';
     const passesRelevanceGate = isSearch
-      ? s.relevance >= 0.06 || s.intentBoost > 0
-      : s.relevance >= 0.14 || s.intentBoost >= 9 || (s.domainAffinity >= 2.5 && s.relevance >= 0.08);
+      ? s.relevance >= S.gate.searchRelevance || s.intentBoost > 0
+      : s.relevance >= S.gate.defaultRelevance ||
+        s.intentBoost >= S.intent.gate ||
+        (s.domainAffinity >= S.gate.domainAffinity && s.relevance >= S.gate.domainAffinityRelevance);
     const rawScore = relevanceTerm + s.intentBoost + s.freshness + s.domainAffinity + s.explicitSearchBonus - s.negativePenalty;
     const score = Math.max(0, Math.min(100, Math.round(rawScore)));
     // 精确率由上方 passesRelevanceGate 把关；分数下限只剔除低分噪声，
     // 避免与 0.14 相关性门槛冲突（0.14*80 + 新鲜度 12 的理论下限仅约 23 分）。
-    if (passesRelevanceGate && score >= (isSearch ? 10 : 20)) {
-      if (titleKey.length >= 6) seenTitleKeys.push(titleKey);
+    if (passesRelevanceGate && score >= (isSearch ? S.gate.minScoreSearch : S.gate.minScoreDefault)) {
+      if (titleKey.length >= S.dedupe.minTitleLength) seenTitleKeys.push(titleKey);
       internal.push({
         ...item,
         externalId: item.externalId || hashExternalId(item.url),
@@ -249,9 +261,9 @@ export function scoreCandidates(
   if (internal.length === 0 && fallbackPool.length > 0) {
     const seenFallbackTitles: string[] = [];
     for (const entry of fallbackPool) {
-      if (entry.s.negativePenalty >= 12) continue;
+      if (entry.s.negativePenalty >= S.fallback.maxPenalty) continue;
       if (
-        entry.titleKey.length >= 6 &&
+        entry.titleKey.length >= S.dedupe.minTitleLength &&
         seenFallbackTitles.some((prev) => isNearDuplicateTitle(prev, entry.titleKey))
       ) {
         continue;
@@ -261,19 +273,19 @@ export function scoreCandidates(
       const fallbackScore = Math.max(
         0,
         Math.min(
-          72,
+          S.fallback.scoreCap,
           Math.round(
-            36 +
+            S.fallback.base +
               s.freshness +
-              Math.min(8, Math.max(0, s.domainAffinity) * 1.5) +
-              Math.min(8, s.relevance * 60) +
-              (isSearch ? 6 : 0) -
+              Math.min(S.fallback.domainBonusCap, Math.max(0, s.domainAffinity) * 1.5) +
+              Math.min(S.fallback.relevanceBonusCap, s.relevance * 60) +
+              (isSearch ? S.fallback.searchBonus : 0) -
               s.negativePenalty,
           ),
         ),
       );
-      if (fallbackScore < 20) continue;
-      if (entry.titleKey.length >= 6) seenFallbackTitles.push(entry.titleKey);
+      if (fallbackScore < S.fallback.minScore) continue;
+      if (entry.titleKey.length >= S.dedupe.minTitleLength) seenFallbackTitles.push(entry.titleKey);
       const sourceName = item.sourceTitle || item.sourceDomain;
       const reason = s.domainAffinity >= 1
         ? `来自你常看的 ${item.sourceDomain}，为你补充近期新内容`
@@ -329,12 +341,25 @@ export function rerankStoredCandidates<T extends StoredCandidateInput>(
     seenCanonical.add(canonical);
 
     const s = computeSignals(item, profile, now);
-    const freshScore = Math.max(0, Math.min(100, s.relevance * 80 + s.intentBoost + s.freshness + s.domainAffinity + s.explicitSearchBonus - s.negativePenalty));
-    const base = hasPositiveProfile ? 0.55 * item.score + 0.45 * freshScore : item.score - s.negativePenalty * 0.5;
-    const feedbackBoost = item.feedback === 'up' ? 12 : 0;
+    const freshScore = Math.max(
+      0,
+      Math.min(
+        100,
+        s.relevance * S.relevanceWeight +
+          s.intentBoost +
+          s.freshness +
+          s.domainAffinity +
+          s.explicitSearchBonus -
+          s.negativePenalty,
+      ),
+    );
+    const base = hasPositiveProfile
+      ? S.rerank.storedWeight * item.score + S.rerank.liveWeight * freshScore
+      : item.score - s.negativePenalty * S.rerank.noProfilePenalty;
+    const feedbackBoost = item.feedback === 'up' ? S.rerank.feedbackUp : 0;
     const affinity = item.family ? familyAffinity[item.family] ?? 1 : 1;
     const score = Math.max(0, Math.min(100, Math.round((base + feedbackBoost) * affinity)));
-    const matchedFresh = s.topic && s.relevance >= 0.12 ? s.topic : undefined;
+    const matchedFresh = s.topic && s.relevance >= S.reason.topicRelevance ? s.topic : undefined;
 
     result.push({
       ...item,
@@ -352,8 +377,8 @@ export function rerankStoredCandidates<T extends StoredCandidateInput>(
       // 被点踩的条目随后会被隐藏，不应占用标题去重名额。
       if (item.feedback === 'down') return true;
       const titleKey = normalizeTitleKey(item.title);
-      if (titleKey.length >= 6 && seenTitleKeys.some((prev) => isNearDuplicateTitle(prev, titleKey))) return false;
-      if (titleKey.length >= 6) seenTitleKeys.push(titleKey);
+      if (titleKey.length >= S.dedupe.minTitleLength && seenTitleKeys.some((prev) => isNearDuplicateTitle(prev, titleKey))) return false;
+      if (titleKey.length >= S.dedupe.minTitleLength) seenTitleKeys.push(titleKey);
       return true;
     });
 }
@@ -365,8 +390,8 @@ export function rerankStoredCandidates<T extends StoredCandidateInput>(
 export function resolvePerDomainCap(
   domainCount: number,
   poolLimit: number,
-  base = 4,
-  ceil = 12,
+  base: number = RANKING_PROFILE.pool.perDomainBase,
+  ceil: number = RANKING_PROFILE.pool.perDomainCeil,
 ): number {
   if (!Number.isFinite(domainCount) || domainCount <= 0) return base;
   return Math.max(base, Math.min(ceil, Math.ceil(poolLimit / domainCount)));
@@ -374,10 +399,10 @@ export function resolvePerDomainCap(
 
 export function selectDiverseRecommendations<T extends ScoredCandidate>(
   scored: T[],
-  limit = 12,
-  lambda = 0.72,
+  limit: number = 12,
+  lambda: number = RANKING_PROFILE.mmr.lambda,
   /** 单个来源域名最多贡献多少条；信息流需要更深的池子，但同站灌屏仍要被压住。 */
-  maxPerDomain = 3,
+  maxPerDomain: number = RANKING_PROFILE.mmr.perDomain,
 ): T[] {
   const pool: Array<T & { vector: Record<string, number> }> = scored.map((item) => ({
     ...item,

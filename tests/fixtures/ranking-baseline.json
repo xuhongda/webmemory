@@ -1,0 +1,32 @@
+{
+  "cold": {
+    "ndcg10": 0.775,
+    "precision5": 0.8,
+    "coverage12": 0.545,
+    "diversity12": 0.352,
+    "repetition12": 0,
+    "hotShare12": 0.5,
+    "maxDomainShare12": 0.333,
+    "topFamilies": 4
+  },
+  "established": {
+    "ndcg10": 1,
+    "precision5": 1,
+    "coverage12": 0.909,
+    "diversity12": 0.344,
+    "repetition12": 0,
+    "hotShare12": 0.167,
+    "maxDomainShare12": 0.25,
+    "topFamilies": 4
+  },
+  "feedback": {
+    "ndcg10": 1,
+    "precision5": 1,
+    "coverage12": 0.909,
+    "diversity12": 0.339,
+    "repetition12": 0,
+    "hotShare12": 0.167,
+    "maxDomainShare12": 0.25,
+    "topFamilies": 4
+  }
+}

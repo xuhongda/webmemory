@@ -1,11 +1,13 @@
 import type { InterestProfile } from './interestProfile';
+import { RANKING_PROFILE } from './rankingProfile';
 
 /**
  * 热点在信息流里的占比由「画像置信度」决定，而不是固定上限：
  * 库很空的时候用户自己也不知道兴趣是什么，此时给热点多让位；画像一旦成立就自动退回探索位。
  */
-export const HOT_SHARE_FLOOR = 0.1;
-export const HOT_SHARE_CEIL = 0.5;
+const EXPLORE = RANKING_PROFILE.explore;
+export const HOT_SHARE_FLOOR = EXPLORE.shares.floor;
+export const HOT_SHARE_CEIL = EXPLORE.shares.ceil;
 
 export interface ProfileConfidenceStats {
   /** 近半年的去重页面数。 */
@@ -38,18 +40,26 @@ export function computeProfileConfidence(
   const topicCount = Math.max(stats.topicCount, profile.topicVectors.length);
   // 饱和曲线故意压得平：几十页、几十个词还不足以称得上「画像成立」，
   // 否则冷启动期会被过早判成稳定期，热点直接被压到 15%。
-  const pageStrength = logScale(stats.pageCount, 4);
-  const topicStrength = clamp01(topicCount / 4);
-  const termStrength = clamp01(termCount / 200);
-  const dwellStrength = logScale(stats.dwellMs / 60_000, 3);
+  const pageStrength = logScale(stats.pageCount, EXPLORE.saturation.pageCount);
+  const topicStrength = clamp01(topicCount / EXPLORE.saturation.pageCount);
+  const termStrength = clamp01(termCount / EXPLORE.saturation.termCount);
+  const dwellStrength = logScale(stats.dwellMs / 60_000, EXPLORE.saturation.dwellMinutes);
   const confidence =
-    0.35 * pageStrength + 0.25 * topicStrength + 0.25 * termStrength + 0.15 * dwellStrength;
+    EXPLORE.weights.page * pageStrength +
+    EXPLORE.weights.topic * topicStrength +
+    EXPLORE.weights.term * termStrength +
+    EXPLORE.weights.dwell * dwellStrength;
   return Math.round(clamp01(confidence) * 1000) / 1000;
 }
 
 /** 置信度 → 热点占比：<0.25 取 0.5，0.25–0.5 取 0.3，其余 0.15，并夹在 [0.1, 0.5]。 */
 export function resolveHotShare(confidence: number): number {
   const value = clamp01(confidence);
-  const share = value < 0.25 ? 0.5 : value < 0.5 ? 0.3 : 0.15;
+  const share =
+    value < EXPLORE.thresholds.cold
+      ? EXPLORE.shares.cold
+      : value < EXPLORE.thresholds.warm
+        ? EXPLORE.shares.warm
+        : EXPLORE.shares.stable;
   return Math.max(HOT_SHARE_FLOOR, Math.min(HOT_SHARE_CEIL, share));
 }

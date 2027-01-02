@@ -1,4 +1,5 @@
 import type { HotPlatformId } from '../types';
+import { RANKING_PROFILE } from './rankingProfile';
 import {
   BLOCKED_HOT_FAMILIES,
   BLOCKED_HOT_KEYWORDS,
@@ -33,8 +34,8 @@ export interface PickHotOptions {
 }
 
 /** 冷启动不设相关性门槛，但仍按相关性优先排序。 */
-export const HOT_HEAD_CUTOFF = 8;
-const DEFAULT_MAX_AGE_MS = 36 * 3_600_000;
+export const HOT_HEAD_CUTOFF = RANKING_PROFILE.hot.headCut;
+const DEFAULT_MAX_AGE_MS = RANKING_PROFILE.hot.maxAgeHours * 3_600_000;
 
 function normalizeTitle(title: string): string {
   return title.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
@@ -44,7 +45,7 @@ function normalizeTitle(title: string): string {
  * 切掉榜单头部：前几名对所有人完全一致，属于「全员同一份清单」，
  * 取中段才有题材多样性，也更像「别人的兴趣边界」而不是公共广播。
  */
-export function cutHotHead(items: readonly HotCandidate[], headCut = HOT_HEAD_CUTOFF): HotCandidate[] {
+export function cutHotHead(items: readonly HotCandidate[], headCut: number = HOT_HEAD_CUTOFF): HotCandidate[] {
   return items.filter((item) => item.rank > headCut);
 }
 
@@ -76,7 +77,7 @@ export function pickHotMidRange(
     if (now - item.crawledAt > maxAge) continue;
     if (seenIds.has(item.externalId)) continue;
     const titleKey = normalizeTitle(item.title);
-    if (titleKey.length >= 4 && seenTitles.has(titleKey)) continue;
+    if (titleKey.length >= RANKING_PROFILE.hot.minTitleKeyLength && seenTitles.has(titleKey)) continue;
     const family = item.family ?? resolveTopicFamily(item.title);
     if (isBlockedHotTopic(item.title, family, blockedFamilies, blockedKeywords)) continue;
     seenIds.add(item.externalId);
@@ -86,7 +87,12 @@ export function pickHotMidRange(
 
   // 相关性门槛随置信度收紧：冷启动允许「广谱但看起来不相干」的条目进来，
   // 画像成立后只保留与兴趣真正对得上的部分。
-  const gate = options.confidence >= 0.5 ? 0.14 : options.confidence >= 0.25 ? 0.06 : 0;
+  const gate =
+    options.confidence >= RANKING_PROFILE.explore.thresholds.warm
+      ? RANKING_PROFILE.hot.gateEstablished
+      : options.confidence >= RANKING_PROFILE.explore.thresholds.cold
+        ? RANKING_PROFILE.hot.gatePartial
+        : 0;
   const scored = cleaned
     .map((item) => ({ item, relevance: Math.max(0, relevanceOf(item)) }))
     .filter((entry) => entry.relevance >= gate)
@@ -95,7 +101,7 @@ export function pickHotMidRange(
   // 家族打散：每类先取一条，再回头补第二条，避免同一个题材占满一批。
   const picked: HotCandidate[] = [];
   const familyCounts = new Map<string, number>();
-  for (let round = 0; round < 3 && picked.length < options.limit; round += 1) {
+  for (let round = 0; round < RANKING_PROFILE.hot.familyRounds && picked.length < options.limit; round += 1) {
     for (const entry of scored) {
       if (picked.length >= options.limit) break;
       if (picked.includes(entry.item)) continue;
