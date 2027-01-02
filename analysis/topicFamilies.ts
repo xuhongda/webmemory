@@ -1,3 +1,5 @@
+import type { LocaleId } from './localeProfile';
+
 /**
  * 题材家族：热点打散、屏蔽与亲和度反馈都用同一套家族名，避免每个模块各立一套词表。
  * 家族粒度故意粗——太细会让「每类先取一条」退化成没有约束。
@@ -90,6 +92,61 @@ export const BLOCKED_HOT_KEYWORDS: readonly string[] = [
   '惨案', '遗体', '尸体', '失联', '遇害', '投毒', '灭门', '血案',
 ];
 
+/**
+ * 英文关键词表：家族名仍是同一套（跨语言共用，屏蔽与亲和度才能一致），
+ * 只是把「中文标题怎么判断」换成「英文标题怎么判断」。
+ */
+const FAMILY_RULES_EN: readonly FamilyRule[] = [
+  {
+    family: 'AI与编程',
+    keywords: ['ai', 'artificial intelligence', 'machine learning', 'deep learning', 'chatgpt', 'openai', 'claude', 'gemini', 'llm', 'agent', 'algorithm', 'programmer', 'programming', 'code', 'coding', 'open source', 'frontend', 'backend', 'database', 'python', 'java', 'rust', 'gpu', 'training'],
+  },
+  {
+    family: '科技数码',
+    keywords: ['tech', 'technology', 'chip', 'chips', 'smartphone', 'iphone', 'android', 'gadget', 'hardware', 'robot', 'robotics', 'satellite', 'ev', 'electric vehicle', 'self-driving', 'autonomous'],
+  },
+  {
+    family: '教育学习',
+    keywords: ['education', 'teacher', 'teacher', 'student', 'students', 'school', 'classroom', 'homework', 'curriculum', 'college', 'university', 'admission', 'scholarship', 'exam', 'study'],
+  },
+  {
+    family: '科学与研究',
+    keywords: ['science', 'physics', 'chemistry', 'biology', 'math', 'astronomy', 'quantum', 'research', 'experiment', 'archaeology', 'space', 'nasa', 'climate', 'study finds'],
+  },
+  {
+    family: '商业职场',
+    keywords: ['company', 'business', 'startup', 'funding', 'ipo', 'layoff', 'layoffs', 'workplace', 'hiring', 'salary', 'jobs', 'economy', 'market', 'stocks', 'inflation', 'housing price'],
+  },
+  {
+    family: '社会民生',
+    keywords: ['society', 'policy', 'city', 'transit', 'subway', 'weather', 'storm', 'flood', 'accident', 'court', 'police', 'lawsuit', 'pension', 'social security', 'property'],
+  },
+  {
+    family: '健康医疗',
+    keywords: ['health', 'disease', 'hospital', 'doctor', 'diet', 'weight loss', 'sleep', 'vaccine', 'drug', 'cancer', 'blood pressure', 'mental health', 'therapy'],
+  },
+  {
+    family: '文化历史',
+    keywords: ['history', 'culture', 'books', 'book', 'reading', 'museum', 'movie', 'film', 'music', 'art', 'design', 'literature', 'poetry', 'documentary', 'gaming', 'game'],
+  },
+  {
+    family: '体育',
+    keywords: ['sports', 'football', 'soccer', 'basketball', 'olympic', 'olympics', 'world cup', 'nba', 'nfl', 'tennis', 'marathon', 'team', 'coach'],
+  },
+  {
+    family: '娱乐明星',
+    keywords: ['celebrity', 'celebrities', 'entertainment', 'reality show', 'idol', 'gossip', 'singer', 'actor', 'actress', 'concert', 'red carpet', 'influencer', 'breakup', 'dating rumor'],
+  },
+  {
+    family: '情感生活',
+    keywords: ['relationship', 'relationships', 'marriage', 'married', 'divorce', 'dating', 'wedding', 'bride price', 'in-laws', 'parenting', 'family life', 'horoscope', 'astrology'],
+  },
+];
+
+const BLOCKED_HOT_KEYWORDS_EN: readonly string[] = [
+  'killed', 'dead', 'death', 'died', 'suicide', 'murder', 'stabbing', 'stabbed', 'rape', 'assault', 'abuse', 'kidnapped', 'corpse', 'massacre', 'poisoning', 'missing',
+];
+
 function normalize(text: string): string {
   return text.toLowerCase().replace(/\s+/g, ' ').trim();
 }
@@ -108,10 +165,14 @@ function matchesKeyword(normalized: string, keyword: string): boolean {
 }
 
 /** 按关键词把一段标题归到一个题材家族；命中不到就落到「其他」。 */
-export function resolveTopicFamily(text: string, fallback: TopicFamily = FALLBACK_FAMILY): TopicFamily {
+export function resolveTopicFamily(
+  text: string,
+  fallback: TopicFamily = FALLBACK_FAMILY,
+  locale: LocaleId = 'zh-CN',
+): TopicFamily {
   const normalized = normalize(text);
   if (!normalized) return fallback;
-  for (const rule of FAMILY_RULES) {
+  for (const rule of locale === 'en' ? FAMILY_RULES_EN : FAMILY_RULES) {
     for (const keyword of rule.keywords) {
       if (matchesKeyword(normalized, keyword)) return rule.family;
     }
@@ -124,9 +185,11 @@ export function isBlockedHotTopic(
   text: string,
   family: TopicFamily,
   blockedFamilies: readonly TopicFamily[] = BLOCKED_HOT_FAMILIES,
-  blockedKeywords: readonly string[] = BLOCKED_HOT_KEYWORDS,
+  blockedKeywords?: readonly string[],
+  locale: LocaleId = 'zh-CN',
 ): boolean {
   if (blockedFamilies.includes(family)) return true;
+  const keywords = blockedKeywords ?? (locale === 'en' ? BLOCKED_HOT_KEYWORDS_EN : BLOCKED_HOT_KEYWORDS);
   const normalized = normalize(text);
-  return blockedKeywords.some((keyword) => matchesKeyword(normalized, keyword));
+  return keywords.some((keyword) => matchesKeyword(normalized, keyword));
 }

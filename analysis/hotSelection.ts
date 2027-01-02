@@ -1,5 +1,6 @@
 import type { HotPlatformId } from '../types';
 import { RANKING_PROFILE } from './rankingProfile';
+import type { LocaleId } from './localeProfile';
 import {
   BLOCKED_HOT_FAMILIES,
   BLOCKED_HOT_KEYWORDS,
@@ -31,6 +32,8 @@ export interface PickHotOptions {
   /** 榜单只保留这个时间窗内的条目，避免旧榜单反复出现。 */
   maxAgeMs?: number;
   now?: number;
+  /** 榜单语言：决定题材家族词典与屏蔽词表。 */
+  locale?: LocaleId;
 }
 
 /** 冷启动不设相关性门槛，但仍按相关性优先排序。 */
@@ -50,8 +53,8 @@ export function cutHotHead(items: readonly HotCandidate[], headCut: number = HOT
 }
 
 /** 打题材家族标签；已标注的保留，未标注的按标题推断。 */
-export function assignFamilies(items: readonly HotCandidate[]): HotCandidate[] {
-  return items.map((item) => ({ ...item, family: item.family ?? resolveTopicFamily(item.title) }));
+export function assignFamilies(items: readonly HotCandidate[], locale: LocaleId = 'zh-CN'): HotCandidate[] {
+  return items.map((item) => ({ ...item, family: item.family ?? resolveTopicFamily(item.title, undefined, locale) }));
 }
 
 /**
@@ -65,7 +68,8 @@ export function pickHotMidRange(
   const now = options.now ?? Date.now();
   const maxAge = options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
   const blockedFamilies = options.blockedFamilies ?? BLOCKED_HOT_FAMILIES;
-  const blockedKeywords = options.blockedKeywords ?? BLOCKED_HOT_KEYWORDS;
+  const blockedKeywords = options.blockedKeywords;
+  const locale = options.locale ?? 'zh-CN';
   const relevanceOf = options.relevanceOf ?? (() => 0);
 
   const seenIds = new Set<string>();
@@ -78,8 +82,8 @@ export function pickHotMidRange(
     if (seenIds.has(item.externalId)) continue;
     const titleKey = normalizeTitle(item.title);
     if (titleKey.length >= RANKING_PROFILE.hot.minTitleKeyLength && seenTitles.has(titleKey)) continue;
-    const family = item.family ?? resolveTopicFamily(item.title);
-    if (isBlockedHotTopic(item.title, family, blockedFamilies, blockedKeywords)) continue;
+    const family = item.family ?? resolveTopicFamily(item.title, undefined, locale);
+    if (isBlockedHotTopic(item.title, family, blockedFamilies, blockedKeywords, locale)) continue;
     seenIds.add(item.externalId);
     seenTitles.add(titleKey);
     cleaned.push({ ...item, family });

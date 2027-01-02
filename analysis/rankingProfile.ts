@@ -8,6 +8,8 @@
  * 改动流程（见 docs/ranking-changelog.md）：
  * 1. 改这里的值；2. 跑 `npm run eval` 看基线指标；3. 在 changelog 记一行「改了什么、为什么、指标怎么变」。
  */
+import { LOCALE_PROFILES, type LocaleId } from './localeProfile';
+
 export const RANKING_PROFILE = {
   /** 单条候选的绝对打分（0–100）。 */
   scoring: {
@@ -144,3 +146,26 @@ export const RANKING_PROFILE = {
 } as const;
 
 export type RankingProfile = typeof RANKING_PROFILE;
+
+/** 相关性门槛：按语言做线性缩放，其余打分权重跨语言共用（它们只作用于相对量）。 */
+export interface GateThresholds {
+  searchRelevance: number;
+  defaultRelevance: number;
+  domainAffinity: number;
+  domainAffinityRelevance: number;
+  minScoreSearch: number;
+  minScoreDefault: number;
+}
+
+export function resolveGateThresholds(locale: LocaleId = 'zh-CN'): GateThresholds {
+  const gate = RANKING_PROFILE.scoring.gate;
+  const scale = LOCALE_PROFILES[locale].relevanceGateScale;
+  return {
+    searchRelevance: gate.searchRelevance * scale,
+    defaultRelevance: gate.defaultRelevance * scale,
+    domainAffinity: gate.domainAffinity,
+    domainAffinityRelevance: gate.domainAffinityRelevance * scale,
+    minScoreSearch: gate.minScoreSearch,
+    minScoreDefault: gate.minScoreDefault,
+  };
+}

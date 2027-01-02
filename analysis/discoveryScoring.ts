@@ -3,7 +3,8 @@ import { buildRawTermCounts, cosineSimilarity, normalizeVector, tokenizeWeighted
 import { cosineMatchProfile, type InterestProfile, type TopicInterestVector } from './interestProfile';
 import { isSafePublicHttpUrl } from '../utils/urlSafety';
 import type { HotPlatformId, RecommendationSourceType } from '../types';
-import { RANKING_PROFILE } from './rankingProfile';
+import { RANKING_PROFILE, resolveGateThresholds } from './rankingProfile';
+import type { LocaleId } from './localeProfile';
 
 const S = RANKING_PROFILE.scoring;
 
@@ -64,9 +65,13 @@ export function isLowQualityCandidate(item: Pick<RawCandidateItem, 'url' | 'titl
   return false;
 }
 
-function computeItemVector(title: string, summary: string): { vector: Record<string, number>; tokens: Set<string> } {
-  const titleCounts = buildRawTermCounts({ title, domain: '' });
-  const summaryWeighted = tokenizeWeighted(summary.slice(0, 400));
+function computeItemVector(
+  title: string,
+  summary: string,
+  locale: LocaleId = 'zh-CN',
+): { vector: Record<string, number>; tokens: Set<string> } {
+  const titleCounts = buildRawTermCounts({ title, domain: '' }, locale);
+  const summaryWeighted = tokenizeWeighted(summary.slice(0, 400), locale);
   const counts = new Map<string, number>();
   for (const [term, w] of titleCounts) counts.set(term, w * 2);
   for (const [term, w] of summaryWeighted) counts.set(term, (counts.get(term) ?? 0) + w * 0.6);
@@ -96,8 +101,9 @@ export function scoreTextRelevance(
   title: string,
   summary: string,
   profile: InterestProfile,
+  locale: LocaleId = 'zh-CN',
 ): number {
-  const { vector } = computeItemVector(title, summary);
+  const { vector } = computeItemVector(title, summary, locale);
   return cosineMatchProfile(vector, profile).score;
 }
 
@@ -130,8 +136,13 @@ function isNearDuplicateTitle(aKey: string, bKey: string): boolean {
   return union > 0 && inter / union >= S.dedupe.nearDuplicate;
 }
 
-function computeSignals(item: RawCandidateItem, profile: InterestProfile, now: number): ItemSignals {
-  const { vector, tokens } = computeItemVector(item.title, item.summary);
+function computeSignals(
+  item: RawCandidateItem,
+  profile: InterestProfile,
+  now: number,
+  locale: LocaleId = 'zh-CN',
+): ItemSignals {
+  const { vector, tokens } = computeItemVector(item.title, item.summary, locale);
   const { score: relevance, topic } = cosineMatchProfile(vector, profile);
 
   let intentBoost = 0;
@@ -198,7 +209,10 @@ export function scoreCandidates(
   profile: InterestProfile,
   knownCanonicalUrls: Set<string>,
   now = Date.now(),
+  /** 相关性门槛随语言微调：分词召回弱的语言门槛更低，避免整批被滤空。 */
+  locale: LocaleId = 'zh-CN',
 ): ScoredCandidate[] {
+  const gate = resolveGateThresholds(locale);
   const internal: InternalScored[] = [];
   const fallbackPool: Array<{
     item: RawCandidateItem;
@@ -220,19 +234,19 @@ export function scoreCandidates(
     const titleKey = normalizeTitleKey(item.title);
     if (titleKey.length >= S.dedupe.minTitleLength && seenTitleKeys.some((prev) => isNearDuplicateTitle(prev, titleKey))) continue;
 
-    const s = computeSignals(item, profile, now);
+    const s = computeSignals(item, profile, now, locale);
     const relevanceTerm = s.relevance * S.relevanceWeight;
     const isSearch = item.sourceType === 'search';
     const passesRelevanceGate = isSearch
-      ? s.relevance >= S.gate.searchRelevance || s.intentBoost > 0
-      : s.relevance >= S.gate.defaultRelevance ||
+      ? s.relevance >= gate.searchRelevance || s.intentBoost > 0
+      : s.relevance >= gate.defaultRelevance ||
         s.intentBoost >= S.intent.gate ||
-        (s.domainAffinity >= S.gate.domainAffinity && s.relevance >= S.gate.domainAffinityRelevance);
+        (s.domainAffinity >= gate.domainAffinity && s.relevance >= gate.domainAffinityRelevance);
     const rawScore = relevanceTerm + s.intentBoost + s.freshness + s.domainAffinity + s.explicitSearchBonus - s.negativePenalty;
     const score = Math.max(0, Math.min(100, Math.round(rawScore)));
     // 精确率由上方 passesRelevanceGate 把关；分数下限只剔除低分噪声，
     // 避免与 0.14 相关性门槛冲突（0.14*80 + 新鲜度 12 的理论下限仅约 23 分）。
-    if (passesRelevanceGate && score >= (isSearch ? S.gate.minScoreSearch : S.gate.minScoreDefault)) {
+    if (passesRelevanceGate && score >= (isSearch ? gate.minScoreSearch : gate.minScoreDefault)) {
       if (titleKey.length >= S.dedupe.minTitleLength) seenTitleKeys.push(titleKey);
       internal.push({
         ...item,
@@ -329,6 +343,8 @@ export function rerankStoredCandidates<T extends StoredCandidateInput>(
   now = Date.now(),
   /** 题材家族权重（0.7–1.3）：来自真实阅读反馈，缺省视为中性 1。 */
   familyAffinity: Record<string, number> = {},
+  /** 输出语言：决定分词与停用词，进而决定相关性怎么算。 */
+  locale: LocaleId = 'zh-CN',
 ): Array<T & { score: number; relevance: number; reasons: string[] }> {
   const hasPositiveProfile = Object.keys(profile.termWeights).length > 0;
   const seenCanonical = new Set<string>();
@@ -340,7 +356,7 @@ export function rerankStoredCandidates<T extends StoredCandidateInput>(
     if (!canonical || knownCanonicalUrls.has(canonical) || seenCanonical.has(canonical)) continue;
     seenCanonical.add(canonical);
 
-    const s = computeSignals(item, profile, now);
+    const s = computeSignals(item, profile, now, locale);
     const freshScore = Math.max(
       0,
       Math.min(

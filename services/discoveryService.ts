@@ -31,6 +31,7 @@ import {
 import { composeFeed } from '../analysis/feedComposition';
 import { interleaveFeed } from '../analysis/feedInterleave';
 import { RANKING_PROFILE } from '../analysis/rankingProfile';
+import { resolveLocaleId, type LocaleId } from '../analysis/localeProfile';
 import { canonicalizeUrl } from '../analysis/canonical';
 import {
   crawlWebSearch,
@@ -441,6 +442,7 @@ export class DiscoveryService {
       },
       now,
       poolLimit: FEED_POOL_LIMIT,
+      locale: this.contentLocale(),
     });
     const diverse = composition.recommendations;
     const normalized = composition.normalized;
@@ -499,6 +501,15 @@ export class DiscoveryService {
         evidence: t.evidence ?? '根据近期浏览行为推测',
       })),
     };
+  }
+
+  /**
+   * 内容语言：跟随浏览器界面语言。搜索源与热榜仍按中文供给，
+   * 但分词/停用词/家族词典会切到对应语言，避免英文内容被中文规则切碎后整批滤空。
+   */
+  private contentLocale(): LocaleId {
+    const nav = typeof navigator !== 'undefined' ? navigator.language : null;
+    return resolveLocaleId(nav);
   }
 
   async setEnabled(enabled: boolean): Promise<void> {
@@ -750,7 +761,7 @@ export class DiscoveryService {
 
     const profile = await this.buildProfile();
     const knownUrls = await this.buildKnownCanonicalSet();
-    const scored = scoreCandidates(candidates, profile, knownUrls, now);
+    const scored = scoreCandidates(candidates, profile, knownUrls, now, this.contentLocale());
 
     // 两类新输入都只贡献候选，不改变存储管线：热点走配额、本地走「没读完」复用。
     const stats = await this.getProfileStats();
@@ -931,7 +942,7 @@ export class DiscoveryService {
       }
     }
 
-    const scored = scoreCandidates(candidates, profile, knownUrls, Date.now());
+    const scored = scoreCandidates(candidates, profile, knownUrls, Date.now(), this.contentLocale());
     await this.repository.mergeScoredRecommendations(scored);
     return { saved: scored.length, messages };
   }

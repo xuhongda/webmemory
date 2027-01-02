@@ -8,6 +8,7 @@ import {
 } from './discoveryScoring';
 import { interleaveFeed } from './feedInterleave';
 import { RANKING_PROFILE } from './rankingProfile';
+import type { LocaleId } from './localeProfile';
 import {
   computeProfileConfidence,
   resolveHotShare,
@@ -47,6 +48,8 @@ export interface ComposeFeedOptions<T extends ComposeCandidate> {
   history: ProfileConfidenceStats;
   now?: number;
   poolLimit?: number;
+  /** 内容语言：决定分词、停用词与相关性门槛。 */
+  locale?: LocaleId;
 }
 
 export interface ComposeFeedResult<T extends ComposeCandidate> {
@@ -70,6 +73,7 @@ export function composeFeed<T extends ComposeCandidate>(
     options.knownCanonicalUrls,
     now,
     options.familyAffinity ?? {},
+    options.locale ?? 'zh-CN',
   );
   const normalized = reranked.filter(
     (item) =>
