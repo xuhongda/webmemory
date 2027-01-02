@@ -162,6 +162,7 @@ settings: '++id, &key'
 - `recommendations.sourceType` 从 `rss | search` 扩为 `rss | search | hot | local`，并新增可选字段 `hotPlatform`、`hotRank`、`family`。旧记录保持原值，界面按 `rss` 兼容。
 - `pageExposures` 只保存标题、≤120 字摘要、封面 URL 与停留时长，不保存正文、不保存图片本体、不携带登录态；超过 90 天未再访问的记录在采集时清理。
 - `feedAffinities` 的降权项带 `expiresAt`，读取时过期即回中性（1.0），不需要后台定时任务清理。
+- 备份范围说明：这两张 v6 表属于本机行为画像输入，当前备份导出（JSON / ZIP）**不包含** `pageExposures` 与 `feedAffinities`；ZIP 的 `database-info.json` 仍只统计 v5 之前的 11 项表计数（详见 `docs/backup-format.md`）。
 
 ### 后续 Schema 变更规则
 

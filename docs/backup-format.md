@@ -25,7 +25,7 @@ WebMemory 支持 **JSON 数据导出**、**ZIP 完整备份导出** 以及 **JSO
   "exportedAt": "2026-12-31T10:30:00.000Z",
   "exportedAtTimestamp": 1798713000000,
   "recordCount": 2,
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "insights": {
     "topicMeta": [
       {
@@ -121,7 +121,7 @@ WebMemory 支持 **JSON 数据导出**、**ZIP 完整备份导出** 以及 **JSO
 | `exportedAt` | ISO 8601 导出时间 |
 | `exportedAtTimestamp` | Unix 毫秒导出时间戳 |
 | `recordCount` | 导出记录条数，必须与 `records.length` 一致 |
-| `schemaVersion` | 导出时数据库 Schema 版本，当前为 `5` |
+| `schemaVersion` | 导出时数据库 Schema 版本，当前为 `6`（导入时允许 `<= 6` 的任意正整数版本，更高版本拒绝并提示升级扩展） |
 | `insights` | 可选：洞察元数据（自定义主题标题/研究目标/状态、页面反馈、已屏蔽主题 key），旧备份可省略 |
 | `discover` | 可选：发现与关注数据（`favorites` 收藏、`feeds` 订阅源、`trackedPages` 关注页面，不含内部自增 `id`），旧备份可省略；仅包含导出时的本地数据，不包含推荐缓存、页面更新记录与正文快照 |
 | `records` | 完整 HistoryRecord 数组（Schema v3 起含可选的 `totalDwellMs`、`activeDays`、`lastDwellDay`） |
@@ -164,7 +164,7 @@ ZIP 根目录包含三个文件：
 ```json
 {
   "databaseName": "WebMemoryDB",
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "tables": {
     "history": { "count": 2 },
     "settings": { "count": 9 },
@@ -186,6 +186,8 @@ ZIP 根目录包含三个文件：
 
 `dataSha256` 的计算对象是 ZIP 中解压后得到的 **原始 `data.json` UTF-8 文本字节**（使用 `TextEncoder` 编码后通过 Web Crypto `crypto.subtle.digest('SHA-256')` 计算）。因为校验的是精确原始文本而非重新序列化后的对象，空格或字段顺序变化也能被检测到。
 
+> 注意：`database-info.json` 的 `tables` 固定记录上述 **11 项**表计数（`history`、`settings` 加 9 张派生/业务表），与 `zipBackup.ts` 的固定字段一致。Schema v6 新增的 `pageExposures`（本地平台曝光）与 `feedAffinities`（题材家族亲和度）只保存在本机参与画像计算，**不写入备份、不随备份恢复**；推荐条目本体属可重建缓存也不导出，仅导出 `discover.favorites` 收藏。
+
 ## 4. 导入预检与验证规则
 
 选择或拖入 `.json` / `.zip` 文件后，扩展只读取文件并在内存中做预检，**不会立即修改数据库**。预检内容包括：
@@ -200,7 +202,7 @@ ZIP 根目录包含三个文件：
 3. **格式与版本**
    - 根节点必须是普通对象且 `app === "WebMemory"`。
    - `formatVersion` 必须为 `1`；不支持的未来版本直接拒绝。
-   - `schemaVersion` 必须是正整数，且不能高于当前扩展支持的最高 Schema 版本（当前为 `5`）；更高版本会提示先升级扩展。
+   - `schemaVersion` 必须是正整数，且不能高于当前扩展支持的最高 Schema 版本（当前为 `6`）；更高版本会提示先升级扩展。
    - ZIP 清单的 `backupVersion` 必须为 `1`，`databaseSchemaVersion` 也不能高于当前 Schema。
 4. **完整性校验**
    - `recordCount` 必须等于 `records.length`（ZIP 同时核对清单与数据文件中的声明记录数）。
@@ -210,7 +212,7 @@ ZIP 根目录包含三个文件：
    - `insights` 块按字段逐一校验并清洗：`topicMeta` 仅保留带非空 `key` 的条目（`status` 非 `paused`/`archived` 时回退 `active`，字符串字段做长度截断），`urlFeedback` 仅保留 `'up'` / `'down'`，`dismissedTopicKeys` 去重；全部为空时视为未携带洞察元数据。
    - `discover` 块按字段逐一校验并清洗（上限：收藏 **5,000** 条、订阅源 **1,000** 个、关注页面 **2,000** 个，超出部分丢弃）：
      - URL 必须通过公网 `http/https` 安全校验（`utils/urlSafety.ts`），内网/回环/云元数据等不安全地址直接丢弃；收藏按 `externalId`、订阅源与关注页面按 `url` 去重，非法或重复项跳过而不是导致整份备份失败。
-     - 收藏：`title` 为空回退 URL，`sourceTitle` / `sourceDomain` 为空回退域名，`sourceType` 非 `search` 回退 `rss`，`savedAt` 非正数回退当前时间。
+     - 收藏：`title` 为空回退 URL，`sourceTitle` / `sourceDomain` 为空回退域名，`sourceType` 为 `'rss' | 'search' | 'hot' | 'local'` 四值之一时保留（其余回退 `'rss'`），`hotRank` 仅在 `1–999` 整数时保留，`savedAt` 非正数回退当前时间。
      - 订阅源：`siteUrl` 非公网地址回退订阅源 `origin`，`title` 为空回退域名，`intervalMinutes` 限制在 5–10080（缺省 60），`lastStatus` 仅接受 `ok`/`error`（否则 `never`），`enabled` 显式 `false` 才关闭，时间戳缺失回退当前时间或 `createdAt`。`scheduleMode` 仅接受 `auto`/`manual`，`effectiveIntervalMinutes`、`failureCount`、`unchangedCheckCount`、`recentChangeCount`、`recentWindowStartAt`、`lastNewItemAt` 为可选调度状态；非法或缺失时按自动模式和当前间隔重建。
      - 关注页面：`intervalMinutes` 限制在 5–10080（缺省 60），`lastContentText` 截断至 30,000 字符，`nextCheckAt` 非正数回退 `now + effectiveIntervalMinutes` 或 `intervalMinutes`，`title` 为空回退 URL，`lastStatus` 仅接受 `ok`/`error`（否则 `never`）。`scheduleMode`、`effectiveIntervalMinutes`、`failureCount`、`unchangedCheckCount`、`recentChangeCount`、`recentWindowStartAt` 为可选调度状态；非法或缺失时按自动模式和当前间隔重建。
    - 单次导入最多 **2,000,000** 条原始记录。

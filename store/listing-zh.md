@@ -1,5 +1,13 @@
 # Edge 加载项商店提交信息（1.0.0，逐字段对照）
 
+> ⚠️ **本文同时记录「已提审的 1.0.0 包状态」与「本地最新工作区差异」，两者不要混用（2027-01-02 晚核对）**：
+> 1. **商店当前状态以历史提审记录为准**：在审的 1.0.0 包为 8 项固定权限、旧 SHA-256（见下方记录）。本地工作区此后重新执行过构建，`release/WebMemory-1.0.0.zip` 的字节数与 SHA 已与在审包不同；下一次提审请以 `npm run release` 后 `SHA256SUMS.txt` 的新值替换。
+> 2. **本地工作区代码已超前于在审包**：
+>    - `wxt.config.ts` 固定权限已新增 **`favicon`**（共 **9 项**），原因是站点图标改用浏览器本地 `/_favicon/` 缓存显示。**下次提审前必须**在后台 Privacy 权限理由里补 `favicon`（见下文补充模板），并先把更新后的 `docs/privacy.html` 同步发布到 `https://xuhongda.github.io/webmemory/privacy.html`（线上隐私页需与本仓库同步，不能还是 8 权限版本）。
+>    - UI 已按 [`docs/design-principles.md`](../docs/design-principles.md) 改版：侧栏仅「我的记忆 / 历史记录 / 为你发现」3 项（设置只走右上角齿轮，备份与恢复内嵌在系统设置里，`#/backup` 自动重定向到 `#/settings`）；首页标题改为「我的记忆」并在主卡上方放 44px 主搜索胶囊；其余页右上角为简洁两段式灰搜索胶囊；卡片悬停为内嵌阴影。
+>    - 下表 `store/screenshots/*.png` 截图是旧界面所截，README 与描述里提到的「今日简报 / Daily digest」在新界面叫「我的记忆」；**下次提审前需用 `scripts/capture-screenshots.mjs` 重截商店图并复核文案**，避免审核员看到的界面与截图/描述不一致。
+> 3. 本地当前**不主动推送或重提商店**，待本轮 UI 与并行热榜改动统一收口验证后再提交新版本（manifest 版本号须递增）。
+
 > 提交入口：https://partner.microsoft.com/dashboard/microsoftedge/public/login
 > 扩展 id：`4207a467-ada9-45ff-971e-4506ccaebf63` · Store ID `0RDCKCHQ3JXT` · CRX ID `pahaipinaheepkpeenpgnogkhiiehppc`
 > 后台地址：https://partner.microsoft.com/en-us/dashboard/microsoftedge/4207a467-ada9-45ff-971e-4506ccaebf63/packages/dashboard
@@ -33,7 +41,7 @@
 | 简短说明 | `__MSG_appDescription__`（中英文两个版本随浏览器语言切换） |
 | default_locale | en |
 | version | 1.0.0 |
-| permissions | `history, tabs, idle, storage, alarms, downloads, notifications, contextMenus` |
+| permissions（在审包） | `history, tabs, idle, storage, alarms, downloads, notifications, contextMenus`（本地工作区已追加 `favicon`，下次提审时 manifest 与权限理由同步更新） |
 
 ## 英文详细描述（en-US）
 
@@ -108,7 +116,9 @@ WebMemory 是一款纯本地运行的浏览记忆工具，而且它还会用你�
 
 记录并整理用户在浏览器中的访问历史，在本地生成主题聚类、今日简报、价值评分与意图推荐，并提供全文搜索、右键跟踪页面更新与备份恢复能力。
 
-### 权限理由（与 manifest 的 8 项权限一一对应）
+### 权限理由（下列 8 条对应在审的 1.0.0 包；下次提审需再加 `favicon` 一条）
+
+- **favicon（下次提审补充模板）**：`favicon`：仅在管理页列表与卡片中显示网站图标，读取浏览器本地缓存的 `/_favicon/` 图标资源，不请求任何第三方图标服务，也不向外部发送用户访问过的网址。
 
 - history：读取浏览器当前仍保留的全部历史以生成本地访问记录与主题聚类，并支持增量同步；用户也可用排除域名限制记录范围。数据仅保存在本地，不上传。
 - tabs：获取当前标签页地址与切换事件，用于实时记录访问并计算页面停留时长，作为价值评分与简报的依据。
@@ -166,4 +176,5 @@ https://xuhongda.github.io/webmemory/privacy.html
    - 「Duplicate … for all languages」只同步**图片**（图标、两张磁贴、截图），**不同步描述与搜索词**；英文一览必须单独填英文描述 + 7 个英文搜索词，否则状态停在 Incomplete，Publish 按钮不可用。7 个英文词：`browsing history / web memory / local first / topic clustering / history search / personalized feed / reading recommendations`。
 2. 通过后商店页地址形如 `https://microsoftedge.microsoft.com/addons/detail/<id>`；未发布前后台「Extension identity → URL」显示 Will be available once the extension is published。
 3. 后续更新：改 `wxt.config.ts` 与 `package.json`（顺带 `package-lock.json`）版本号 → `npm run release` → 按上面第 1 条走 → Publish，manifest 版本必须递增。
-4. 新增权限必须同步在隐私页补一条理由，否则会被退回。本版权限为 `history, tabs, idle, storage, alarms, downloads, notifications, contextMenus`。
+4. 新增权限必须同步在隐私页补一条理由，否则会被退回。在审 1.0.0 包权限为 `history, tabs, idle, storage, alarms, downloads, notifications, contextMenus`；本地工作区 `wxt.config.ts` 已新增 `favicon`（共 9 项），下版提审前务必将 `favicon` 理由补入后台并更新 GitHub Pages 隐私页。
+5. 「修改发布说明 / 描述」中的界面名称：新首页为「我的记忆」（英文对应 My Memory），不再叫「今日简报」主标题；功能详情以 `docs/design-principles.md` 和 `README.md` 最新功能一览为准。

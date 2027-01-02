@@ -1,0 +1,12 @@
+---
+description: WebMemory UI/交互/样式改动的强制前置规则（防设计跑偏）
+globs: ["**/*.vue", "**/*.ts", "**/*.css"]
+alwaysApply: true
+---
+
+任何涉及 `.vue` 页面、组件外观、Tailwind/CSS 类、`styles/main.css`、搜索入口、Tab、推荐流卡片或交互密度的改动：
+1. 动手前先完整读取并严格遵守 `docs/design-principles.md` 与根目录 `AGENTS.md`。
+2. 样式只通过 `components/ui` 的 cva 变体与 Tailwind 工具类表达，禁止在 `styles/main.css` 或页面 `<style>` 里叠加壳选择器覆盖 `Card`。
+3. 卡片 hover 用 `<Card interactive>` 内嵌阴影（inset），不改灰底、不遮右上角光晕、不位移缩放；普通列表行才用极浅灰底 hover。
+4. 不破坏 `scripts/e2e-extension.mjs` 依赖的 DOM 契约（`nav a` = 3、搜索 `aria-label`、提交按钮常驻 DOM、`data-action`/`data-*` 钩子）。
+5. 未经用户明确要求，不 `git push`、不打商店包。

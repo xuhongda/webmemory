@@ -52,15 +52,17 @@
   <tr><td><code>downloads</code></td><td>仅在你主动点击「备份数据」时，把生成的 ZIP/JSON 备份文件保存到下载目录</td></tr>
   <tr><td><code>notifications</code></td><td>当被你跟踪的页面出现更新或右键跟踪结果发生变化时，在系统通知中心提示你；通知内容仅包含页面标题与本地生成的摘要或状态</td></tr>
   <tr><td><code>contextMenus</code></td><td>在网页右键菜单中提供唯一一个「跟踪此网页」入口，不会在其他位置注入菜单或脚本</td></tr>
+  <tr><td><code>favicon</code></td><td>仅用于显示网站图标：读取浏览器本地网站图标缓存（扩展内置 <code>/_favicon/</code> 接口），不把页面网址发送给任何第三方图标服务（商店已提审的早期 1.0.0 包未包含此权限，本地后续版本加入）</td></tr>
 </table>
 
 <h2>4. 可选站点访问权限（http / https）</h2>
-<p>扩展在清单中以<strong>可选权限</strong>（optional host permission）形式声明了 <code>http://*/*</code> 与 <code>https://*/*</code>，<strong>默认不生效</strong>。只有当你主动点击开启「订阅发现 / 网页跟踪」或右键「跟踪此网页」时，浏览器才会弹出授权提示，你同意后扩展才会获得访问网站的权限。</p>
+<p>扩展在清单中以<strong>可选权限</strong>（optional host permission）形式声明了 <code>http://*/*</code> 与 <code>https://*/*</code>，<strong>默认不生效</strong>。只有当你主动点击开启「为你发现 / 外部内容授权」、添加订阅或关注页面，或右键「跟踪此网页」时，浏览器才会弹出授权提示，你同意后扩展才会获得访问网站的权限。</p>
 <p>获得授权后，扩展会在你的浏览器里<strong>直接向目标网站发起请求</strong>，用于：</p>
 <ul>
   <li>读取你订阅的 RSS / Atom 订阅源，获取最新条目；</li>
   <li>抓取你手动加入跟踪的网页正文快照，与上一次快照比对后生成变化摘要；</li>
-  <li>在你主动触发「发现感兴趣内容」时，请求公开搜索结果页（百度、必应或 DuckDuckGo），解析出公开链接。</li>
+  <li>补充公开热榜快照（见第 4.3 节）；</li>
+  <li>在你勾选检索词并确认「公开搜索补充」后，请求公开搜索结果页（百度、必应或 DuckDuckGo；中文环境默认推荐百度，非中文默认 DuckDuckGo，首选源遇到人机验证或解析失败时按固定顺序尝试备用源，遇验证会如实提示，不编造结果）。</li>
 </ul>
 <p>「常访平台探索」卡片仅根据本地已记录的历史生成；点击兴趣关键词只会在浏览器新标签页打开对应平台搜索页，只有点击「公开搜索补充」并已授权时，才会按需请求公开搜索结果页。</p>
 
@@ -112,7 +114,7 @@
 <p><strong>Passive platform capture:</strong> when you personally open a Douyin / Xiaohongshu / Zhihu / Bilibili / Weibo content page, the extension may request that same URL once to read its public Open Graph metadata. It never crawls, paginates or bulk-fetches platform content; it sends <strong>no cookies and no login state</strong>; it does not parse or store page body text, video URLs, or image files (only the cover image URL is stored); the same URL is fetched at most once per 30 days, with at least 1.5 seconds between requests and at most 300 requests per day; records not seen for 90 days are deleted automatically.</p>
 <p><strong>In-platform search keywords</strong> are extracted locally from search page addresses (e.g. <code>douyin.com/search/…</code>) with <strong>no additional network request</strong>, and are used only to suggest topics to explore — never as interest tags for ranking content.</p>
 <p><strong>Trending snapshots</strong> contain only titles, links, ranks and author nicknames from public entry points (Zhihu hot list, Weibo hot search, Douyin topic board — topic words only, Bilibili popular/ranking, Xiaohongshu explore first screen only, never paginated), plus cover image <strong>URLs</strong> (image files are never downloaded); kept no longer than 30 minutes and never including heat values or page bodies.</p>
-<p><strong>Permissions:</strong> <code>history</code> (read browsing history to build local records), <code>tabs</code> (track active tab and dwell time), <code>idle</code> (pause dwell timing while idle), <code>storage</code> (save settings locally), <code>alarms</code> (scheduled local aggregation and feed refresh), <code>downloads</code> (save a backup file only when you click "Back up"), <code>notifications</code> (notify you locally when a page you track changes or a right-click tracking status updates), <code>contextMenus</code> (add a single "Track this page" entry to the page context menu).</p>
+<p><strong>Permissions:</strong> <code>history</code> (read browsing history to build local records), <code>tabs</code> (track active tab and dwell time), <code>idle</code> (pause dwell timing while idle), <code>storage</code> (save settings locally), <code>alarms</code> (scheduled local aggregation and feed refresh), <code>downloads</code> (save a backup file only when you click "Back up"), <code>notifications</code> (notify you locally when a page you track changes or a right-click tracking status updates), <code>contextMenus</code> (add a single "Track this page" entry to the page context menu), <code>favicon</code> (display site icons via the browser's local favicon cache / built-in <code>/_favicon/</code> endpoint only — never sends URLs to third-party icon services; added after the initially submitted 1.0.0 store package).</p>
 <p><strong>Optional host permissions</strong> (<code>http://*/*</code>, <code>https://*/*</code>) are declared as optional and are inactive by default. Only after you enable subscription discovery or page tracking and approve the browser prompt does the extension request RSS/Atom feeds, page snapshots, or public search result pages <strong>directly from your browser</strong>. Requests never pass through the developer or any intermediary server; fetched content and summaries stay in local storage and are never uploaded or used for advertising. You can revoke the permission at any time in the browser's extension settings. Frequently visited platform cards are generated locally from your saved history; clicking a keyword only opens the platform's own search page in a new tab, and public search is requested only when you explicitly click the supplement button after granting permission.</p>
 <p><strong>Storage &amp; retention:</strong> data stays on your device; you can delete records, clear all data, or uninstall the extension at any time, which removes the local data.</p>
 <p><strong>Sharing:</strong> none. No transmission, sale or disclosure to the developer or any third party; no tracking, advertising or remote analytics code.</p>
