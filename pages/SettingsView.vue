@@ -11,12 +11,13 @@ import type { ImportProgress } from '../collectors/historyCollector';
 import { isOperationCancelled } from '../utils/abort';
 import { pushToast, refreshData, refreshTick } from '../app/state';
 import { formatBytes, formatNumber } from '../utils/format';
-import { toneFor } from '../utils/tone';
 import { t } from '../i18n';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ProgressBar from '../components/ProgressBar.vue';
+import SiteIcon from '../components/ui/SiteIcon.vue';
 import DiscoverPreferences from '../components/DiscoverPreferences.vue';
 import BackupView from './BackupView.vue';
+import TopBar from '../components/TopBar.vue';
 
 const route = useRoute();
 const backupAnchor = ref<HTMLElement | null>(null);
@@ -204,10 +205,13 @@ watch(refreshTick, () => void loadStats());
 
 <template>
   <div class="settings-shell">
-    <header class="settings-head">
-      <h1 class="page-title">{{ t('settings.title') }}</h1>
-      <p class="muted">{{ t('settings.subtitle') }}</p>
-    </header>
+    <div class="mb-2 flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0">
+        <h1 class="text-[26px] font-semibold leading-[1.2] tracking-[-0.025em] text-[#1D1D1F]">{{ t('settings.title') }}</h1>
+        <p class="mt-2 text-[13px] leading-[1.6] text-[#86868B]">{{ t('settings.subtitle') }}</p>
+      </div>
+      <TopBar />
+    </div>
 
     <section class="settings-card" data-settings-section="exclusions">
       <div class="settings-section-head">
@@ -241,9 +245,7 @@ watch(refreshTick, () => void loadStats());
 
       <ul v-if="settings.excludedDomains.length" class="domain-list">
         <li v-for="domain in settings.excludedDomains" :key="domain" class="domain-row">
-          <span class="domain-avatar" :data-tone="toneFor(domain)" aria-hidden="true">
-            {{ domain.charAt(0).toUpperCase() }}
-          </span>
+          <SiteIcon class="domain-avatar" :domain="domain" size="xs" aria-hidden="true" />
           <span class="domain-name" :title="domain">{{ domain }}</span>
           <button
             class="domain-remove"

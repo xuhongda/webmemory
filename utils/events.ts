@@ -1,5 +1,6 @@
 export const DATA_CHANGED_EVENT = 'webmemory:data-changed';
 export const GLOBAL_SEARCH_EVENT = 'webmemory:global-search';
+export const OPEN_MOBILE_MENU_EVENT = 'webmemory:open-mobile-menu';
 const CHANNEL_NAME = 'webmemory-data-channel';
 
 export interface DataChangeDetail {

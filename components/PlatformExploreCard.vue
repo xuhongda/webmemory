@@ -3,6 +3,8 @@ import { computed } from 'vue';
 import { ExternalLink, Search } from 'lucide-vue-next';
 import type { PlatformExploration, PlatformExplorationKeyword } from '../types';
 import { t, type MessageKey } from '../i18n';
+import SiteIcon from './ui/SiteIcon.vue';
+import { Card } from './ui/card';
 
 const props = defineProps<{
   platform: PlatformExploration;
@@ -19,16 +21,6 @@ const emit = defineEmits<{
 
 const platformName = t(`explore.platform.${props.platform.id}` as MessageKey);
 
-/** 内容卡片保持低饱和；平台差异由名称和域名承担，不用品牌色抢占阅读注意力。 */
-const TINTS: Record<string, { bg: string; fg: string }> = {
-  xiaohongshu: { bg: '#F1F4F8', fg: '#5B6573' },
-  douyin: { bg: '#F1F4F8', fg: '#5B6573' },
-  bilibili: { bg: '#F1F4F8', fg: '#5B6573' },
-  zhihu: { bg: '#F1F4F8', fg: '#5B6573' },
-  weibo: { bg: '#F1F4F8', fg: '#5B6573' },
-};
-const tint = TINTS[props.platform.id] ?? { bg: '#F1F4F8', fg: '#5B6573' };
-
 /**
  * 抖音、小红书这类站，搜索引擎基本不收录：`site:douyin.com` 之类的公开搜索点开是空白或无关结果，
  * 与其给一个注定落空的按钮，不如只留站内搜索。
@@ -40,20 +32,17 @@ const showPublicSearch = computed(
 </script>
 
 <template>
-  <article
-    class="mb-3.5 break-inside-avoid rounded-[18px] bg-[#F8FAFC] p-4 ring-1 ring-[#E6EAF1]/80"
+  <Card
+    tone="plain"
+    interactive
+    class="mb-3.5 break-inside-avoid p-4"
     :data-platform-card="platform.id"
   >
     <div class="flex items-center gap-2.5">
-      <span
-        class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12.5px] font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
-        :style="{ backgroundColor: tint.bg, color: tint.fg }"
-      >
-        {{ platformName.slice(0, 1) }}
-      </span>
+      <SiteIcon :domain="platform.domain" size="md" quiet shape="circle" />
       <div class="min-w-0 flex-1">
-        <p class="truncate text-[13.5px] font-semibold text-[#202733]">{{ platformName }}</p>
-        <p class="truncate text-[10.5px] text-[#8A94A6]">{{ platform.domain }} · {{ t('explore.visits', { n: platform.visitCount }) }}</p>
+        <p class="truncate text-[13.5px] font-semibold text-[#1D1D1F]">{{ platformName }}</p>
+        <p class="truncate text-[11px] text-[#86868B]">{{ platform.domain }} · {{ t('explore.visits', { n: platform.visitCount }) }}</p>
       </div>
     </div>
 
@@ -64,7 +53,7 @@ const showPublicSearch = computed(
         v-for="keyword in platform.keywords"
         :key="keyword.query"
         type="button"
-        class="inline-flex max-w-full items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11.5px] text-[#5B6573] ring-1 ring-[#E6EAF1] transition-colors hover:bg-[#F2F4F7] hover:text-[#2856B8]"
+        class="inline-flex max-w-full items-center gap-1 rounded-full bg-black/[0.04] px-2.5 py-1 text-[11.5px] text-[#6E6E73] transition-colors hover:bg-black/[0.07] hover:text-[#1D1D1F]"
         :aria-label="t('explore.openAria', { platform: platformName, query: keyword.query })"
         data-action="open-platform-search"
         @click="emit('keyword', keyword)"
@@ -76,7 +65,7 @@ const showPublicSearch = computed(
     <button
       v-else
       type="button"
-      class="mt-2.5 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11.5px] text-[#5B6573] ring-1 ring-[#E6EAF1] transition-colors hover:bg-[#F2F4F7] hover:text-[#2856B8]"
+      class="mt-2.5 inline-flex items-center gap-1 rounded-full bg-black/[0.04] px-2.5 py-1 text-[11.5px] text-[#6E6E73] transition-colors hover:bg-black/[0.07] hover:text-[#1D1D1F]"
       data-action="open-platform-home"
       @click="emit('home')"
     >
@@ -98,8 +87,8 @@ const showPublicSearch = computed(
       </button>
     </div>
 
-    <p v-if="message" class="mt-2 text-[10.5px] leading-[1.6] text-[#8A94A6]" data-platform-search-message>
+    <p v-if="message" class="mt-2 text-[11px] leading-[1.6] text-[#86868B]" data-platform-search-message>
       {{ message }}
     </p>
-  </article>
+  </Card>
 </template>

@@ -17,10 +17,14 @@
   },
   "dependencies": {
     "@zip.js/zip.js": "^2.31.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "dexie": "^4.4.7",
     "lucide-vue-next": "^0.577.0",
     "minisearch": "^7.3.0",
     "qrcode-generator": "^2.0.4",
+    "reka-ui": "^2.13.2",
+    "tailwind-merge": "^3.7.3",
     "vue": "^3.5.48",
     "vue-router": "^5.7.7"
   },

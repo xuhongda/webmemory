@@ -10,6 +10,9 @@ import { t } from '../i18n';
 import DiscoverySection from '../components/DiscoverySection.vue';
 import FollowingSection from '../components/FollowingSection.vue';
 import DiscoverInterests from '../components/DiscoverInterests.vue';
+import TopBar from '../components/TopBar.vue';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
 
 /**
  * 只保留两个一级入口：推荐内容、关注与订阅。
@@ -100,30 +103,33 @@ onMounted(loadSummary);
 
 <template>
   <div class="discover-shell">
-    <header class="discover-page-head">
-      <h1 class="page-title !text-[22px]">{{ t('disc.title') }}</h1>
-    </header>
-
-    <div v-if="!hasPermission" class="discover-permission-banner flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#E7DECF] bg-gradient-to-b from-[#FFFDF8] to-[#F8EFE3] px-4 py-3 shadow-[0_2px_8px_-5px_rgba(83,62,32,0.35),inset_0_1px_0_rgba(255,255,255,0.9)]">
-      <div class="flex min-w-0 flex-1 items-start gap-2.5">
-        <Compass class="mt-0.5 h-4 w-4 shrink-0 text-[#948775]" :stroke-width="1.8" />
-        <p class="min-w-0 text-[12.5px] leading-[1.7] text-[#62584B]">
-          <span class="font-bold text-[#29231B]">{{ t('disc.permTitle') }}</span>
-          <span class="mx-1.5 text-[#DCCDB8]">·</span>{{ t('disc.permDesc') }}
-        </p>
-      </div>
-      <button class="inline-flex h-8 shrink-0 items-center rounded-full border border-[#D1DDF6] bg-gradient-to-b from-[#F5F8FF] to-[#E5EEFD] px-3.5 text-[12.5px] font-bold text-[#2856B8] shadow-[0_3px_9px_-5px_rgba(47,86,184,0.45),inset_0_1px_0_#fff] transition-all hover:border-[#B9CBF1] hover:shadow-[0_7px_15px_-8px_rgba(47,86,184,0.55),inset_0_1px_0_#fff] disabled:opacity-60" :disabled="enablingPermission" data-action="enable-discovery" @click="enablePermissionAndDiscover">
-        {{ enablingPermission ? t('disc.permBusy') : t('disc.permAction') }}
-      </button>
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <h1 class="text-[26px] font-semibold leading-[1.2] tracking-[-0.025em] text-[#1D1D1F]">{{ t('disc.title') }}</h1>
+      <TopBar />
     </div>
 
+    <Card v-if="!hasPermission" tone="sky" class="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+      <div class="flex min-w-0 flex-1 items-start gap-2.5">
+        <Compass class="mt-0.5 h-4 w-4 shrink-0 text-[#2E5FE0]" :stroke-width="1.8" />
+        <p class="min-w-0 text-[12.5px] leading-[1.7] text-[#6E6E73]">
+          <span class="font-semibold text-[#1D1D1F]">{{ t('disc.permTitle') }}</span>
+          <span class="mx-1.5 text-[#C7C7CC]">·</span>{{ t('disc.permDesc') }}
+        </p>
+      </div>
+      <Button variant="default" size="sm" class="shrink-0" :disabled="enablingPermission" data-action="enable-discovery" @click="enablePermissionAndDiscover">
+        {{ enablingPermission ? t('disc.permBusy') : t('disc.permAction') }}
+      </Button>
+    </Card>
+
     <div class="discover-topbar" :class="{ 'is-following': activeTab === 'following' }">
-      <div class="discover-tabs flex max-w-full items-center gap-1 overflow-x-auto" role="tablist" :aria-label="t('disc.tabsAria')">
+      <div class="discover-tabs inline-flex max-w-full items-center gap-0.5 rounded-[10px] bg-black/[0.05] p-0.5" role="tablist" :aria-label="t('disc.tabsAria')">
         <button
           role="tab"
           :aria-selected="activeTab === 'discover'"
-          class="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-medium transition-colors"
-          :class="activeTab === 'discover' ? 'border-[#3568D4] text-[#202733]' : 'border-transparent text-[#5B6573] hover:text-[#202733]'"
+          class="h-7 shrink-0 rounded-[8px] px-3 text-[12.5px] whitespace-nowrap transition-colors"
+          :class="activeTab === 'discover'
+            ? 'bg-white font-medium text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+            : 'text-[#6E6E73] hover:text-[#1D1D1F]'"
           @click="switchTab('discover')"
         >
           {{ t('disc.tabRecommend') }}
@@ -131,14 +137,16 @@ onMounted(loadSummary);
         <button
           role="tab"
           :aria-selected="activeTab === 'following'"
-          class="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-medium transition-colors"
-          :class="activeTab === 'following' ? 'border-[#3568D4] text-[#202733]' : 'border-transparent text-[#5B6573] hover:text-[#202733]'"
+          class="h-7 shrink-0 rounded-[8px] px-3 text-[12.5px] whitespace-nowrap transition-colors"
+          :class="activeTab === 'following'
+            ? 'bg-white font-medium text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+            : 'text-[#6E6E73] hover:text-[#1D1D1F]'"
           @click="switchTab('following')"
         >
           {{ t('disc.tabFollowing') }}
           <span
             v-if="unreadCount > 0"
-            class="rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none text-[#2856B8]"
+            class="ml-1 inline-block rounded-full bg-black/[0.06] px-1.5 py-0.5 align-middle text-[10.5px] font-medium leading-none text-[#1D1D1F]"
           >{{ unreadCount }}</span>
         </button>
       </div>

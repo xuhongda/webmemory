@@ -11,7 +11,7 @@ export default defineConfig({
     description: '__MSG_appDescription__',
     default_locale: 'en',
     version: '1.0.0',
-    permissions: ['history', 'tabs', 'idle', 'storage', 'alarms', 'downloads', 'notifications', 'contextMenus'],
+    permissions: ['history', 'tabs', 'idle', 'storage', 'alarms', 'downloads', 'notifications', 'contextMenus', 'favicon'],
     optional_host_permissions: ['http://*/*', 'https://*/*'],
     action: {
       default_title: '__MSG_actionTitle__',

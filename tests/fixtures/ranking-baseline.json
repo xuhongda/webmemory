@@ -14,10 +14,10 @@
     "established": {
       "ndcg10": 1,
       "precision5": 1,
-      "coverage12": 0.818,
-      "diversity12": 0.421,
+      "coverage12": 0.727,
+      "diversity12": 0.42,
       "repetition12": 0,
-      "hotShare12": 0.25,
+      "hotShare12": 0.417,
       "maxDomainShare12": 0.25,
       "topFamilies": 3,
       "feedsBack": 12
@@ -25,12 +25,12 @@
     "feedback": {
       "ndcg10": 1,
       "precision5": 1,
-      "coverage12": 0.818,
-      "diversity12": 0.415,
+      "coverage12": 0.636,
+      "diversity12": 0.414,
       "repetition12": 0,
-      "hotShare12": 0.25,
+      "hotShare12": 0.417,
       "maxDomainShare12": 0.25,
-      "topFamilies": 3,
+      "topFamilies": 2,
       "feedsBack": 12
     }
   },
@@ -50,9 +50,9 @@
       "ndcg10": 1,
       "precision5": 1,
       "coverage12": 0.818,
-      "diversity12": 0.419,
+      "diversity12": 0.425,
       "repetition12": 0,
-      "hotShare12": 0.25,
+      "hotShare12": 0.417,
       "maxDomainShare12": 0.167,
       "topFamilies": 3,
       "feedsBack": 12
@@ -60,12 +60,12 @@
     "feedback": {
       "ndcg10": 1,
       "precision5": 1,
-      "coverage12": 0.818,
-      "diversity12": 0.408,
+      "coverage12": 0.636,
+      "diversity12": 0.422,
       "repetition12": 0,
-      "hotShare12": 0.25,
+      "hotShare12": 0.417,
       "maxDomainShare12": 0.167,
-      "topFamilies": 3,
+      "topFamilies": 2,
       "feedsBack": 12
     }
   }

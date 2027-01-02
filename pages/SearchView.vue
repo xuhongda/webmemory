@@ -10,6 +10,7 @@ import { pushToast, refreshTick } from '../app/state';
 import { t } from '../i18n';
 import HistoryList from '../components/HistoryList.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import TopBar from '../components/TopBar.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -179,14 +180,17 @@ onUnmounted(() => {
 <template>
   <div class="space-y-5">
     <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 class="page-title">{{ t('search.title') }}</h1>
-        <p class="muted mt-1">{{ t('search.subtitle') }}</p>
+      <div class="min-w-0">
+        <h1 class="text-[26px] font-semibold leading-[1.2] tracking-[-0.025em] text-[#1D1D1F]">{{ t('search.title') }}</h1>
+        <p class="mt-2 text-[13px] leading-[1.6] text-[#86868B]">{{ t('search.subtitle') }}</p>
       </div>
-      <button class="btn-secondary" :disabled="indexing" :title="t('search.reindexTitle')" @click="rebuildIndex().then(runSearch)">
-        <Sparkles class="h-4 w-4" :class="indexing ? 'animate-spin' : ''" />
-        {{ indexing ? t('search.indexing', { p: indexProgress }) : t('search.indexed', { n: indexCount }) }}
-      </button>
+      <div class="flex flex-wrap items-center justify-end gap-2.5">
+        <button class="btn-secondary" :disabled="indexing" :title="t('search.reindexTitle')" @click="rebuildIndex().then(runSearch)">
+          <Sparkles class="h-3.5 w-3.5" :class="indexing ? 'animate-spin' : ''" />
+          {{ indexing ? t('search.indexing', { p: indexProgress }) : t('search.indexed', { n: indexCount }) }}
+        </button>
+        <TopBar />
+      </div>
     </div>
 
     <div class="card space-y-4 p-5">
@@ -225,7 +229,7 @@ onUnmounted(() => {
         <button class="btn-secondary" @click="resetFilters"><FilterX class="h-4 w-4" />{{ t('search.clearFilters') }}</button>
       </div>
       <div v-if="indexing" class="h-1.5 overflow-hidden rounded-full bg-slate-100">
-        <div class="h-full rounded-full bg-[#F2F4F7]0 transition-all" :style="{ width: `${Math.max(8, indexProgress)}%` }" />
+        <div class="h-full rounded-full bg-[#1D1D1F] transition-all" :style="{ width: `${Math.max(8, indexProgress)}%` }" />
       </div>
     </div>
 

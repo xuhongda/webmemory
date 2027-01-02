@@ -4,6 +4,9 @@ import { scoreTextRelevance } from '../analysis/discoveryScoring';
 import type { InterestProfile } from '../analysis/interestProfile';
 import { fetchHotList, HOT_PLATFORM_LABELS, type RawHotItem } from '../collectors/hotFeed';
 import { pickHotMidRange, type HotCandidate } from '../analysis/hotSelection';
+import { RANKING_PROFILE } from '../analysis/rankingProfile';
+
+const HOT_PROFILE = RANKING_PROFILE.hot;
 import {
   computeProfileConfidence,
   resolveHotShare,
@@ -16,10 +19,10 @@ import { getDomainFromUrl } from '../utils/url';
  * 热榜候选服务：取数 → 缓存 → 停用 → 挑中段 → 打分。
  * 全链路可失败：任何一个平台挂掉都只是「这批少一类内容」，不影响 RDF/搜索主池。
  */
-const SNAPSHOT_TTL_MS = 30 * 60_000;
-const FAILURE_COOLDOWN_MS = 24 * 3_600_000;
-const FAILURE_THRESHOLD = 3;
-const PER_PLATFORM_LIMIT = 12;
+const SNAPSHOT_TTL_MS = HOT_PROFILE.snapshotTtlMinutes * 60_000;
+const HOT_COOLDOWN_MS = HOT_PROFILE.cooldownHours * 3_600_000;
+const FAILURE_THRESHOLD = HOT_PROFILE.failureThreshold;
+const PER_PLATFORM_LIMIT = HOT_PROFILE.perPlatformLimit;
 
 const SNAPSHOT_KEY = (platform: HotPlatformId) => `hotSnapshotV1:${platform}`;
 const FAILURE_KEY = (platform: HotPlatformId) => `hotFailureV1:${platform}`;
@@ -44,9 +47,8 @@ export interface HotCollectResult {
 }
 
 /**
- * 目标准则只有一条：点开之后用户能看到东西。
- * 知乎、微博给的是榜单话题，B站给的是作品（带封面／UP主），小红书给的是发现页首屏笔记，
- * 抖音给的只是话题词——所以抖音的文案必须说清「点开后在站内看」，不能装成一条已备好的内容。
+ * 热榜不按个人画像淘汰大众话题；文案如实说明内容形态即可。
+ * 知乎、微博是热搜话题，B站是热门视频，小红书是发现页热门笔记，抖音是热榜话题词（点进抖音站内看）。
  */
 const PLATFORMS: HotPlatformId[] = ['zhihu', 'weibo', 'bilibili', 'xiaohongshu', 'douyin'];
 
@@ -56,12 +58,11 @@ function clampScore(value: number): number {
 
 function hotReason(platform: HotPlatformId, relevance: number, confidence: number): string {
   const name = HOT_PLATFORM_LABELS[platform];
-  // 抖音只有话题词、没有作品，卡片必须提前说明「点开是在站内自己挑」。
-  if (platform === 'douyin') return `${name}上正在被讨论的话题，点开后在站内自己挑`;
+  if (platform === 'douyin') return `${name}正在热议的话题`;
   const kind = platform === 'bilibili' ? '视频' : platform === 'xiaohongshu' ? '笔记' : '话题';
-  if (relevance >= 0.12) return `${name}热门里跟你最近关注的方向接近的${kind}`;
-  if (confidence < 0.25) return `${name}上很多人正在看的${kind}，先看看合不合口味`;
-  return `${name}热门里的${kind}，方向和你略有交集`;
+  if (relevance >= 0.12) return `${name}里跟你近期关注接近的热门${kind}`;
+  if (confidence < 0.25) return `${name}上大家正在关注的热门${kind}`;
+  return `${name}实时热门${kind}`;
 }
 
 export class HotSourceService {
@@ -89,7 +90,7 @@ export class HotSourceService {
       return { items };
     } catch (error) {
       const count = failure.count + 1;
-      const disabledUntil = count >= FAILURE_THRESHOLD ? now + FAILURE_COOLDOWN_MS : 0;
+      const disabledUntil = count >= FAILURE_THRESHOLD ? now + HOT_COOLDOWN_MS : 0;
       await this.settings.setValue<HotFailureState>(FAILURE_KEY(platform), {
         count,
         disabledUntil,
@@ -106,9 +107,14 @@ export class HotSourceService {
     now: number,
   ): ScoredCandidate {
     const relevance = Math.max(0, Math.min(1, scoreTextRelevance(item.title, '', profile)));
-    // 热点的基础分只做「新鲜 + 相关性」两件事：不叠加榜单名次，也不给热度值。
-    const coldBoost = confidence < 0.25 ? 10 : 0;
-    const score = clampScore(relevance * 80 + 12 + coldBoost);
+    // 热点分 = 基础分 + 相关性加权 + 榜单名次奖励：既让跟兴趣相关的排前，
+    // 又不让抖音/微博的短话题词因文本短、字面分低而整批输给长标题 RSS。
+    const coldBoost = confidence < 0.25 ? HOT_PROFILE.coldBoost : 0;
+    const rankPosition = Math.max(1, item.rank);
+    const rankRatio = Math.max(0, 1 - (rankPosition - 1) / Math.max(1, HOT_PROFILE.rankBonusSpan));
+    const score = clampScore(
+      HOT_PROFILE.baseScore + relevance * HOT_PROFILE.relevanceWeight + rankRatio * HOT_PROFILE.rankBonusMax + coldBoost,
+    );
     return {
       externalId: item.externalId,
       url: item.url,

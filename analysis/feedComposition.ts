@@ -6,7 +6,7 @@ import {
   selectDiverseRecommendations,
   type RawCandidateItem,
 } from './discoveryScoring';
-import { interleaveFeed } from './feedInterleave';
+import { interleaveFeed, resolveHotBudget } from './feedInterleave';
 import { RANKING_PROFILE } from './rankingProfile';
 import type { LocaleId } from './localeProfile';
 import {
@@ -42,6 +42,11 @@ export interface ComposeFeedOptions<T extends ComposeCandidate> {
    */
   knownCanonicalUrls: Set<string>;
   blockedTopicKeys: ReadonlySet<string>;
+  /**
+   * 本次已经给过的条目：续页时把上一批整批排除，才能从"没露过面"的候选里继续挑，
+   * 而不是把同一批重新排一遍又端上来。
+   */
+  excludeExternalIds?: ReadonlySet<string>;
   /** 题材家族权重（0.7–1.3），来自真实阅读反馈。 */
   familyAffinity?: Record<string, number>;
   /** 画像置信度的原料：近半年页面数、主题数、累计停留。 */
@@ -77,7 +82,9 @@ export function composeFeed<T extends ComposeCandidate>(
   );
   const normalized = reranked.filter(
     (item) =>
-      item.feedback !== 'down' && !(item.topicKey && options.blockedTopicKeys.has(item.topicKey)),
+      item.feedback !== 'down' &&
+      !(item.topicKey && options.blockedTopicKeys.has(item.topicKey)) &&
+      !(options.excludeExternalIds?.has(item.externalId)),
   ) as T[];
 
   // 热点与主池分开池化：热点占比由画像置信度决定；若混在一起按分数排序，
@@ -104,7 +111,11 @@ export function composeFeed<T extends ComposeCandidate>(
 
   const confidence = computeProfileConfidence(options.profile, options.history);
   const hotShare = resolveHotShare(confidence);
-  const hotBudget = Math.max(1, Math.round(poolLimit * hotShare));
+  // 主池按 batchSize 分批，每批掺 resolveHotBudget 条热点；池子必须按批次数足额准备，
+  // 否则只准备 poolLimit × share 条，前几批就把热点用光、后半屏全是 RSS。
+  const batchSize = RANKING_PROFILE.interleave.batchSize;
+  const hotPerBatch = Math.max(1, resolveHotBudget(batchSize, hotShare));
+  const hotBudget = Math.max(1, Math.ceil(poolLimit / batchSize) * hotPerBatch);
   const hotPick = selectDiverseRecommendations(
     hotCandidates,
     hotBudget,

@@ -38,36 +38,37 @@ export interface PickHotOptions {
   now?: number;
   /** 榜单语言：决定题材家族词典与屏蔽词表。 */
   locale?: LocaleId;
+  /** 覆盖榜单头部切点；默认读 rankingProfile（0 = 不切头，只用头部配额）。 */
+  headCut?: number;
 }
 
-/** 冷启动不设相关性门槛，但仍按相关性优先排序。 */
+/** 历史常量：不再整批切头，保留导出兼容。 */
 export const HOT_HEAD_CUTOFF = RANKING_PROFILE.hot.headCut;
-/** 界面热点标识只覆盖切掉公共头部后的前几条，避免一屏出现大量火焰。 */
-export const HOT_BADGE_MAX_RANK = HOT_HEAD_CUTOFF + 4;
-const DEFAULT_MAX_AGE_MS = RANKING_PROFILE.hot.maxAgeHours * 3_600_000;
 
 export interface HotBadgeInput {
   sourceType?: string | null;
   hotRank?: number | null;
 }
 
-export function isTopHotRecommendation(item: HotBadgeInput): boolean {
-  return (
-    item.sourceType === 'hot' &&
-    typeof item.hotRank === 'number' &&
-    Number.isFinite(item.hotRank) &&
-    item.hotRank > HOT_HEAD_CUTOFF &&
-    item.hotRank <= HOT_BADGE_MAX_RANK
-  );
+/** 来自热榜的条目就是热点，卡片据此换暖杏纸面与名次标签，不再只给第 9–12 名发标识。 */
+export function isHotRecommendation(item: HotBadgeInput): boolean {
+  return item.sourceType === 'hot';
 }
+
+/** 热点卡的「#N」标签：只有拿到真实名次才显示数字，不编造名次。 */
+export function formatHotRank(rank: number | null | undefined): string {
+  return typeof rank === 'number' && Number.isFinite(rank) && rank > 0 ? `#${Math.round(rank)}` : '';
+}
+
+const DEFAULT_MAX_AGE_MS = RANKING_PROFILE.hot.maxAgeHours * 3_600_000;
 
 function normalizeTitle(title: string): string {
   return title.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
 }
 
 /**
- * 切掉榜单头部：前几名对所有人完全一致，属于「全员同一份清单」，
- * 取中段才有题材多样性，也更像「别人的兴趣边界」而不是公共广播。
+ * 按给定切点切头部（默认切点见 rankingProfile.hot.headCut，当前为 0）。
+ * 传入 8 可复现旧行为，测试与评测对照时用。
  */
 export function cutHotHead(items: readonly HotCandidate[], headCut: number = HOT_HEAD_CUTOFF): HotCandidate[] {
   return items.filter((item) => item.rank > headCut);
@@ -92,13 +93,15 @@ export function pickHotMidRange(
   const blockedKeywords = options.blockedKeywords;
   const locale = options.locale ?? 'zh-CN';
   const relevanceOf = options.relevanceOf ?? (() => 0);
-
+  const cutoff = options.headCut ?? HOT_HEAD_CUTOFF;
+  const headTopRank = RANKING_PROFILE.hot.headTopRank;
+  const headTopLimit = RANKING_PROFILE.hot.headTopPerPlatform;
   const seenIds = new Set<string>();
   const seenTitles = new Set<string>();
   const cleaned: HotCandidate[] = [];
   for (const item of [...items].sort((a, b) => a.rank - b.rank)) {
     if (!item.title.trim() || !item.url) continue;
-    if (item.rank <= HOT_HEAD_CUTOFF) continue;
+    if (item.rank <= cutoff) continue;
     if (now - item.crawledAt > maxAge) continue;
     if (seenIds.has(item.externalId)) continue;
     const titleKey = normalizeTitle(item.title);
@@ -124,15 +127,24 @@ export function pickHotMidRange(
     .sort((a, b) => b.relevance - a.relevance || a.item.rank - b.item.rank);
 
   // 家族打散：每类先取一条，再回头补第二条，避免同一个题材占满一批。
+  // 公共头部（名次 ≤ headTopRank）另受每平台名额约束：允许进，但不许占满。
   const picked: HotCandidate[] = [];
   const familyCounts = new Map<string, number>();
+  let headTopUsed = 0;
   for (let round = 0; round < RANKING_PROFILE.hot.familyRounds && picked.length < options.limit; round += 1) {
     for (const entry of scored) {
       if (picked.length >= options.limit) break;
       if (picked.includes(entry.item)) continue;
       const family = entry.item.family ?? '其他';
+      // 「其他」不是同一个真实题材，只是没识别出家族的集合（抖音短话题尤其多），
+      // 不能按一个家族限流，否则整批未归类话题加起来最多只能进 familyRounds 条。
+      const isGenericOther = family === '其他';
       const used = familyCounts.get(family) ?? 0;
-      if (used > round) continue;
+      if (!isGenericOther && used > round) continue;
+      if (entry.item.rank <= headTopRank) {
+        if (headTopUsed >= headTopLimit) continue;
+        headTopUsed += 1;
+      }
       familyCounts.set(family, used + 1);
       picked.push(entry.item);
     }

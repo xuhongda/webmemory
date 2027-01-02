@@ -66,8 +66,8 @@ export const RANKING_PROFILE = {
     limit: 60,
     perDomainBase: 4,
     perDomainCeil: 12,
-    /** 热点候选在池内按域名收口的额度（知乎/微博各一域）。 */
-    hotPerDomain: 6,
+    /** 热点候选在池内按单平台域名收口的额度（防单平台刷爆热点配额）。 */
+    hotPerDomain: 12,
   },
 
   /** 时效口径。 */
@@ -83,35 +83,53 @@ export const RANKING_PROFILE = {
     weights: { page: 0.35, topic: 0.25, term: 0.25, dwell: 0.15 },
     thresholds: { cold: 0.25, warm: 0.5 },
     /**
-     * 画像成立后热点仍占四分之一：热度是公共先验，用户自己也常靠它「发现」，
-     * 所以不再压到 15%（那是把「为你发现」做成了纯兴趣回音壁）。
+     * 画像成立后热点仍占四成：用户反馈稳定阶段抖音/小红书热点不到一屏 1/5、满屏 RSS，
+     * 热点正是帮用户「发现自己不知道想看什么」的出口，不能退化成纯兴趣回音壁。
      */
-    shares: { cold: 0.5, warm: 0.3, stable: 0.25, floor: 0.1, ceil: 0.5 },
+    shares: { cold: 0.5, warm: 0.45, stable: 0.4, floor: 0.2, ceil: 0.6 },
   },
 
   /** 热榜取数与筛选。 */
   hot: {
-    headCut: 8,
+    /**
+     * 不再整批切掉榜单前 8 名：用户点名要看「大家真正在看的」，把最火的整批藏起来
+     * 等于替用户做了一遍决定。改为给头部设「每平台配额」，热度最高的几条可以进，
+     * 但不会一屏全是全网同一份榜单。
+     */
+    headCut: 0,
+    /** 名次 ≤ 该值视为公共头部。 */
+    headTopRank: 8,
+    /** 单平台每次入池的候选里，公共头部允许占的名额（防极端刷屏，不砍热门主力）。 */
+    headTopPerPlatform: 6,
     maxAgeHours: 36,
-    perPlatformLimit: 12,
+    /** 每个平台热榜进入候选池的条数：12 → 24，抖音/小红书不再只剩几条可选。 */
+    perPlatformLimit: 24,
     requestLimit: 50,
     timeoutMs: 8_000,
     snapshotTtlMinutes: 30,
     failureThreshold: 3,
     cooldownHours: 24,
-    /** 相关性门槛：画像成立后收紧，冷启动放开。 */
-    gateEstablished: 0.14,
-    gatePartial: 0.06,
-    /** 冷启动给热点的基础分补偿，保证它有资格进池。 */
-    coldBoost: 10,
-    baseScore: 12,
-    familyRounds: 3,
+    /**
+     * 相关性门槛默认 0：不拿画像把热榜筛成 RSS。用户恰恰要靠热榜看到「自己没想到的」，
+     * 相关性只参与排序先后，不再淘汰话题；题材过滤交给用户点踩与屏蔽主题。
+     */
+    gateEstablished: 0,
+    gatePartial: 0,
+    /** 冷启动给热点的基础分补偿。 */
+    coldBoost: 8,
+    /** 热点基础分与打分权重：避免短话题词因文本短、字面相关性低而输给长标题 RSS。 */
+    baseScore: 52,
+    relevanceWeight: 38,
+    rankBonusMax: 22,
+    rankBonusSpan: 25,
+    /** 每个已识别题材家族最多取几条；「其他」未归类桶不受此上限限制。 */
+    familyRounds: 6,
     /** 榜单标题去重所需的最短长度（标题太短时去重会误杀）。 */
     minTitleKeyLength: 4,
   },
 
-  /** 掺入节奏：一批多少条、单平台最多占这批热点额度的多少。 */
-  interleave: { batchSize: 12, platformCapRatio: 0.5 },
+  /** 掺入节奏：一批多少条、单平台最多占这批热点额度的多少、单平台保底名额。 */
+  interleave: { batchSize: 12, platformCapRatio: 0.5, minPlatformCap: 2 },
 
   /** 有效消费判定与题材亲和度。 */
   consumption: {

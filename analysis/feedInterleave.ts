@@ -69,7 +69,11 @@ export function interleaveFeed<T>(
     new Set(hot.map((item) => platformOf(item)).filter((id): id is string => Boolean(id))).size;
   const halfCap = Math.ceil(budget * RANKING_PROFILE.interleave.platformCapRatio);
   const evenCap = Math.ceil(budget / Math.max(1, slots));
-  const platformCap = Math.max(1, options.maxPerPlatformPerBatch ?? Math.min(halfCap, evenCap));
+  // 均摊算出 1 时保底 2：平台一多（5 家），若每家每批只准 1 条，抖音/小红书很容易被挤出这一屏。
+  const platformCap = Math.max(
+    1,
+    options.maxPerPlatformPerBatch ?? Math.max(RANKING_PROFILE.interleave.minPlatformCap, Math.min(halfCap, evenCap)),
+  );
 
   const pool = [...hot];
   const takeForBatch = (): T[] => {

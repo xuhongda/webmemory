@@ -52,12 +52,21 @@ const activeCategory = ref<CategoryFilter>('all');
 const sortMode = ref<DiscoverSortMode>('recommended');
 const favoriteBusy = ref<string[]>([]);
 /**
- * 滚动即续：首屏 12 条，快滑到底时自动再续 12 条，全程不需要用户选“看多少”。
- * 池子见底就自然收尾，不无限供给。
+ * 滚动即续：首屏 12 条，快滑到底时自动续一批，全程不需要用户选“看多少”。
+ * 只要还有没露过面的候选就继续给——「到底」只代表确实没有新内容，不是池子跑满。
  */
 const FEED_PAGE_SIZE = 12;
+/** 续页一次多要一些：单次组装成本比多滑两屏更贵，攒够再给。 */
+const FEED_LOAD_SIZE = 24;
 const visibleCount = ref(FEED_PAGE_SIZE);
 const feedSentinel = ref<HTMLElement | null>(null);
+/** 续页追加的条目（首屏之外的候选），来自 discoveryService.loadMoreFeed。 */
+const moreRecommendations = ref<RecommendationRecord[]>([]);
+const loadingMore = ref(false);
+const feedExhausted = ref(false);
+/** 续页请求失败后的退避时刻：不在用户滑动时反复打网络，也不把失败说成「没有更多」。 */
+let loadMoreRetryAt = 0;
+const LOAD_MORE_RETRY_MS = 60_000;
 const hasMore = computed(() => visibleCount.value < items.value.length);
 
 const viewMode = computed<DiscoverViewMode>(() => overview.value?.viewMode ?? 'card');
@@ -125,7 +134,10 @@ const recommendationItems = computed<DisplayItem[]>(() => {
   const current = overview.value;
   if (!current) return [];
   const favoriteIds = new Set(current.favorites.map((fav) => fav.externalId));
-  return current.recommendations.map((rec) => toDisplayFromRecommendation(rec, favoriteIds.has(rec.externalId)));
+  // 首屏来自 overview，往下滑时由续页追加：两段用同一套展示规则，续页的条目不会长成另一种卡片。
+  return [...current.recommendations, ...moreRecommendations.value].map((rec) =>
+    toDisplayFromRecommendation(rec, favoriteIds.has(rec.externalId)),
+  );
 });
 
 const favoriteItems = computed<DisplayItem[]>(() => overview.value?.favorites.map(toDisplayFromFavorite) ?? []);
@@ -238,18 +250,46 @@ function revealMore(): void {
   visibleCount.value = Math.min(items.value.length, visibleCount.value + FEED_PAGE_SIZE);
 }
 
+/**
+ * 续页：把「已经给过的」整批报给服务层，换一批没露过面的。
+ * 只有服务层明确说没有新候选（exhausted）时才收尾，绝不用内部池子大小替用户决定还能看多久。
+ */
+async function loadMore(): Promise<void> {
+  if (loadingMore.value || feedExhausted.value) return;
+  if (Date.now() < loadMoreRetryAt) return;
+  loadingMore.value = true;
+  try {
+    const seen = new Set<string>(recommendationItems.value.map((item) => item.externalId));
+    for (const fav of overview.value?.favorites ?? []) seen.add(fav.externalId);
+    const next = await discoveryService.loadMoreFeed({ excludeExternalIds: [...seen], limit: FEED_LOAD_SIZE });
+    if (next.items.length > 0) moreRecommendations.value = [...moreRecommendations.value, ...next.items];
+    if (next.exhausted || next.items.length === 0) feedExhausted.value = true;
+  } catch {
+    // 续页失败不打断阅读，也不谎报「看完」：一分钟后用户再滑到底时重试。
+    loadMoreRetryAt = Date.now() + LOAD_MORE_RETRY_MS;
+  } finally {
+    loadingMore.value = false;
+  }
+}
+
 let fillFrame = 0;
 
-/** 哨兵进入“视口下方 600px”就续一批；页面不够长时继续补齐，直到哨兵离开缓冲带或池子见底。 */
+/** 哨兵进入“视口下方 600px”就续一批；页面不够长时继续补齐，直到哨兵离开缓冲带或确实没内容了。 */
 function fillViewport(): void {
   if (fillFrame) return;
   fillFrame = requestAnimationFrame(() => {
     fillFrame = 0;
     const el = feedSentinel.value;
-    if (!el || !hasMore.value) return;
-    if (el.getBoundingClientRect().top <= window.innerHeight + 600) {
+    if (!el) return;
+    if (el.getBoundingClientRect().top > window.innerHeight + 600) return;
+    if (hasMore.value) {
       revealMore();
       fillViewport();
+      return;
+    }
+    // 本批已经全部露出但还有未见过面的候选：静默续一批，用户感知不到“翻页”。
+    if (!feedExhausted.value && !loadingMore.value) {
+      void loadMore().then(() => fillViewport());
     }
   });
 }
@@ -265,10 +305,14 @@ watch(feedSentinel, () => fillViewport());
 /** 每 4 条内容后插一张探索卡：位置固定，不随可见条数变化，续载时不会整体跳动。 */
 const PLATFORM_CARD_EVERY = 4;
 const feedEntries = computed<FeedEntry[]>(() =>
-  buildMixedFeed(visibleItems.value, platformExplorations.value, {
-    every: PLATFORM_CARD_EVERY,
-    exhausted: visibleItems.value.length >= items.value.length,
-  }),
+  buildMixedFeed(
+    visibleItems.value.filter((item) => item.externalId !== featuredHotId.value),
+    platformExplorations.value,
+    {
+      every: PLATFORM_CARD_EVERY,
+      exhausted: visibleItems.value.length >= items.value.length,
+    },
+  ),
 );
 
 function displayItemOf(entry: FeedEntry): DisplayItem {
@@ -278,6 +322,13 @@ function displayItemOf(entry: FeedEntry): DisplayItem {
 function platformOf(entry: FeedEntry): PlatformExploration {
   return entry.platform as PlatformExploration;
 }
+
+const featuredHotItem = computed(() => {
+  // 一屏最多一张热榜通栏焦点卡：挑首屏可见窗口里第一条热榜并放到瀑布流正上方独立通栏渲染，
+  // 后面的热榜仍按普通列宽排。单独放在流外，是为了避免 CSS 多列 column-span 把前一张卡挤歪。
+  return visibleItems.value.slice(0, FEED_PAGE_SIZE).find((item) => item.sourceType === 'hot') ?? null;
+});
+const featuredHotId = computed(() => featuredHotItem.value?.externalId ?? '');
 
 function timeLabelOf(entry: FeedEntry): string {
   return formatTimeLabel(displayItemOf(entry));
@@ -409,6 +460,10 @@ async function load() {
   try {
     const next = await discoveryService.getOverview();
     if (token !== loadToken) return;
+    // 一次刷新就是新的一轮：续页追加的条目与「到底」判定都归零，重新从首屏开始。
+    moreRecommendations.value = [];
+    feedExhausted.value = false;
+    visibleCount.value = FEED_PAGE_SIZE;
     overview.value = next;
     if (!showSearchPanel.value) searchEngine.value = next.defaultSearchEngine;
   } catch (err) {
@@ -620,7 +675,11 @@ defineExpose({ reload: load });
     <div class="discover-feed-head flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <div class="flex items-center gap-1.5">
-          <p class="text-[15px] font-semibold tracking-[-0.01em] text-[#0F172A]" data-discovery-summary>{{ summaryText }}</p>
+          <p
+            class="tracking-[-0.01em]"
+            :class="items.length ? 'text-[15px] font-semibold text-[#1D1D1F]' : 'text-[12.5px] font-normal text-[#86868B]'"
+            data-discovery-summary
+          >{{ summaryText }}</p>
           <button
             v-if="overview && summaryText === t('discover.summaryReady')"
             type="button"
@@ -668,11 +727,11 @@ defineExpose({ reload: load });
 
     <div
       v-if="overview?.latestUnreadUpdate && overview.stats.unreadUpdates > 0"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#F7F8FA] px-3.5 py-2.5"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-black/[0.035] px-3.5 py-2.5"
       data-update-hint
     >
-      <span class="min-w-0 flex-1 truncate text-[12.5px] text-[#41567A]">{{ t('discover.unreadHint', { title: overview.latestUnreadUpdate.title }) }}</span>
-      <button class="shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#2856B8] transition-colors hover:bg-white" @click="emit('openFollowing')">{{ t('discover.view') }}</button>
+      <span class="min-w-0 flex-1 truncate text-[12.5px] text-[#6E6E73]">{{ t('discover.unreadHint', { title: overview.latestUnreadUpdate.title }) }}</span>
+      <button class="shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#2E5FE0] transition-colors hover:bg-black/[0.04]" @click="emit('openFollowing')">{{ t('discover.view') }}</button>
     </div>
 
     <div v-if="showSearchPanel" class="rounded-[18px] bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.04]" role="region" :aria-label="t('discover.searchPanelAria')">
@@ -716,25 +775,26 @@ defineExpose({ reload: load });
       </ul>
     </div>
 
-    <div class="discover-filter-bar sticky top-14 z-10 -mx-1 flex flex-wrap items-center justify-between gap-3 px-1 py-2 backdrop-blur-md">
-      <div class="flex max-w-full flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" :aria-label="t('discover.sortAria')">
+    <div class="discover-filter-bar flex flex-wrap items-center justify-between gap-3 py-1">
+      <div class="flex max-w-full flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" :aria-label="t('discover.sortAria')">
         <button
           v-for="chip in categoryChips"
           :key="chip.id"
           type="button"
-          class="discover-category-chip inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-all duration-150"
-          :class="activeCategory === chip.id ? 'is-active' : 'text-[#62584B]'"
+          class="inline-flex shrink-0 cursor-pointer items-center rounded-full px-3 py-1.5 text-[12.5px] font-medium whitespace-nowrap transition-colors"
+          :class="activeCategory === chip.id
+            ? 'bg-black/[0.085] text-[#1D1D1F]'
+            : 'bg-black/[0.035] text-[#6E6E73] hover:bg-black/[0.06] hover:text-[#1D1D1F]'"
           :aria-pressed="activeCategory === chip.id"
-          :data-category="chip.id"
           @click="activeCategory = chip.id"
         >
           {{ chip.label }}
         </button>
       </div>
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex flex-wrap items-center gap-2.5">
         <select
           :value="sortMode"
-          class="h-8 cursor-pointer rounded-full bg-white/70 px-2.5 text-[12px] text-[#5B6573] ring-1 ring-[#E6EAF1] transition-colors hover:text-[#202733] focus:outline-none focus:ring-[#D5DCE7]"
+          class="h-8 cursor-pointer rounded-full bg-black/[0.04] px-3 text-[12px] text-[#6E6E73] outline-none transition-colors hover:text-[#1D1D1F] focus:ring-2 focus:ring-[#2E5FE0]/20"
           :aria-label="t('discover.sortAria')"
           @change="sortMode = ($event.target as HTMLSelectElement).value as DiscoverSortMode"
         >
@@ -742,11 +802,11 @@ defineExpose({ reload: load });
           <option value="latest">{{ t('discover.sortLatest') }}</option>
           <option value="relevance">{{ t('discover.sortRelevance') }}</option>
         </select>
-        <div class="inline-flex items-center rounded-full bg-[#EEF1F6] p-0.5" role="group" :aria-label="t('discover.viewModeAria')">
+        <div class="inline-flex items-center gap-0.5 rounded-[10px] bg-black/[0.05] p-0.5" role="group" :aria-label="t('discover.viewModeAria')">
           <button
             type="button"
-            class="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-all"
-            :class="viewMode === 'card' ? 'bg-white text-[#202733] shadow-sm' : 'text-[#5B6573] hover:text-[#202733]'"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-[12px] font-medium transition-colors"
+            :class="viewMode === 'card' ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-[#6E6E73] hover:text-[#1D1D1F]'"
             :aria-label="t('discover.cardViewAria')"
             :aria-pressed="viewMode === 'card'"
             data-action="set-card-view"
@@ -757,8 +817,8 @@ defineExpose({ reload: load });
           </button>
           <button
             type="button"
-            class="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-all"
-            :class="viewMode === 'list' ? 'bg-white text-[#202733] shadow-sm' : 'text-[#5B6573] hover:text-[#202733]'"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-[12px] font-medium transition-colors"
+            :class="viewMode === 'list' ? 'bg-white text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.06)]' : 'text-[#6E6E73] hover:text-[#1D1D1F]'"
             :aria-label="t('discover.listViewAria')"
             :aria-pressed="viewMode === 'list'"
             data-action="set-list-view"
@@ -772,6 +832,18 @@ defineExpose({ reload: load });
     </div>
 
     <div v-if="loading" class="rounded-[18px] bg-white py-16 text-center text-[13px] text-[#8A94A6] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">{{ t('discover.loading') }}</div>
+
+    <RecommendationCard
+      v-if="!loading && items.length && featuredHotItem"
+      :item="featuredHotItem"
+      :time-label="timeLabelOf({ key: featuredHotItem.externalId, item: featuredHotItem })"
+      :favorite-busy="favoriteBusyOf({ key: featuredHotItem.externalId, item: featuredHotItem })"
+      featured
+      @vote="onVote({ key: featuredHotItem.externalId, item: featuredHotItem }, $event)"
+      @favorite="onFavorite({ key: featuredHotItem.externalId, item: featuredHotItem })"
+      @track="onTrack({ key: featuredHotItem.externalId, item: featuredHotItem })"
+      @open="onOpen({ key: featuredHotItem.externalId, item: featuredHotItem })"
+    />
 
     <div
       v-if="!loading && items.length"
@@ -803,15 +875,25 @@ defineExpose({ reload: load });
 
     <div v-if="!loading && items.length" class="mt-2">
       <div ref="feedSentinel" class="h-px w-full" aria-hidden="true"></div>
-      <p v-if="!hasMore" class="py-8 text-center text-[13px] leading-[1.8] text-[#8A94A6]">
-        {{ t('discover.feedEndTitle') }}<br />
-        <span class="text-[12px]">{{ t('discover.feedEndHint') }}</span>
+      <p v-if="!hasMore && loadingMore" class="py-8 text-center text-[12.5px] text-[#9AA4B4]">
+        {{ t('discover.feedLoadingMore') }}
       </p>
+      <div v-else-if="!hasMore && feedExhausted" class="py-8 text-center text-[13px] leading-[1.8] text-[#8A94A6]">
+        <p>{{ t('discover.feedEndTitle') }}</p>
+        <p class="text-[12px]">{{ t('discover.feedEndHint') }}</p>
+        <button
+          v-if="hasPermission"
+          class="mt-2 text-[12.5px] text-[#3568D4] hover:underline disabled:opacity-50"
+          data-action="feed-end-refresh"
+          :disabled="refreshing"
+          @click="refreshAll"
+        >{{ refreshing ? t('discover.refreshing') : t('discover.feedEndRefresh') }}</button>
+      </div>
     </div>
 
     <div
       v-if="bootstrapping && !loading && !items.length"
-      class="flex flex-col items-center rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center"
+      class="flex flex-col items-center rounded-[18px] bg-white px-4 py-12 text-center"
       data-discovery-bootstrap
     >
       <RefreshCw class="h-5 w-5 animate-spin text-[#3568D4]" :stroke-width="1.9" />
@@ -824,7 +906,7 @@ defineExpose({ reload: load });
       <p class="mt-1 max-w-md text-[12px] leading-[1.8] text-[#8A94A6]">{{ t('discover.bootstrapDesc') }}</p>
     </div>
 
-    <div v-else-if="!loading && !items.length" class="rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center text-[14px] leading-[1.8] text-[#5B6573]">
+    <div v-else-if="!loading && !items.length" class="rounded-[18px] bg-white px-6 py-10 text-center text-[13px] leading-[1.8] text-[#6E6E73]">
       <p class="mx-auto max-w-md">{{ emptyMessage }}</p>
       <div class="mt-5 flex flex-wrap justify-center gap-3">
         <button v-if="activeCategory !== 'all'" class="btn-secondary" @click="activeCategory = 'all'">{{ t('discover.viewAll') }}</button>

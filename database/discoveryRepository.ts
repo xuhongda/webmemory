@@ -142,6 +142,30 @@ export class DiscoveryRepository {
     });
   }
 
+  /**
+   * 记一次曝光：`shownAt` 只记第一次，`shownCount` 每次累加。
+   * 没有这个字段时，系统只能听见「点开/划走」，听不见「看见了但没兴趣」，
+   * 配额就只能靠拍脑袋。批量写入，一次事务搞定。
+   */
+  async markRecommendationsShown(externalIds: string[], now = Date.now()): Promise<number> {
+    const ids = [...new Set(externalIds.filter(Boolean))];
+    if (ids.length === 0) return 0;
+    return this.db.transaction('rw', this.db.recommendations, async () => {
+      let touched = 0;
+      for (const externalId of ids) {
+        const row = await this.db.recommendations.where('externalId').equals(externalId).first();
+        if (!row?.id) continue;
+        await this.db.recommendations.put({
+          ...row,
+          shownAt: row.shownAt ?? now,
+          shownCount: (row.shownCount ?? 0) + 1,
+        });
+        touched += 1;
+      }
+      return touched;
+    });
+  }
+
   async setRecommendationFeedback(externalId: string, value: RecommendationRecord['feedback'] | null): Promise<void> {
     const row = await this.db.recommendations.where('externalId').equals(externalId).first();
     if (!row?.id) return;

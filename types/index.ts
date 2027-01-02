@@ -395,6 +395,10 @@ export interface RecommendationRecord {
   hotRank?: number;
   /** 题材家族，反馈闭环与打散依赖它。 */
   family?: string;
+  /** 第一次真正出现在用户屏幕上（进视口）的时间；没露过面就没有这个字段。 */
+  shownAt?: number;
+  /** 曝光次数：续页、刷新重复露出会累加，用来算「同一屏打开率」。 */
+  shownCount?: number;
 }
 
 export interface FavoriteRecord {

@@ -338,7 +338,7 @@ try {
   await managerPage.locator('[data-topic-card]').first().waitFor({ state: 'visible', timeout: 20_000 });
   assert.ok((await managerPage.locator('[data-topic-card]').count()) >= 1, '仪表盘应展示至少一个主题卡片');
   assert.ok((await managerPage.locator('[data-insight-type]').count()) >= 1, '仪表盘应展示至少一张推荐卡片');
-  await managerPage.locator('[data-topic-card]').first().getByRole('button', { name: /主题详情/ }).click();
+  await managerPage.locator('[data-topic-card]').first().click();
   const topicDialog = managerPage.getByRole('dialog');
   await topicDialog.getByRole('heading', { name: '主题线索详情' }).waitFor({ state: 'visible', timeout: 10_000 });
   await topicDialog.getByRole('button', { name: '关闭主题详情' }).click();
@@ -426,6 +426,7 @@ try {
   const interestsBox = await interestsBlock.boundingBox();
   const summaryBox = await managerPage.locator('[data-discovery-summary]').first().boundingBox();
   assert.ok(interestsBox && summaryBox && interestsBox.y < summaryBox.y, '兴趣编辑应排在推荐列表上方');
+  await interestsBlock.locator('[data-action="toggle-interest-editor"]').click();
   await interestsBlock.locator('input').fill('向量数据库');
   await interestsBlock.locator('[data-action="add-custom-interest"]').click();
   await managerPage.locator('[data-custom-interest]').filter({ hasText: '向量数据库' }).waitFor({ state: 'visible', timeout: 10_000 });
@@ -441,6 +442,7 @@ try {
   await managerPage.locator('[data-action="clear-recommendation-cache"]').waitFor({ state: 'visible', timeout: 10_000 });
   console.log(`[E2E:${browserLabel}] ✓ Discover preferences live in Settings and carry no feature switches`);
 
+  await managerPage.goto(`${managerUrl}#/discover`);
   await managerPage.getByRole('tab', { name: /^关注/ }).click();
   await followInput.waitFor({ state: 'visible', timeout: 10_000 });
 
@@ -532,6 +534,7 @@ try {
 
   // Global TopBar search is the primary entry to full search results without a sidebar menu item.
   await managerPage.goto(`${managerUrl}#/dashboard`);
+  await managerPage.locator('input[data-action="dashboard-search"]').waitFor({ state: 'visible', timeout: 10_000 });
   const globalSearch = managerPage.getByLabel('全局搜索');
   await globalSearch.fill('alpha-memory');
   await managerPage.getByRole('button', { name: '搜索', exact: true }).click();
@@ -591,7 +594,7 @@ try {
   fs.writeFileSync(jsonPath, Buffer.from(jsonExportInfo.base64, 'base64'));
   const exportedJson = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
   assert.equal(exportedJson.app, 'WebMemory');
-  assert.equal(exportedJson.schemaVersion, 5);
+  assert.equal(exportedJson.schemaVersion, 6);
   assert.ok(exportedJson.insights && Array.isArray(exportedJson.insights.topicMeta), 'JSON 导出应包含洞察元数据');
   assert.ok(exportedJson.records.some((item) => item.url === alphaUrl));
   assert.ok(Array.isArray(exportedJson.discover?.favorites) && exportedJson.discover.favorites.some((item) => item.title === 'Alpha Memory 本地检索深度解析'), 'JSON 导出应包含收藏数据');
@@ -618,7 +621,7 @@ try {
   assert.deepEqual(entries.map((entry) => entry.filename).sort(), ['data.json', 'database-info.json', 'manifest.json']);
   const dbInfoEntry = entries.find((entry) => entry.filename === 'database-info.json');
   const dbInfo = JSON.parse(await dbInfoEntry.getData(new TextWriter()));
-  assert.equal(dbInfo.schemaVersion, 5, 'ZIP database-info 应记录 Schema v5');
+  assert.equal(dbInfo.schemaVersion, 6, 'ZIP database-info 应记录 Schema v6');
   assert.ok(dbInfo.tables.topics && dbInfo.tables.topicPages && dbInfo.tables.digests, 'ZIP database-info 应包含派生表统计');
   for (const table of ['feeds', 'recommendations', 'trackedPages', 'pageUpdates', 'favorites', 'pageSnapshots']) {
     assert.ok(dbInfo.tables[table], `ZIP database-info 应包含 ${table} 表统计`);

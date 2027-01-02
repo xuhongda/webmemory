@@ -7,7 +7,7 @@ import { SettingsRepository } from '../database/settingsRepository';
 import { DiscoveryRepository } from '../database/discoveryRepository';
 import { DiscoveryService } from '../services/discoveryService';
 import { HotSourceService } from '../services/hotSourceService';
-import { isTopHotRecommendation } from '../analysis/hotSelection';
+import { isHotRecommendation, formatHotRank } from '../analysis/hotSelection';
 import { isPlatformContentUrl, parseOpenGraph, resolvePlatform } from '../services/exposureService';
 import type { InterestProfile } from '../analysis/interestProfile';
 import type { HotPlatformId } from '../types';
@@ -149,19 +149,27 @@ describe('hot source service', () => {
 
     expect(fetchHotListMock.mock.calls.length).toBe(callsAfterFirst);
     expect(second.candidates.length).toBe(first.candidates.length);
-    // 头部 8 条被切掉，不进入候选
-    expect(first.candidates.every((item) => (item.hotRank ?? 0) > 8)).toBe(true);
+    // 新规则：不再整批切掉头部 8 条；改为限制「单平台前 8 名最多 2 条」，且两个平台各自计算
+    const byPlatform = new Map<string, number[]>();
+    for (const item of first.candidates) {
+      const key = String(item.hotPlatform ?? item.sourceDomain);
+      byPlatform.set(key, [...(byPlatform.get(key) ?? []), item.hotRank ?? 0]);
+    }
+    for (const ranks of byPlatform.values()) {
+      expect(ranks.filter((rank) => rank > 0 && rank <= 2).length).toBeLessThanOrEqual(2);
+    }
     // 冷启动：热点占比给到五成
     expect(first.share).toBe(0.5);
     expect(first.confidence).toBe(0);
   });
 
-  it('只把榜单前段标记为界面热点', () => {
-    expect(isTopHotRecommendation({ sourceType: 'hot', hotRank: 9 })).toBe(true);
-    expect(isTopHotRecommendation({ sourceType: 'hot', hotRank: 12 })).toBe(true);
-    expect(isTopHotRecommendation({ sourceType: 'hot', hotRank: 13 })).toBe(false);
-    expect(isTopHotRecommendation({ sourceType: 'hot', hotRank: 8 })).toBe(false);
-    expect(isTopHotRecommendation({ sourceType: 'rss', hotRank: 9 })).toBe(false);
+  it('所有热榜来源都算热点，名次标签只在有名次时出现', () => {
+    expect(isHotRecommendation({ sourceType: 'hot', hotRank: 1 })).toBe(true);
+    expect(isHotRecommendation({ sourceType: 'hot' })).toBe(true);
+    expect(isHotRecommendation({ sourceType: 'rss' })).toBe(false);
+    expect(formatHotRank(3)).toBe('#3');
+    expect(formatHotRank(undefined)).toBe('');
+    expect(formatHotRank(0)).toBe('');
   });
 
   it('disables a platform after three consecutive failures instead of hammering it', async () => {

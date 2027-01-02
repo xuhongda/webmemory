@@ -299,6 +299,98 @@ export class DiscoveryService {
     });
   }
 
+  /**
+   * 「为你发现」的数据准备：当前画像、候选、已读集合、屏蔽主题、家族权重。
+   *
+   * 首屏（getOverview）与续页（loadMoreFeed）都从这里取数，唯一区别是
+   * `excludeExternalIds` —— 续页把已经露过面的条目整批排除，才可能给出新东西。
+   */
+  private async buildFeedInputs(
+    now: number,
+    excludeExternalIds?: ReadonlySet<string>,
+  ): Promise<{
+    stored: RecommendationRecord[];
+    profile: Awaited<ReturnType<DiscoveryService['buildProfile']>>;
+    recentHistory: Awaited<ReturnType<HistoryRepository['getRecentSince']>>;
+    blockedList: string[];
+    blockedSet: Set<string>;
+    knownForRerank: Set<string>;
+    affinity: Record<string, number>;
+    excludeExternalIds?: ReadonlySet<string>;
+  }> {
+    const [blockedTopicKeys, stored, profile, affinity, recentHistory] = await Promise.all([
+      this.settingsRepository.getValue<string[]>(DISCOVERY_BLOCKED_TOPICS_KEY, []),
+      this.repository.listStoredRecommendations(),
+      this.buildProfile(),
+      this.affinityRepository.loadWeights(now).catch(() => ({})),
+      this.historyRepository
+        .getRecentSince(now - RANKING_PROFILE.history.knownWindowDays * 86_400_000, RANKING_PROFILE.history.recentScanCap)
+        .catch(() => []),
+    ]);
+    const blockedList = cleanStringList(blockedTopicKeys, 50, 120);
+    // 已读过滤：近半年看过的不再推。但本地采集的条目本来就是「用户看过的页面」，
+    // 沿用这条规则会把它们整批滤掉，所以只解除它们自身 URL 的排除。
+    const knownForRerank = new Set(recentHistory.map((record) => canonicalizeUrl(record.url)));
+    for (const row of stored) {
+      if (row.sourceType === 'local') knownForRerank.delete(canonicalizeUrl(row.url));
+    }
+    return {
+      stored,
+      profile,
+      recentHistory,
+      blockedList,
+      blockedSet: new Set(blockedList),
+      knownForRerank,
+      affinity,
+      excludeExternalIds,
+    };
+  }
+
+  /**
+   * 续页：用户愿意继续往下滑就继续给，直到确实没有「没露过面」的候选。
+   * 这里不设总量上限——限制只能来自「没有新东西」，不能来自内部池子多大。
+   */
+  async loadMoreFeed(
+    options: { excludeExternalIds?: string[]; limit?: number } = {},
+  ): Promise<{
+    items: RecommendationRecord[];
+    exhausted: boolean;
+    confidence: number;
+    hotShare: number;
+  }> {
+    const now = Date.now();
+    const limit = Math.max(1, Math.min(FEED_POOL_LIMIT, Math.round(options.limit ?? FEED_POOL_LIMIT)));
+    const excluded = new Set((options.excludeExternalIds ?? []).filter(Boolean));
+    const inputs = await this.buildFeedInputs(now, excluded);
+    const composition = composeFeed({
+      stored: inputs.stored,
+      profile: inputs.profile,
+      knownCanonicalUrls: inputs.knownForRerank,
+      blockedTopicKeys: inputs.blockedSet,
+      excludeExternalIds: excluded,
+      familyAffinity: inputs.affinity,
+      history: {
+        pageCount: inputs.recentHistory.length,
+        topicCount: inputs.profile.topicVectors.length,
+        dwellMs: inputs.recentHistory.reduce((sum, record) => sum + (record.totalDwellMs ?? 0), 0),
+      },
+      now,
+      poolLimit: limit,
+      locale: this.contentLocale(),
+    });
+    return {
+      items: composition.recommendations,
+      exhausted: composition.recommendations.length === 0,
+      confidence: composition.confidence,
+      hotShare: composition.hotShare,
+    };
+  }
+
+  /** 曝光回传：界面把真正进了视口的条目报回来，只为让「打开率」以后能算，不参与本次排序。 */
+  async markShown(externalIds: string[]): Promise<number> {
+    return this.repository.markRecommendationsShown(externalIds);
+  }
+
   async getPreferences(): Promise<DiscoverPreferences> {
     await this.migrateLegacySearchEngine();
     const [
@@ -439,12 +531,9 @@ export class DiscoveryService {
       viewMode,
       defaultSearchEngine,
       followingDefaultInterval,
-      blockedTopicKeys,
       customInterests,
       feeds,
-      stored,
       favorites,
-      profile,
       lastAutoRefreshAt,
       latestUnreadUpdates,
       unreadUpdates,
@@ -454,46 +543,27 @@ export class DiscoveryService {
       this.settingsRepository.getValue<DiscoverViewMode>(DISCOVER_VIEW_MODE_KEY, 'card'),
       this.settingsRepository.getValue<SearchEngineId>(DISCOVER_SEARCH_ENGINE_KEY, 'duckduckgo'),
       this.settingsRepository.getValue<number>(FOLLOWING_INTERVAL_KEY, DEFAULT_FOLLOWING_INTERVAL_MINUTES),
-      this.settingsRepository.getValue<string[]>(DISCOVERY_BLOCKED_TOPICS_KEY, []),
       this.settingsRepository.getValue<string[]>(DISCOVERY_CUSTOM_INTERESTS_KEY, []),
       this.repository.listFeeds(),
-      this.repository.listStoredRecommendations(),
       this.repository.listFavorites(),
-      this.buildProfile(),
       this.settingsRepository.getValue<number>(LAST_AUTO_REFRESH_KEY, 0),
       this.repository.listPageUpdates(1, true),
       this.repository.countUnreadUpdates(),
     ]);
 
-    const cleanBlocked = cleanStringList(blockedTopicKeys, 50, 120);
-    const blockedSet = new Set(cleanBlocked);
-
-    // 关键改进：每次读取都用当前兴趣画像与负反馈混合重排缓存候选，
-    // 使点赞、点踩、屏蔽主题、新增自定义兴趣立即改变已有推荐排序，而不是等到下次联网抓取。
-    const recentHistory = await this.historyRepository
-      .getRecentSince(now - RANKING_PROFILE.history.knownWindowDays * 86_400_000, RANKING_PROFILE.history.recentScanCap)
-      .catch(() => []);
-    const knownUrls = new Set(recentHistory.map((record) => canonicalizeUrl(record.url)));
-    const platformExplorations = buildPlatformExplorations(profile, buildPlatformUsageFromHistory(recentHistory));
-    // 本地采集的条目本来就是「用户看过的页面」，沿用已读过滤会把它们整批滤掉；
-    // 这里只解除它们自身 URL 的排除，其余规则（反馈、屏蔽、去重）保持不变。
-    const knownForRerank = new Set(knownUrls);
-    for (const row of stored) {
-      if (row.sourceType === 'local') knownForRerank.delete(canonicalizeUrl(row.url));
-    }
-    const affinity = await this.affinityRepository.loadWeights(now).catch(() => ({}));
-    // 组装管线统一在 analysis/feedComposition.ts：重排 → 过滤 → 分池 → 精选 → 掺热点 → 按站点轮转。
-    // 这里只提供数据，不再持有排序细节，评测脚本跑的是同一条管线。
+    // 数据准备与组装管线都走同一个入口：首屏与续页用的是同一套画像、过滤与参数，
+    // 区别只有「要不要把上一批已经给过的条目排除掉」。
+    const inputs = await this.buildFeedInputs(now);
     const composition = composeFeed({
-      stored,
-      profile,
-      knownCanonicalUrls: knownForRerank,
-      blockedTopicKeys: blockedSet,
-      familyAffinity: affinity,
+      stored: inputs.stored,
+      profile: inputs.profile,
+      knownCanonicalUrls: inputs.knownForRerank,
+      blockedTopicKeys: inputs.blockedSet,
+      familyAffinity: inputs.affinity,
       history: {
-        pageCount: recentHistory.length,
-        topicCount: profile.topicVectors.length,
-        dwellMs: recentHistory.reduce((sum, record) => sum + (record.totalDwellMs ?? 0), 0),
+        pageCount: inputs.recentHistory.length,
+        topicCount: inputs.profile.topicVectors.length,
+        dwellMs: inputs.recentHistory.reduce((sum, record) => sum + (record.totalDwellMs ?? 0), 0),
       },
       now,
       poolLimit: FEED_POOL_LIMIT,
@@ -501,6 +571,10 @@ export class DiscoveryService {
     });
     const diverse = composition.recommendations;
     const normalized = composition.normalized;
+    const stored = inputs.stored;
+    const profile = inputs.profile;
+    const recentHistory = inputs.recentHistory;
+    const platformExplorations = buildPlatformExplorations(profile, buildPlatformUsageFromHistory(recentHistory));
 
     const todayStart = getLocalDayStart(now);
     const freshCutoff = now - RANKING_PROFILE.freshness.freshWindowHours * 3_600_000;
@@ -547,7 +621,7 @@ export class DiscoveryService {
       viewMode: sanitizeViewMode(viewMode),
       defaultSearchEngine: sanitizeSearchEngine(defaultSearchEngine),
       followingDefaultInterval: clampInterval(followingDefaultInterval),
-      blockedTopicKeys: cleanBlocked,
+      blockedTopicKeys: inputs.blockedList,
       customInterests: cleanStringList(customInterests, 20, 40),
       topInterests: profile.topicVectors.slice(0, 6).map((t) => ({
         key: t.key,

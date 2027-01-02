@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { ThumbsUp, EyeOff, ArrowUpRight } from 'lucide-vue-next';
 import type { InsightCard, InsightCardType } from '../types';
 import { insightService } from '../services/insightService';
 import { openOriginalUrl, pushToast } from '../app/state';
 import { t, type MessageKey } from '../i18n';
-import ShareUrlButton from './ShareUrlButton.vue';
+import { Card } from './ui/card';
+import { Button } from './ui/button';
 
 const props = defineProps<{ card: InsightCard }>();
 const emit = defineEmits<{ action: [card: InsightCard]; changed: [] }>();
@@ -72,59 +72,52 @@ async function reduceRecommendation() {
 </script>
 
 <template>
-  <article class="card flex flex-col justify-between transition-colors duration-150 hover:border-[#D5DCE7]" :data-insight-type="card.type">
-    <div>
-      <div class="flex items-center justify-between gap-2">
-        <span class="tag-muted">{{ label }}</span>
-        <div v-if="card.urls.length" class="insight-actions">
-          <button
-            class="insight-action"
-            :class="{ 'is-active': liked }"
-            :title="t('insightCard.helpful')"
-            :aria-label="t('insightCard.helpful')"
-            :aria-pressed="liked"
-            :disabled="busy"
-            @click="markHelpful"
-          >
-            <ThumbsUp class="h-3.5 w-3.5" :stroke-width="1.75" />
-          </button>
-          <button
-            class="insight-action"
-            :title="t('insightCard.reduce')"
-            :aria-label="t('insightCard.reduce')"
-            :disabled="busy"
-            @click="reduceRecommendation"
-          >
-            <EyeOff class="h-3.5 w-3.5" :stroke-width="1.75" />
-          </button>
-        </div>
+  <Card tone="warm" class="group/card px-5 py-4" :data-insight-type="card.type">
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-[11.5px] font-medium text-[#86868B]">{{ label }}</span>
+      <div
+        v-if="card.urls.length"
+        class="flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover/card:opacity-100 group-focus-within/card:opacity-100"
+      >
+        <Button
+          variant="ghost"
+          size="bare"
+          :disabled="busy"
+          :aria-pressed="liked"
+          :class="liked ? 'text-[#1D1D1F]' : undefined"
+          @click="markHelpful"
+        >
+          {{ t('insightCard.helpfulShort') }}
+        </Button>
+        <Button variant="ghost" size="bare" :disabled="busy" @click="reduceRecommendation">
+          {{ t('insightCard.reduce') }}
+        </Button>
       </div>
-
-      <button type="button" class="insight-title article-title mt-3" @click="handlePrimary">
-        {{ card.title }}
-      </button>
-      <p class="mt-2 text-[14px] leading-[1.8] text-[#5B6573]">{{ card.description }}</p>
-
-      <ul v-if="card.urls.length" class="mt-3 space-y-1.5">
-        <li v-for="item in card.urls.slice(0, 2)" :key="item.url" class="flex items-center gap-1">
-          <button
-            class="group flex min-w-0 flex-1 items-center justify-between gap-3 text-left text-[13px] text-[#202733] transition-colors hover:text-[#3568D4]"
-            :title="item.url"
-            @click="openOriginalUrl(item.url)"
-          >
-            <span class="truncate">{{ item.title }}</span>
-            <ArrowUpRight class="h-3.5 w-3.5 shrink-0 text-[#5B6573] group-hover:text-[#3568D4]" :stroke-width="1.75" />
-          </button>
-          <ShareUrlButton
-            :url="item.url"
-            :title="item.title"
-            variant="xs"
-            class="h-6 w-6 shrink-0 rounded-md text-[#8A94A6] transition-colors hover:bg-[#F1F5F9] hover:text-[#5B6573]"
-          />
-        </li>
-      </ul>
-
-      <p class="mt-3 text-[12px] leading-[1.6] text-[#8A94A6]">{{ card.reason.replace(/^推荐依据：/, '') }}</p>
     </div>
-  </article>
+
+    <button
+      type="button"
+      class="mt-2 block text-left text-[15px] font-semibold leading-[1.5] tracking-[-0.01em] text-[#1D1D1F] transition-colors hover:text-[#2E5FE0]"
+      @click="handlePrimary"
+    >
+      {{ card.title }}
+    </button>
+
+    <p class="mt-1.5 text-[13px] leading-[1.7] text-[#6E6E73]">{{ card.description }}</p>
+
+    <ul v-if="card.urls.length" class="mt-2.5 space-y-1">
+      <li v-for="item in card.urls.slice(0, 2)" :key="item.url" class="min-w-0">
+        <button
+          type="button"
+          class="block w-full truncate text-left text-[13px] text-[#1D1D1F] transition-colors hover:text-[#2E5FE0]"
+          :title="item.url"
+          @click="openOriginalUrl(item.url)"
+        >
+          {{ item.title }}
+        </button>
+      </li>
+    </ul>
+
+    <p class="mt-2.5 text-[11.5px] leading-[1.6] text-[#A1A1A6]">{{ card.reason.replace(/^推荐依据：/, '') }}</p>
+  </Card>
 </template>

@@ -81,10 +81,12 @@ const FAMILY_RULES: readonly FamilyRule[] = [
 ];
 
 /**
- * 默认屏蔽的家族：这两个家族在榜单里占比高，但与「个人记忆 + 兴趣延伸」的产品定位无关，
- * 也最容易把信息流拖成八卦客户端。用户仍可在屏蔽主题里自行添加。
+ * 默认屏蔽的家族：不再出厂硬砍任何正常题材。
+ * 抖音／小红书／微博热榜里娱乐、影视、情感生活本来就是大众口味的主体，用户明确要求
+ * 「大平台的内容符合大众口味，给用户看、让用户自己选」，不用产品定位替用户砍内容。
+ * 保留导出兼容旧调用；用户个人的屏蔽仍通过「屏蔽主题 / 点踩」生效。
  */
-export const BLOCKED_HOT_FAMILIES: readonly TopicFamily[] = ['娱乐明星', '情感生活'];
+export const BLOCKED_HOT_FAMILIES: readonly TopicFamily[] = [];
 
 /** 单条命中即丢的关键词：伤亡个案、灾难细节、涉隐私的通报类标题。 */
 export const BLOCKED_HOT_KEYWORDS: readonly string[] = [

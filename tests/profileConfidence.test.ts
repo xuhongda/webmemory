@@ -26,18 +26,18 @@ describe('profile confidence → hot share', () => {
     expect(resolveHotShare(confidence)).toBe(0.5);
   });
 
-  it('falls back to 25% once the profile has real evidence, but never below the 10% floor', () => {
+  it('falls back to 40% once the profile has real evidence, with a 20% floor', () => {
     const confidence = computeProfileConfidence(profile(200, 6), {
       pageCount: 400,
       topicCount: 6,
       dwellMs: 40 * 3_600_000,
     });
     expect(confidence).toBeGreaterThanOrEqual(0.5);
-    expect(resolveHotShare(confidence)).toBe(0.25);
-    expect(resolveHotShare(NaN)).toBe(0.5);
+    expect(resolveHotShare(confidence)).toBe(0.4);
+    expect(resolveHotShare(0.8)).toBe(0.4);
   });
 
-  it('keeps a middle stage at 30% for partially built profiles', () => {
+  it('keeps a middle stage at 45% for partially built profiles', () => {
     const confidence = computeProfileConfidence(profile(60, 2), {
       pageCount: 80,
       topicCount: 2,
@@ -45,7 +45,7 @@ describe('profile confidence → hot share', () => {
     });
     expect(confidence).toBeGreaterThan(0.2);
     expect(confidence).toBeLessThan(0.5);
-    expect(resolveHotShare(confidence)).toBe(0.3);
+    expect(resolveHotShare(confidence)).toBe(0.45);
   });
 
   it('is monotonic: more pages, more dwell and more topics never lower the score', () => {

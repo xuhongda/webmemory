@@ -1,21 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
-import { RefreshCw, Upload, ArrowUpRight, ChevronRight } from 'lucide-vue-next';
+import { RefreshCw, Upload, ArrowUpRight, Search } from 'lucide-vue-next';
 import type { DashboardInsightData, InsightCard as InsightCardModel, TopicBundle } from '../types';
 import { insightService } from '../services/insightService';
 import { importBrowserHistory } from '../services/browserImportService';
 import type { ImportProgress } from '../collectors/historyCollector';
 import { isOperationCancelled } from '../utils/abort';
-import { discoveryService } from '../services/discoveryService';
 import { openOriginalUrl, pushToast, refreshTick } from '../app/state';
 import { formatDuration } from '../utils/format';
-import { toneFor } from '../utils/tone';
 import { intlLocale, t } from '../i18n';
 import InsightCard from '../components/InsightCard.vue';
+import TopBar from '../components/TopBar.vue';
+import SiteIcon from '../components/ui/SiteIcon.vue';
 import ProgressBar from '../components/ProgressBar.vue';
-import ShareUrlButton from '../components/ShareUrlButton.vue';
 import TopicDetailModal from '../components/TopicDetailModal.vue';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
 
 const router = useRouter();
 const data = ref<DashboardInsightData | null>(null);
@@ -48,31 +49,24 @@ const hasDwellMetric = computed(() => {
   return Boolean(activity && (activity.todayDwellMs > 0 || activity.todayDwellSource === 'daily'));
 });
 
-const dwellSummary = computed(() => {
+const dwellLabel = computed(() => {
   const activity = data.value?.activity;
-  if (!activity) return { value: '', hint: '' };
-
+  if (!activity) return { value: '', unit: '' };
   if (activity.todayDwellMs > 0) {
     const approximate = activity.todayDwellSource === 'legacy' || activity.todayDwellSource === 'mixed';
-    let hint = t('dash.dwellExactHint');
-    if (activity.todayDwellSource === 'legacy') hint = t('dash.dwellLegacyHint');
-    if (activity.todayDwellSource === 'mixed') {
-      hint = t('dash.dwellMixedHint', {
-        exact: formatDuration(activity.todayDwellExactMs),
-        legacy: formatDuration(activity.todayDwellLegacyMs),
-      });
-    }
-    return {
-      value: `${approximate ? '~' : ''}${formatDuration(activity.todayDwellMs)}`,
-      hint,
-    };
+    return { value: `${approximate ? '~' : ''}${formatDuration(activity.todayDwellMs)}`, unit: '' };
   }
+  if (activity.todayDwellSource === 'daily') return { value: t('dash.lessThanMin'), unit: '' };
+  return { value: t('dash.noDwellData'), unit: '' };
+});
 
-  if (activity.todayDwellSource === 'daily') {
-    return { value: t('dash.lessThanMin'), hint: t('dash.dwellExactHint') };
-  }
-
-  return { value: t('dash.noDwellData'), hint: t('dash.dwellEmptyHint') };
+const statLine = computed(() => {
+  const activity = data.value?.activity;
+  if (!activity) return [];
+  const items = [{ label: t('dash.todayBrowsing'), value: String(activity.todayPageCount), unit: t('dash.pagesUnit') }];
+  if (hasDwellMetric.value) items.push({ label: t('dash.todayDwell'), value: dwellLabel.value.value, unit: '' });
+  items.push({ label: t('dash.activeTopics7d'), value: String(activity.activeTopicCount), unit: t('dash.topicUnit') });
+  return items;
 });
 
 const leadCards = computed(() => {
@@ -101,18 +95,36 @@ const reviewPages = computed(() => {
   return pages;
 });
 
-function trendText(key: string): { text: string; tone: string } {
+const attentionMix = computed(() => {
+  const topics = [...(data.value?.topics ?? [])];
+  if (!topics.length) return [];
+  topics.sort((a, b) => b.pages.length - a.pages.length);
+  const ranked = topics.slice(0, 5);
+  const total = ranked.reduce((sum, bundle) => sum + bundle.pages.length, 0) || 1;
+  const max = ranked[0]?.pages.length || 1;
+  return ranked.map((bundle) => ({
+    key: bundle.topic.key,
+    title: bundle.topic.title,
+    pages: bundle.pages.length,
+    pct: Math.round((bundle.pages.length / total) * 100),
+    width: Math.max(4, Math.round((bundle.pages.length / max) * 100)),
+  }));
+});
+
+function trendText(key: string): { text: string; class: string } {
   const shift = shiftByKey.value.get(key);
-  if (!shift) return { text: t('dash.trendKeep'), tone: 'tone-neutral' };
-  if (shift.direction === 'new') return { text: t('dash.trendNew'), tone: 'tone-blue' };
-  if (shift.direction === 'rising') return { text: t('dash.trendRising'), tone: 'tone-green' };
-  if (shift.direction === 'cooling') return { text: t('dash.trendCooling'), tone: 'tone-neutral' };
-  return { text: t('dash.trendKeep'), tone: 'tone-neutral' };
+  if (!shift) return { text: t('dash.trendKeep'), class: 'text-[#B0B0B5]' };
+  if (shift.direction === 'new') return { text: t('dash.trendNew'), class: 'text-[#2E5FE0]' };
+  if (shift.direction === 'rising') return { text: t('dash.trendRising'), class: 'text-[#12805C]' };
+  if (shift.direction === 'cooling') return { text: t('dash.trendCooling'), class: 'text-[#B0B0B5]' };
+  return { text: t('dash.trendKeep'), class: 'text-[#B0B0B5]' };
 }
 
 function formatLastVisit(ts: number): string {
   const days = Math.floor((Date.now() - ts) / 86_400_000);
-  if (days <= 0) return t('common.today');
+  if (days <= 0) {
+    return new Intl.DateTimeFormat(intlLocale.value, { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ts));
+  }
   if (days === 1) return t('common.yesterday');
   if (days < 30) return t('common.daysAgo', { n: days });
   const d = new Date(ts);
@@ -193,187 +205,275 @@ function cancelImport() {
   importController?.abort();
 }
 
+// 首页主搜索：首屏标题下方的宽搜索胶囊，直接跳进全文检索页
+const heroKeyword = ref('');
+const heroFocused = ref(false);
+const heroSearchRef = ref<HTMLInputElement | null>(null);
+const heroShortcutHint = computed(() =>
+  typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘K' : 'Ctrl K',
+);
+
+function submitHeroSearch() {
+  const q = heroKeyword.value.trim();
+  void router.push({ path: '/search', query: q ? { q } : {} });
+}
+
+function onHeroSearchKeydown(event: KeyboardEvent) {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    heroSearchRef.value?.focus();
+    heroSearchRef.value?.select();
+  }
+}
+
 watch(refreshTick, () => void load(false));
-onMounted(() => void load(false));
+onMounted(() => {
+  void load(false);
+  window.addEventListener('keydown', onHeroSearchKeydown);
+});
 onUnmounted(() => {
   requestId += 1;
+  window.removeEventListener('keydown', onHeroSearchKeydown);
 });
 </script>
 
 <template>
-  <div class="dashboard-shell">
-    <header class="dashboard-head">
-      <div>
-        <h1 class="page-title">{{ t('dash.title') }}</h1>
-        <p class="dashboard-subtitle">{{ t('dash.subtitle', { greeting, date: dateLabel }) }}</p>
+  <div>
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0">
+        <h1 class="text-[26px] font-semibold leading-[1.2] tracking-[-0.025em] text-[#1D1D1F]">{{ t('dash.title') }}</h1>
+        <p class="mt-2 text-[13px] leading-[1.6] text-[#86868B]">{{ t('dash.subtitle', { greeting, date: dateLabel }) }}</p>
       </div>
-      <div class="dashboard-head-actions">
-        <button class="btn-secondary" :disabled="rebuilding" @click="load(true)">
-          <RefreshCw class="h-3.5 w-3.5" :stroke-width="1.75" :class="{ 'animate-spin': rebuilding }" />
-          {{ rebuilding ? t('dash.analyzing') : t('dash.reanalyze') }}
-        </button>
-        <button class="btn-secondary" @click="importModalOpen = true; importResultText = ''">
-          <Upload class="h-3.5 w-3.5" :stroke-width="1.75" />{{ t('dash.importHistory') }}
-        </button>
+      <div class="flex flex-wrap items-center justify-end gap-2.5">
+        <div class="flex items-center gap-0.5">
+          <Button variant="ghost" size="sm" :disabled="rebuilding" @click="load(true)">
+            <RefreshCw class="h-3.5 w-3.5" :stroke-width="1.7" :class="{ 'animate-spin': rebuilding }" />
+            {{ rebuilding ? t('dash.analyzing') : t('dash.reanalyze') }}
+          </Button>
+          <Button variant="ghost" size="sm" @click="importModalOpen = true; importResultText = ''">
+            <Upload class="h-3.5 w-3.5" :stroke-width="1.7" />
+            {{ t('dash.importHistory') }}
+          </Button>
+        </div>
+        <TopBar :show-search="false" />
       </div>
     </header>
 
-    <div v-if="loading && !data" class="py-16 text-center text-[14px] text-[#5B6573]">{{ t('dash.loadingFootprints') }}</div>
+    <form
+      class="mt-6 flex h-11 w-full items-center gap-2.5 rounded-full bg-white px-4 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_-20px_rgba(0,0,0,0.16)] transition-shadow duration-150 focus-within:shadow-[0_0_0_3px_rgba(46,95,224,0.12),0_8px_24px_-20px_rgba(0,0,0,0.16)]"
+      role="search"
+      data-action="dashboard-search-form"
+      @submit.prevent="submitHeroSearch"
+    >
+      <Search class="h-4 w-4 shrink-0 text-[#86868B]" :stroke-width="1.8" />
+      <input
+        ref="heroSearchRef"
+        v-model="heroKeyword"
+        type="search"
+        class="h-full min-w-0 flex-1 bg-transparent text-[13.5px] text-[#1D1D1F] outline-none placeholder:text-[#86868B] [&::-webkit-search-cancel-button]:appearance-none"
+        :placeholder="t('topbar.searchPlaceholder')"
+        :title="t('topbar.searchPlaceholder')"
+        :aria-label="t('topbar.searchAria')"
+        data-action="dashboard-search"
+        @focus="heroFocused = true"
+        @blur="heroFocused = false"
+      />
+      <kbd
+        v-if="!heroKeyword && !heroFocused"
+        class="shrink-0 rounded-[5px] bg-black/[0.045] px-1.5 py-0.5 font-sans text-[11px] font-medium leading-4 text-[#86868B]"
+      >{{ heroShortcutHint }}</kbd>
+      <button
+        type="submit"
+        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#6E6E73] transition-colors hover:bg-black/[0.05] hover:text-[#1D1D1F]"
+        :aria-label="t('topbar.searchButton')"
+        :title="t('topbar.searchButton')"
+      >
+        <ArrowUpRight class="h-4 w-4" :stroke-width="1.8" />
+      </button>
+    </form>
+
+    <div v-if="loading && !data" class="py-24 text-center text-[13px] text-[#86868B]">{{ t('dash.loadingFootprints') }}</div>
 
     <template v-if="data">
-      <section class="hero-memory" :aria-label="t('dash.overviewAria')" data-activity-brief>
-        <div class="hero-grid">
-          <div class="hero-copy">
-            <div class="hero-kicker-row">
-              <span class="hero-kicker">{{ t('dash.todayMemory') }}</span>
-              <span v-if="data.stale" class="tag-muted">{{ t('dash.staleResult') }}</span>
-            </div>
-            <p class="hero-text">{{ data.activity.headline }}</p>
-            <div class="hero-actions">
-              <RouterLink to="/discover" class="hero-action" data-link="open-discover">
-                {{ t('dash.continueResearch') }}
-                <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.8" />
-              </RouterLink>
-            </div>
-            <p class="hero-summary">
-              {{ t('dash.summaryLine', { topics: data.metrics.topicCount, pages: data.metrics.nonSearchCanonicalCount ?? data.metrics.canonicalPageCount }) }}
-            </p>
-          </div>
-
-          <dl class="metric-stack">
-            <div class="metric">
-              <dt>{{ t('dash.todayBrowsing') }}</dt>
-              <dd>
-                <b>{{ data.activity.todayPageCount }}</b>
-                <small>{{ t('dash.pagesUnit') }}</small>
-              </dd>
-            </div>
-            <div v-if="hasDwellMetric" class="metric" :title="dwellSummary.hint">
-              <dt>{{ t('dash.todayDwell') }}</dt>
-              <dd><b>{{ dwellSummary.value }}</b></dd>
-            </div>
-            <div class="metric">
-              <dt>{{ t('dash.activeTopics7d') }}</dt>
-              <dd>
-                <b>{{ data.activity.activeTopicCount }}</b>
-                <small>{{ t('dash.topicUnit') }}</small>
-              </dd>
-            </div>
-          </dl>
-        </div>
-      </section>
-
-      <div class="dash-columns" :class="{ 'dash-columns--single': !leadCards.length }">
-        <div class="dash-main">
-      <section class="dashboard-panel dashboard-topics" :aria-label="t('dash.topicsAria')">
-        <div class="panel-head">
-          <div>
-            <h2 class="panel-title">{{ t('dash.recentTopics') }}</h2>
-            <p class="panel-sub">{{ t('dash.topicSub') }}</p>
-          </div>
-          <RouterLink :to="{ path: '/history', query: { mode: 'topic' } }" class="quiet-link">{{ t('dash.allTopics') }}</RouterLink>
-        </div>
-
-        <div v-if="data.topics.length" class="topic-list">
-          <div
-            v-for="bundle in data.topics.slice(0, 4)"
-            :key="bundle.topic.key"
-            class="topic-row topic-row-open"
-            role="button"
-            tabindex="0"
-            :aria-label="t('topicCard.detail')"
-            data-topic-card
-            data-interest-shift
-            @click="openTopic(bundle)"
-            @keydown.enter.prevent="openTopic(bundle)"
-            @keydown.space.prevent="openTopic(bundle)"
-          >
-            <div class="topic-copy">
-              <div class="topic-title-line">
-                <h3 class="topic-title">{{ bundle.topic.title }}</h3>
-                <span class="trend-pill" :class="trendText(bundle.topic.key).tone">{{ trendText(bundle.topic.key).text }}</span>
-              </div>
-              <p class="topic-meta">
-                {{ t('dash.topicPages', { n: bundle.pages.length }) }} · {{ bundle.topic.keywords.slice(0, 4).join(' / ') }}
+      <!-- 今日记忆：一张白卡，左叙事 / 右分布，信息填满不留空档 -->
+      <section class="mt-8" :aria-label="t('dash.overviewAria')" data-activity-brief>
+        <Card tone="iris" class="px-6 py-6 lg:px-7 lg:py-7">
+          <div class="grid grid-cols-1 items-start gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,1.3fr)_minmax(248px,0.7fr)]">
+            <div class="min-w-0">
+              <p class="flex flex-wrap items-baseline gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#86868B]">
+                <span>{{ t('dash.todayMemory') }}</span>
+                <span v-if="data.stale" class="text-[11px] font-normal normal-case tracking-normal text-[#B0B0B5]">{{ t('dash.staleResult') }}</span>
               </p>
+              <p class="mt-3 max-w-[40rem] text-[19px] font-medium leading-[1.65] tracking-[-0.012em] text-[#1D1D1F]">
+                {{ data.activity.headline }}
+              </p>
+
+              <dl class="mt-6 flex flex-wrap items-baseline gap-x-10 gap-y-5">
+                <div v-for="item in statLine" :key="item.label" class="min-w-0">
+                  <dt class="text-[11.5px] text-[#86868B]">{{ item.label }}</dt>
+                  <dd class="mt-1.5 flex items-baseline gap-1 text-[28px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-[#1D1D1F]">
+                    {{ item.value }}<span class="text-[12px] font-normal tracking-normal text-[#86868B]">{{ item.unit }}</span>
+                  </dd>
+                </div>
+              </dl>
+
+              <div class="mt-6 flex flex-wrap items-center gap-4">
+                <Button as-child variant="default" size="lg">
+                  <RouterLink to="/discover" data-link="open-discover">
+                    {{ t('dash.continueResearch') }}
+                    <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.9" />
+                  </RouterLink>
+                </Button>
+                <p class="text-[12px] leading-[1.6] text-[#A1A1A6]">
+                  {{ t('dash.summaryLine', { topics: data.metrics.topicCount, pages: data.metrics.nonSearchCanonicalCount ?? data.metrics.canonicalPageCount }) }}
+                </p>
+              </div>
             </div>
-            <ChevronRight class="topic-arrow h-4 w-4" :stroke-width="1.8" aria-hidden="true" />
-          </div>
-        </div>
-        <div v-else class="empty-panel">
-          <p>{{ t('dash.noTopics') }}</p>
-          <button class="btn-secondary btn-sm" @click="importModalOpen = true">{{ t('dash.importBrowserHistory') }}</button>
-        </div>
 
-        <p v-if="dismissedCount > 0" class="dismissed-line">
-          {{ t('dash.reducedCount', { n: dismissedCount }) }} ·
-          <button class="quiet-link" @click="restoreDismissed">{{ t('dash.restoreAll') }}</button>
-        </p>
-      </section>
-        </div>
-
-        <aside class="dash-side">
-      <section v-if="leadCards.length" class="dashboard-panel dashboard-leads" :aria-label="t('dash.leadsTitleLong')">
-        <div class="panel-head">
-          <div>
-            <h2 class="panel-title">{{ t('dash.leadsTitle') }}</h2>
-            <p class="panel-sub">{{ t('dash.leadsSub') }}</p>
+            <div v-if="attentionMix.length" class="min-w-0">
+              <p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#86868B]">{{ t('dash.distLabel') }}</p>
+              <ul class="mt-4 space-y-[11px]">
+                <li v-for="item in attentionMix" :key="item.key" class="flex items-center gap-3">
+                  <span class="w-[96px] shrink-0 truncate text-[12px] text-[#1D1D1F]">{{ item.title }}</span>
+                  <span class="h-[3px] flex-1 overflow-hidden rounded-full bg-black/[0.055]">
+                    <span
+                      class="block h-full rounded-full bg-[#1D1D1F]/55"
+                      :style="{ width: `${item.width}%` }"
+                    />
+                  </span>
+                  <span class="w-[32px] shrink-0 text-right text-[11.5px] tabular-nums text-[#86868B]">{{ item.pct }}%</span>
+                </li>
+              </ul>
+              <p class="mt-4 text-[11.5px] leading-[1.7] text-[#A1A1A6]">{{ t('dash.distNote') }}</p>
+            </div>
           </div>
-        </div>
-        <div class="dashboard-insights">
-          <InsightCard v-for="card in leadCards" :key="card.type" :card="card" @action="onCardAction" @changed="load(false)" />
-        </div>
+        </Card>
       </section>
 
-      <section v-if="reviewPages.length" class="dashboard-panel dashboard-review" :aria-label="t('dash.reviewTitleLong')">
-        <div class="panel-head">
-          <h2 class="panel-title">{{ t('dash.reviewTitle') }}</h2>
-          <RouterLink to="/history" class="quiet-link" data-link="open-history">{{ t('dash.allRecords') }}</RouterLink>
-        </div>
-        <ul class="recent-list">
-          <li v-for="page in reviewPages" :key="page.url" class="recent-row">
-            <span class="recent-favicon" :data-tone="toneFor(page.domain)" aria-hidden="true">{{ page.domain.charAt(0).toUpperCase() }}</span>
-            <button class="recent-main" :title="page.url" @click="openOriginalUrl(page.url)">
-              <span class="recent-title">{{ page.title }}</span>
-              <span class="recent-meta">{{ page.domain }}</span>
+      <div class="mt-14 grid grid-cols-1 gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,1.55fr)_minmax(290px,0.85fr)]">
+        <section :aria-label="t('dash.topicsAria')">
+          <div class="flex items-baseline justify-between gap-4">
+            <div class="min-w-0">
+              <h2 class="text-[15px] font-semibold tracking-[-0.012em] text-[#1D1D1F]">{{ t('dash.recentTopics') }}</h2>
+              <p class="mt-1 text-[12px] leading-[1.6] text-[#86868B]">{{ t('dash.topicSub') }}</p>
+            </div>
+            <RouterLink
+              :to="{ path: '/history', query: { mode: 'topic' } }"
+              class="shrink-0 text-[12.5px] font-medium text-[#2E5FE0] hover:underline"
+            >{{ t('dash.allTopics') }}</RouterLink>
+          </div>
+
+          <Card v-if="data.topics.length" tone="sky" class="mt-3 p-1.5">
+            <button
+              v-for="bundle in data.topics.slice(0, 4)"
+              :key="bundle.topic.key"
+              type="button"
+              class="flex w-full items-center rounded-[12px] px-3.5 py-3 text-left transition-colors hover:bg-black/[0.035] focus-visible:bg-black/[0.035]"
+              :aria-label="t('topicCard.detail')"
+              data-topic-card
+              data-interest-shift
+              @click="openTopic(bundle)"
+            >
+              <span class="min-w-0 flex-1">
+                <span class="flex items-baseline gap-2">
+                  <span class="truncate text-[14px] font-semibold text-[#1D1D1F]">{{ bundle.topic.title }}</span>
+                  <span class="shrink-0 text-[11px] font-medium" :class="trendText(bundle.topic.key).class">
+                    {{ trendText(bundle.topic.key).text }}
+                  </span>
+                </span>
+                <span class="mt-1 block truncate text-[11.5px] leading-[1.5] text-[#86868B]">
+                  {{ t('dash.topicPages', { n: bundle.pages.length }) }} · {{ bundle.topic.keywords.slice(0, 4).join(' / ') }}
+                </span>
+              </span>
             </button>
-            <span class="recent-time">{{ formatLastVisit(page.lastVisitTime) }}</span>
-            <ShareUrlButton
-              :url="page.url"
-              :title="page.title"
-              :domain="page.domain"
-              variant="sm"
-              class="recent-share"
+          </Card>
+
+          <p v-if="dismissedCount > 0" class="mt-3 text-[11.5px] text-[#A1A1A6]">
+            {{ t('dash.reducedCount', { n: dismissedCount }) }} ·
+            <button class="text-[#2E5FE0] hover:underline" @click="restoreDismissed">{{ t('dash.restoreAll') }}</button>
+          </p>
+
+          <div v-if="!data.topics.length" class="mt-3 rounded-[14px] bg-white px-6 py-12 text-center">
+            <p class="text-[13px] text-[#86868B]">{{ t('dash.noTopics') }}</p>
+            <Button variant="secondary" size="sm" class="mt-4" @click="importModalOpen = true">
+              {{ t('dash.importBrowserHistory') }}
+            </Button>
+          </div>
+        </section>
+
+        <aside :aria-label="t('dash.leadsTitleLong')">
+          <div>
+            <h2 class="text-[15px] font-semibold tracking-[-0.012em] text-[#1D1D1F]">{{ t('dash.leadsTitle') }}</h2>
+            <p class="mt-1 text-[12px] leading-[1.6] text-[#86868B]">{{ t('dash.leadsSub') }}</p>
+          </div>
+          <div v-if="leadCards.length" class="mt-3 space-y-3">
+            <InsightCard
+              v-for="card in leadCards"
+              :key="card.type"
+              :card="card"
+              @action="onCardAction"
+              @changed="load(false)"
             />
-          </li>
-        </ul>
-      </section>
+          </div>
         </aside>
       </div>
 
+      <section v-if="reviewPages.length" class="mt-14" :aria-label="t('dash.reviewTitleLong')">
+        <div class="flex items-baseline justify-between gap-4">
+          <h2 class="text-[15px] font-semibold tracking-[-0.012em] text-[#1D1D1F]">{{ t('dash.reviewTitle') }}</h2>
+          <RouterLink to="/history" class="text-[12.5px] font-medium text-[#2E5FE0] hover:underline" data-link="open-history">
+            {{ t('dash.allRecords') }}
+          </RouterLink>
+        </div>
+        <Card class="mt-3 p-1.5">
+          <div class="grid grid-cols-1 gap-x-2 md:grid-cols-2">
+            <button
+              v-for="page in reviewPages"
+              :key="page.url"
+              type="button"
+              class="group flex w-full items-center gap-2.5 rounded-[11px] px-2.5 py-2 text-left transition-colors hover:bg-[#F5F5F7]"
+              :title="page.url"
+              @click="openOriginalUrl(page.url)"
+            >
+              <SiteIcon size="xs" quiet :url="page.url" :domain="page.domain" />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-[13px] text-[#1D1D1F]">{{ page.title }}</span>
+                <span class="mt-0.5 block truncate text-[11.5px] leading-[1.5] text-[#86868B]">{{ page.domain }}</span>
+              </span>
+              <span class="shrink-0 text-[11.5px] tabular-nums text-[#B0B0B5]">{{ formatLastVisit(page.lastVisitTime) }}</span>
+            </button>
+          </div>
+        </Card>
+      </section>
     </template>
 
     <TopicDetailModal v-if="selectedBundle" :bundle="selectedBundle" @close="selectedBundle = null" @changed="load(true)" />
 
-    <div v-if="importModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-4" role="dialog" aria-modal="true" :aria-label="t('dash.importBrowserHistory')">
-      <div class="w-full max-w-md rounded-[10px] border border-[#E6EAF1] bg-white p-6" style="box-shadow: 0 12px 32px rgba(37,37,37,0.08)">
-        <h3 class="section-title">{{ t('dash.importModalTitle') }}</h3>
-        <p class="mt-2 text-[13px] leading-[1.8] text-[#5B6573]">
-          {{ t('dash.importModalDesc') }}
-        </p>
+    <div
+      v-if="importModalOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-4"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('dash.importBrowserHistory')"
+    >
+      <Card class="w-full max-w-md p-6 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.35)]">
+        <h3 class="text-[17px] font-semibold tracking-[-0.02em] text-[#1D1D1F]">{{ t('dash.importModalTitle') }}</h3>
+        <p class="mt-2 text-[13px] leading-[1.7] text-[#6E6E73]">{{ t('dash.importModalDesc') }}</p>
         <ProgressBar
           v-if="importProgress"
           class="mt-4"
           :percent="importProgress.percent"
           :message="importProgress.phase === 'search' ? t('dash.importPhaseSearch') : t('dash.importPhaseWrite', { done: importProgress.processed, total: importProgress.total })"
         />
-        <p v-if="importResultText" class="mt-3 rounded-md bg-[#F7F8FA] px-3 py-2 text-[12px] leading-[1.8] text-[#59616D]" role="status">{{ importResultText }}</p>
+        <p v-if="importResultText" class="mt-3 text-[12px] leading-[1.7] text-[#6E6E73]" role="status">{{ importResultText }}</p>
         <div class="mt-6 flex justify-end gap-2">
-          <button v-if="importing" class="btn-secondary" @click="cancelImport">{{ t('dash.cancelImport') }}</button>
-          <button v-else class="btn-secondary" @click="importModalOpen = false">{{ t('common.close') }}</button>
-          <button class="btn-primary" :disabled="importing" @click="runImportBrowserHistory">{{ importing ? t('dash.importing') : t('dash.startImport') }}</button>
+          <Button v-if="importing" variant="ghost" @click="cancelImport">{{ t('dash.cancelImport') }}</Button>
+          <Button v-else variant="ghost" @click="importModalOpen = false">{{ t('common.close') }}</Button>
+          <Button variant="default" :disabled="importing" @click="runImportBrowserHistory">
+            {{ importing ? t('dash.importing') : t('dash.startImport') }}
+          </Button>
         </div>
-      </div>
+      </Card>
     </div>
   </div>
 </template>

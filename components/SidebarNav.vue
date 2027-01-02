@@ -36,35 +36,34 @@ const isActive = (path: string) => route.path === path;
 <template>
   <div v-if="mobileOpen" class="fixed inset-0 z-30 bg-black/15 lg:hidden" @click="emit('close')" />
   <aside
-    class="fixed inset-y-0 left-0 z-40 flex w-[216px] shrink-0 flex-col border-r border-[#E7DECF] bg-[#FBF6EC]/95 px-5 pt-7 pb-6 shadow-[8px_0_28px_-24px_rgba(83,62,32,0.45)] backdrop-blur-xl transition-transform duration-200 lg:sticky lg:top-0 lg:bottom-auto lg:h-screen lg:self-start lg:translate-x-0 lg:overflow-y-auto"
+    class="fixed inset-y-0 left-0 z-40 flex w-[208px] shrink-0 flex-col bg-[var(--wm-bg)] px-4 pt-8 pb-6 transition-[transform,background-color] duration-200 lg:sticky lg:top-0 lg:bottom-auto lg:h-screen lg:self-start lg:translate-x-0 lg:overflow-y-auto"
     :class="mobileOpen ? 'translate-x-0' : '-translate-x-full'"
   >
-    <div class="flex items-center justify-between pb-8">
-      <div class="flex items-baseline gap-1.5 text-[17px] text-[#202733]" style="font-weight: 650; letter-spacing: -0.02em">
+    <div class="flex items-center justify-between px-3 pb-8">
+      <div class="flex items-baseline gap-1 text-[16px] text-[#1D1D1F]" style="font-weight: 650; letter-spacing: -0.022em">
         <span>WebMemory</span>
-        <span class="text-[#3568D4]">·</span>
       </div>
-      <button class="rounded-md p-1 text-[#5B6573] hover:bg-[#F7F8FA] lg:hidden" :aria-label="t('nav.close')" @click="emit('close')">
-        <X class="h-4 w-4" :stroke-width="1.75" />
+      <button class="rounded-md p-1 text-[#6E6E73] hover:bg-black/5 lg:hidden" :aria-label="t('nav.close')" @click="emit('close')">
+        <X class="h-4 w-4" :stroke-width="1.6" />
       </button>
     </div>
 
-    <nav class="flex-1 space-y-1" :aria-label="t('nav.main')">
+    <nav class="flex-1 space-y-1.5" :aria-label="t('nav.main')">
       <RouterLink
         v-for="item in navItems"
         :key="item.to"
         :to="item.to"
-        class="flex h-[42px] items-center gap-2.5 rounded-[11px] px-3 text-[13px] font-semibold transition-all duration-150"
+        class="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13.5px] transition-colors duration-150"
         :class="isActive(item.to)
-          ? 'bg-[#FFFDF8] text-[#2856B8] shadow-[0_9px_20px_-15px_rgba(83,62,32,0.65),inset_0_0_0_1px_#E8DDCC,inset_3px_0_0_#3B66C9]'
-          : 'text-[#62584B] hover:bg-[rgba(255,253,248,0.78)] hover:text-[#29231B] hover:shadow-[inset_0_0_0_1px_#ECE1D1]'"
+          ? 'bg-white font-semibold text-[#1D1D1F] shadow-[0_1px_2px_rgba(0,0,0,0.05)]'
+          : 'font-medium text-[#6E6E73] hover:bg-black/[0.04] hover:text-[#1D1D1F]'"
         @click="emit('close')"
       >
-        <component :is="item.icon" class="h-[17px] w-[17px] shrink-0" :stroke-width="1.75" />
+        <component :is="item.icon" class="h-[16px] w-[16px] shrink-0" :stroke-width="1.6" />
         <span class="flex-1">{{ item.label }}</span>
         <span
           v-if="item.to === '/discover' && unreadUpdates > 0"
-          class="rounded-full px-1.5 text-[11px] font-bold leading-5 text-[#2856B8]"
+          class="text-[11px] font-medium tabular-nums text-[#86868B]"
           :title="t('nav.unreadUpdates')"
         >{{ unreadUpdates > 99 ? '99+' : unreadUpdates }}</span>
       </RouterLink>

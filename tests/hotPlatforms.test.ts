@@ -204,7 +204,7 @@ describe('五家平台都进热点池', () => {
     expect(bili[0]!.imageUrl).toBeTruthy();
     expect(bili[0]!.summary).toContain('UP');
     expect(douyin.length).toBeGreaterThan(0);
-    expect(douyin[0]!.reasons[0]).toContain('点开后在站内自己挑');
+    expect(douyin[0]!.reasons[0]).toContain('正在热议的话题');
     expect(douyin[0]!.imageUrl).toBeUndefined();
   });
 });

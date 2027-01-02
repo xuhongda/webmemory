@@ -13,6 +13,7 @@ import { formatDateTime } from '../utils/date';
 import { t } from '../i18n';
 import ProgressBar from '../components/ProgressBar.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import TopBar from '../components/TopBar.vue';
 
 withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
 const route = useRoute();
@@ -147,9 +148,12 @@ async function executeImport() {
 
 <template>
   <div :class="['settings-backup', embedded ? 'space-y-4' : 'space-y-6']">
-    <div v-if="!embedded">
-      <h1 class="page-title">{{ t('backup.title') }}</h1>
-      <p class="muted mt-1">{{ t('backup.subtitle') }}</p>
+    <div v-if="!embedded" class="flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0">
+        <h1 class="text-[26px] font-semibold leading-[1.2] tracking-[-0.025em] text-[#1D1D1F]">{{ t('backup.title') }}</h1>
+        <p class="mt-2 text-[13px] leading-[1.6] text-[#86868B]">{{ t('backup.subtitle') }}</p>
+      </div>
+      <TopBar />
     </div>
 
     <div v-else class="backup-heading">
