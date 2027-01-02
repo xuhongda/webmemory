@@ -21,7 +21,7 @@
 <body>
 
 <h1>WebMemory 隐私政策</h1>
-<p class="sub">最后更新：2027 年 1 月 1 日 · 适用于 Microsoft Edge / Google Chrome 扩展 WebMemory</p>
+<p class="sub">最后更新：2027 年 1 月 2 日 · 适用于 Microsoft Edge / Google Chrome 扩展 WebMemory</p>
 
 <h2>1. 一句话总结</h2>
 <p>WebMemory 是<strong>纯本地</strong>运行的浏览器扩展。它记录的访问历史、主题聚类结果、订阅源与页面跟踪摘要，以及所有设置都只保存在你自己的浏览器本地存储（IndexedDB）中，<strong>不会上传到任何服务器，也不与任何第三方共享</strong>。本扩展没有后台服务器，不接入任何外部 AI 接口，不需要注册账号。</p>
@@ -34,6 +34,9 @@
   <tr><td>用户空闲状态（idle）</td><td>用户离开电脑时暂停计时，避免停留时长虚高</td><td>否</td></tr>
   <tr><td>扩展设置（排除域名、备份配置等）</td><td>保存你的偏好</td><td>否</td></tr>
   <tr><td>订阅源与网页正文快照（<strong>仅在你主动开启并授权后</strong>）</td><td>生成订阅更新与页面变化摘要，用于本地提醒</td><td>否</td></tr>
+  <tr><td>平台内容页的公开元信息：页面标题、不超过 120 字的简介、封面图片地址、作者/站点名（仅限你亲自打开过的那一条，见下文第 4.1 节）</td><td>作为「为你发现」的本地候选，并用于「上次没读完，接着看」</td><td>否</td></tr>
+  <tr><td>你在各平台站内搜索过的关键词（如抖音、小红书、B站、知乎、微博的搜索页地址）</td><td>推断你当前想找什么，生成本地发现建议；<strong>不作为兴趣标签使用</strong></td><td>否</td></tr>
+  <tr><td>公开热榜快照：话题标题、链接与榜单名次（不含任何热度数值）</td><td>在「为你发现」里补充当下正在被讨论的话题</td><td>否</td></tr>
 </table>
 <p>默认情况下，WebMemory <strong>不读取网页正文内容</strong>，只使用浏览器已有的历史记录中的标题、URL 与访问时间。只有当你主动开启「订阅 / 页面跟踪」功能并同意站点访问权限后，扩展才会对相应页面提取正文文本，用于本地生成变化摘要。</p>
 <p>扩展<strong>不采集</strong>键盘输入、表单内容、账号密码、Cookie，也不采集任何个人身份信息。</p>
@@ -41,7 +44,7 @@
 <h2>3. 权限用途说明</h2>
 <table>
   <tr><th>权限</th><th>为什么需要</th></tr>
-  <tr><td><code>history</code></td><td>读取浏览器历史，形成本地访问记录；可随时关闭或限定导入的时间范围</td></tr>
+  <tr><td><code>history</code></td><td>读取浏览器当前仍保留的历史，形成本地访问记录；已被浏览器清除或超过保留期的记录无法恢复</td></tr>
   <tr><td><code>tabs</code></td><td>获知当前标签页地址与切换行为，用于实时记录与停留时长计算</td></tr>
   <tr><td><code>idle</code></td><td>检测空闲，空闲期间不计入停留时长</td></tr>
   <tr><td><code>storage</code></td><td>本地保存设置与运行状态</td></tr>
@@ -59,11 +62,29 @@
   <li>抓取你手动加入跟踪的网页正文快照，与上一次快照比对后生成变化摘要；</li>
   <li>在你主动触发「发现感兴趣内容」时，请求公开搜索结果页（百度、必应或 DuckDuckGo），解析出公开链接。</li>
 </ul>
-<p>「常访平台探索」卡片仅根据本地已记录的历史生成，不会自动抓取小红书、抖音等平台页面；点击兴趣关键词只会在浏览器新标签页打开对应平台搜索页，只有点击「公开搜索补充」并已授权时，才会按需请求公开搜索结果页。</p>
-<p>这些请求由你的浏览器本地发起，<strong>不经过开发者或任何中间服务器</strong>；抓取到的内容与摘要只保存在本地数据库，不会上传、不会用于广告画像。你可以随时在浏览器扩展管理页撤销该站点权限，撤销后相关功能立即停止。</p>
+<p>「常访平台探索」卡片仅根据本地已记录的历史生成；点击兴趣关键词只会在浏览器新标签页打开对应平台搜索页，只有点击「公开搜索补充」并已授权时，才会按需请求公开搜索结果页。</p>
+
+<h2>4.1 平台内容页的元信息（被动采集，使用同一份可选站点权限）</h2>
+<p>当你在浏览器里<strong>亲自打开</strong>抖音、小红书、知乎、哔哩哔哩或微博的某一条内容页时，扩展会对同一个地址再请求一次，读取该页面公开的社交分享元信息（<code>og:title</code>、<code>og:description</code>、<code>og:image</code>、站点名），用于在本地生成「为你发现」的候选卡片。这条路径的固定限制是：</p>
+<ul>
+  <li>只采你实际打开过的那一条，扩展<strong>不会遍历、不会翻页、不会按榜单批量抓取</strong>平台内容；</li>
+  <li><strong>不携带你的登录状态与 Cookie</strong>，因此只能拿到公开可见的元信息；遇到登录墙或需要验证的页面，只记录「不可读」并停止重试（7 天后才允许再试一次）；</li>
+  <li><strong>不解析、不保存正文</strong>，不解析视频地址，<strong>不下载、不转存图片</strong>——封面只保存图片地址，用于展示时由你的浏览器直接加载；</li>
+  <li>同一地址 30 天内只抓一次；两次请求之间至少间隔 1.5 秒；每天最多 300 条，超出直接丢弃；</li>
+  <li>相关记录 90 天未再出现即自动删除，你也可以随时在扩展内删除单条或清空全部。</li>
+</ul>
+
+<h2>4.2 站内搜索关键词</h2>
+<p>扩展会在本地解析你在各平台站内搜索过的地址（如 <code>douyin.com/search/关键词</code>、<code>xiaohongshu.com/search_result?keyword=</code>），提取其中的关键词。这一过程<strong>只发生在本地，不产生任何额外网络请求</strong>。关键词只用于两件事：生成「为你发现」的发现建议，以及填充平台探索卡片里的推荐搜索词；它<strong>不会被当作你的兴趣标签</strong>去排序内容，也不会被写入推荐模型的兴趣向量。</p>
+
+<h2>4.3 公开热榜快照</h2>
+<p>「为你发现」会按需读取公开热榜（知乎、微博、抖音）并保存一份快照，用于补充当下正在被讨论的话题。快照只包含标题、链接与名次，<strong>不保存热度数值、不保存正文与图片</strong>，保存时间不超过 30 分钟即被下一次刷新覆盖；连续失败会自动停用该来源 24 小时。热榜条目点开后进入的是对应平台自己的页面。</p>
+
+<p>以上请求同样由你的浏览器本地发起，<strong>不经过开发者或任何中间服务器</strong>；抓取到的内容与摘要只保存在本地数据库，不会上传、不会用于广告画像。你可以随时在浏览器扩展管理页撤销该站点权限，撤销后相关功能立即停止。</p>
 
 <h2>5. 数据存储与保留</h2>
-<p>所有数据（含访问记录、订阅源、跟踪页面快照与摘要）保存在浏览器扩展的本地存储中。数据保留多久完全由你决定，随时可以在扩展内删除单条记录、清空全部数据，或直接卸载扩展——卸载后本地数据随之清除。</p>
+<p>所有数据（含访问记录、订阅源、跟踪页面快照与摘要、平台内容页元信息、站内搜索关键词、热榜快照）保存在浏览器扩展的本地存储中。数据保留多久完全由你决定，随时可以在扩展内删除单条记录、清空全部数据，或直接卸载扩展——卸载后本地数据随之清除。</p>
+<p>扩展自身的保留规则：90 天未再出现的平台内容页记录自动删除；热榜快照最多保存 30 分钟即被覆盖；备份导入的文件只在你主动点击「备份数据」时生成。</p>
 
 <h2>6. 数据共享</h2>
 <p>不共享。WebMemory 不向开发者、广告商、数据分析服务或任何第三方传输、出售或披露你的数据。扩展不包含任何追踪代码、广告代码或远程统计上报。</p>
@@ -85,11 +106,14 @@
 
 <div class="en">
 <h1>Privacy Policy (English)</h1>
-<p class="sub">Last updated: January 1, 2027</p>
+<p class="sub">Last updated: January 2, 2027</p>
 <p>WebMemory is a <strong>local-first</strong> browser extension. All browsing records, topic clusters, insights, feed and page-tracking summaries, and settings are stored solely in your own browser storage (IndexedDB) and are <strong>never uploaded to any server or shared with any third party</strong>. There is no backend service, no external AI API call, and no account registration.</p>
-<p><strong>Data accessed:</strong> browsing history (URL, title, visit time/count), tab URLs and tab-switch events, user idle state, extension settings, and — <strong>only after you explicitly enable and grant site access</strong> — feed items and page text snapshots used to build local change summaries. Keyboard input, form data, credentials, cookies and personal identity information are never collected. By default the extension does not read page body content.</p>
+<p><strong>Data accessed:</strong> browsing history (URL, title, visit time/count), tab URLs and tab-switch events, user idle state, extension settings; — <strong>only after you explicitly enable and grant site access</strong> — feed items and page text snapshots used to build local change summaries; public Open Graph metadata (title, ≤120-character description, cover image URL, site name) of a platform content page <strong>you personally opened</strong> (Douyin, Xiaohongshu, Zhihu, Bilibili, Weibo); in-platform search keywords parsed locally from platform search pages you visited; and public trending snapshots (topic titles, links, ranks — no heat values). Keyboard input, form data, credentials, cookies and personal identity information are never collected. By default the extension does not read page body content.</p>
+<p><strong>Passive platform capture:</strong> when you personally open a Douyin / Xiaohongshu / Zhihu / Bilibili / Weibo content page, the extension may request that same URL once to read its public Open Graph metadata. It never crawls, paginates or bulk-fetches platform content; it sends <strong>no cookies and no login state</strong>; it does not parse or store page body text, video URLs, or image files (only the cover image URL is stored); the same URL is fetched at most once per 30 days, with at least 1.5 seconds between requests and at most 300 requests per day; records not seen for 90 days are deleted automatically.</p>
+<p><strong>In-platform search keywords</strong> are extracted locally from search page addresses (e.g. <code>douyin.com/search/…</code>) with <strong>no additional network request</strong>, and are used only to suggest topics to explore — never as interest tags for ranking content.</p>
+<p><strong>Trending snapshots</strong> contain only titles, links and ranks from public lists (Zhihu, Weibo, Douyin), kept no longer than 30 minutes and never including heat values, page bodies or images.</p>
 <p><strong>Permissions:</strong> <code>history</code> (read browsing history to build local records), <code>tabs</code> (track active tab and dwell time), <code>idle</code> (pause dwell timing while idle), <code>storage</code> (save settings locally), <code>alarms</code> (scheduled local aggregation and feed refresh), <code>downloads</code> (save a backup file only when you click "Back up"), <code>notifications</code> (notify you locally when a page you track changes or a right-click tracking status updates), <code>contextMenus</code> (add a single "Track this page" entry to the page context menu).</p>
-<p><strong>Optional host permissions</strong> (<code>http://*/*</code>, <code>https://*/*</code>) are declared as optional and are inactive by default. Only after you enable subscription discovery or page tracking and approve the browser prompt does the extension request RSS/Atom feeds, page snapshots, or public search result pages <strong>directly from your browser</strong>. Requests never pass through the developer or any intermediary server; fetched content and summaries stay in local storage and are never uploaded or used for advertising. You can revoke the permission at any time in the browser's extension settings. Frequently visited platform cards are generated locally from your saved history without fetching platform pages; clicking a keyword only opens the platform's own search page in a new tab, and public search is requested only when you explicitly click the supplement button after granting permission.</p>
+<p><strong>Optional host permissions</strong> (<code>http://*/*</code>, <code>https://*/*</code>) are declared as optional and are inactive by default. Only after you enable subscription discovery or page tracking and approve the browser prompt does the extension request RSS/Atom feeds, page snapshots, or public search result pages <strong>directly from your browser</strong>. Requests never pass through the developer or any intermediary server; fetched content and summaries stay in local storage and are never uploaded or used for advertising. You can revoke the permission at any time in the browser's extension settings. Frequently visited platform cards are generated locally from your saved history; clicking a keyword only opens the platform's own search page in a new tab, and public search is requested only when you explicitly click the supplement button after granting permission.</p>
 <p><strong>Storage &amp; retention:</strong> data stays on your device; you can delete records, clear all data, or uninstall the extension at any time, which removes the local data.</p>
 <p><strong>Sharing:</strong> none. No transmission, sale or disclosure to the developer or any third party; no tracking, advertising or remote analytics code.</p>
 <p><strong>Remote code:</strong> none. All scripts and assets ship within the package; site access is used to read page data only, never to inject or execute remote scripts.</p>
