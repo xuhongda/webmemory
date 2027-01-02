@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { Trash2, FilterX, ChevronLeft, ChevronRight, Download, List, Layers, RefreshCw } from 'lucide-vue-next';
+import { Trash2, FilterX, ChevronLeft, ChevronRight, Download, List, Layers, RefreshCw, Search } from 'lucide-vue-next';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import type { HistoryRecord, TopicBundle } from '../types';
 import { historyService } from '../services/historyService';
@@ -252,7 +252,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5">
+  <div class="history-shell space-y-5">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
         <h1 class="page-title">{{ t('hist.title') }}</h1>
@@ -265,12 +265,11 @@ onUnmounted(() => {
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-xs" role="tablist" :aria-label="t('hist.viewModeAria')">
+      <div class="history-tabs" role="tablist" :aria-label="t('hist.viewModeAria')">
         <button
           role="tab"
           :aria-selected="viewMode === 'timeline'"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition"
-          :class="viewMode === 'timeline' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'"
+          class="history-tab"
           @click="switchViewMode('timeline')"
         >
           <List class="h-4 w-4" />{{ t('hist.timelineTab') }}
@@ -278,8 +277,7 @@ onUnmounted(() => {
         <button
           role="tab"
           :aria-selected="viewMode === 'topic'"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition"
-          :class="viewMode === 'topic' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'"
+          class="history-tab"
           @click="switchViewMode('topic')"
         >
           <Layers class="h-4 w-4" />{{ t('hist.topicTab') }}
@@ -289,18 +287,19 @@ onUnmounted(() => {
     </div>
 
     <div v-if="viewMode === 'topic'" class="space-y-4">
-      <div class="card flex flex-wrap items-end gap-3 p-4">
-        <label class="flex min-w-56 flex-1 flex-col gap-1.5 text-xs font-medium text-slate-600">
-          {{ t('hist.topicFilterLabel') }}
-          <input v-model="topicKeyword" class="input" :placeholder="t('hist.topicFilterPlaceholder')" :aria-label="t('hist.topicFilterAria')" />
-        </label>
-        <button class="btn-secondary" :disabled="topicRebuilding" @click="rebuildTopics">
-          <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': topicRebuilding }" />
+      <div class="card history-topic-filters">
+        <div class="history-field topic-search-field">
+          <span class="sr-only">{{ t('hist.topicFilterLabel') }}</span>
+          <Search class="topic-search-icon h-4 w-4" aria-hidden="true" />
+          <input v-model="topicKeyword" class="input pill-input" :placeholder="t('hist.topicFilterPlaceholder')" :aria-label="t('hist.topicFilterAria')" data-action="topic-search" />
+        </div>
+        <button class="btn-subtle" :disabled="topicRebuilding" data-action="rebuild-topics" @click="rebuildTopics">
+          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': topicRebuilding }" />
           {{ topicRebuilding ? t('hist.analyzing') : t('hist.reanalyzeTopics') }}
         </button>
       </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-blue-50/60 px-4 py-3 text-xs text-slate-600">
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F2F4F7]/60 px-4 py-3 text-xs text-slate-600">
         <span>{{ t('hist.summaryTopics', { topics: topicSummary.topicCount, pages: topicSummary.uniquePages }) }}</span>
         <span>{{ t('hist.summaryHint') }}</span>
       </div>
@@ -313,76 +312,92 @@ onUnmounted(() => {
     </div>
 
     <template v-else>
-    <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-      <div class="card p-3.5">
-        <div class="text-xs text-slate-500">{{ t('hist.statRecords') }}</div>
-        <div class="mt-1 text-xl font-bold text-slate-900">{{ historyStats.totalRecords.toLocaleString() }}</div>
+    <dl class="history-stats" data-history-stats>
+      <div class="stat-cell">
+        <dt>{{ t('hist.statRecords') }}</dt>
+        <dd>{{ historyStats.totalRecords.toLocaleString() }}</dd>
       </div>
-      <div class="card p-3.5">
-        <div class="text-xs text-slate-500">{{ t('hist.statVisits') }}</div>
-        <div class="mt-1 text-xl font-bold text-slate-900">{{ historyStats.totalVisits.toLocaleString() }}</div>
+      <div class="stat-cell">
+        <dt>{{ t('hist.statVisits') }}</dt>
+        <dd>{{ historyStats.totalVisits.toLocaleString() }}</dd>
       </div>
-      <div class="card p-3.5">
-        <div class="text-xs text-slate-500">{{ t('hist.statToday') }}</div>
-        <div class="mt-1 text-xl font-bold text-slate-900">{{ historyStats.todayRecords.toLocaleString() }}</div>
+      <div class="stat-cell">
+        <dt>{{ t('hist.statToday') }}</dt>
+        <dd>{{ historyStats.todayRecords.toLocaleString() }}</dd>
       </div>
-      <div class="card p-3.5">
-        <div class="text-xs text-slate-500">{{ t('hist.statDomains') }}</div>
-        <div class="mt-1 text-xl font-bold text-slate-900">{{ historyStats.domainCount.toLocaleString() }}</div>
+      <div class="stat-cell">
+        <dt>{{ t('hist.statDomains') }}</dt>
+        <dd>{{ historyStats.domainCount.toLocaleString() }}</dd>
       </div>
-    </div>
+    </dl>
 
-    <div class="card p-4">
-      <div class="flex flex-wrap items-end gap-3">
-        <label class="flex min-w-40 flex-1 flex-col gap-1.5 text-xs font-medium text-slate-600">
-          {{ t('hist.domainFilter') }}
-          <select v-model="domainFilter" class="input">
+    <div class="card history-filters" data-history-filters>
+      <div class="history-filter-row">
+        <div class="history-field">
+          <span class="sr-only">{{ t('hist.domainFilter') }}</span>
+          <select
+            v-model="domainFilter"
+            class="input pill-select"
+            :aria-label="t('hist.domainFilter')"
+            data-action="history-domain-filter"
+          >
             <option value="">{{ t('hist.allDomains', { n: domains.length }) }}</option>
             <option v-for="domain in domains" :key="domain" :value="domain">{{ domain }}</option>
           </select>
-        </label>
-        <label class="flex flex-col gap-1.5 text-xs font-medium text-slate-600">
-          {{ t('hist.sortLabel') }}
-          <select v-model="sortBy" class="input">
+        </div>
+        <div class="history-field history-sort-field">
+          <span class="sr-only">{{ t('hist.sortLabel') }}</span>
+          <select
+            v-model="sortBy"
+            class="input pill-select"
+            :aria-label="t('hist.sortLabel')"
+            data-action="history-sort"
+          >
             <option value="lastVisitTime">{{ t('hist.sortLastVisit') }}</option>
             <option value="visitCount">{{ t('hist.sortVisitCount') }}</option>
           </select>
-        </label>
-        <button class="btn-secondary" :disabled="!canResetFilters" @click="resetFilters">
-          <FilterX class="h-4 w-4" />
+        </div>
+        <button class="btn-subtle filter-reset" :disabled="!canResetFilters" data-action="reset-history-filters" @click="resetFilters">
+          <FilterX class="h-3.5 w-3.5" />
           {{ t('hist.reset') }}
         </button>
       </div>
 
-      <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
-        <div class="flex flex-wrap items-center gap-3">
-          <label class="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
-            <input type="checkbox" class="h-4 w-4 rounded border-slate-300 accent-blue-600" :checked="allPageSelected" :disabled="records.length === 0" @change="toggleAllPage" />
-            {{ t('hist.selectAllPage') }}
-          </label>
-          <span v-if="selectedIds.length > 0" class="text-xs text-blue-600">{{ t('hist.selectedCount', { n: selectedIds.length }) }}</span>
-          <span v-else class="text-xs text-slate-400">{{ t('hist.totalMatching', { n: total }) }}</span>
-        </div>
-        <div class="flex items-center gap-2">
+      <div class="history-selection-bar" :class="{ 'is-active': selectedIds.length > 0 }">
+        <label class="history-select-all">
+          <input type="checkbox" class="h-4 w-4 rounded border-slate-300 accent-[#3568D4]" :checked="allPageSelected" :disabled="records.length === 0" @change="toggleAllPage" />
+          <span>{{ t('hist.selectAllPage') }}</span>
+        </label>
+        <span v-if="selectedIds.length > 0" class="history-selected-count">{{ t('hist.selectedCount', { n: selectedIds.length }) }}</span>
+        <span v-else class="history-total-count">{{ t('hist.totalMatching', { n: total }) }}</span>
+
+        <div v-if="selectedIds.length > 0 || hasActiveFilters" class="history-bulk-actions">
           <button
-            class="btn-danger-ghost"
-            :disabled="!hasActiveFilters || total === 0"
-            :title="hasActiveFilters ? undefined : t('hist.deleteMatchingHint')"
+            v-if="hasActiveFilters"
+            class="btn-danger-text"
+            :disabled="total === 0"
+            :title="t('hist.deleteMatchingHint')"
+            data-action="delete-matching-history"
             @click="deleteMatchingOpen = true"
           >
-            <Trash2 class="h-4 w-4" />
+            <Trash2 class="h-3.5 w-3.5" />
             {{ t('hist.deleteMatching', { n: total }) }}
           </button>
-          <button class="btn-danger-ghost" :disabled="selectedIds.length === 0" @click="confirmBatchOpen = true">
-            <Trash2 class="h-4 w-4" />
-            {{ t('hist.batchDelete') }}{{ selectedIds.length ? ` (${selectedIds.length})` : '' }}
+          <button
+            v-if="selectedIds.length > 0"
+            class="btn-danger-text"
+            data-action="delete-selected-history"
+            @click="confirmBatchOpen = true"
+          >
+            <Trash2 class="h-3.5 w-3.5" />
+            {{ t('hist.batchDelete') }} ({{ selectedIds.length }})
           </button>
         </div>
       </div>
     </div>
 
     <div class="card overflow-hidden">
-      <div v-if="error" class="bg-red-50 px-5 py-3 text-sm text-red-700">
+      <div v-if="error" class="bg-[#F2F4F7] px-5 py-3 text-sm text-red-700">
         {{ t('hist.loadFailed', { msg: error }) }}
         <button class="ml-2 font-medium underline" @click="load">{{ t('common.retry') }}</button>
       </div>
@@ -395,7 +410,7 @@ onUnmounted(() => {
         @toggle-group="toggleGroup"
         @delete="singleDeleteTarget = $event"
       />
-      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-white px-5 py-3 text-sm text-slate-600">
+      <div class="history-pagination flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-white px-5 py-3 text-sm text-slate-600">
         <div class="flex items-center gap-2 text-xs text-slate-500">
           {{ t('common.perPage') }}
           <select v-model.number="pageSize" class="rounded-lg border border-slate-200 bg-white px-2 py-1" :aria-label="t('common.perPage')">

@@ -225,7 +225,7 @@ onUnmounted(() => {
         <button class="btn-secondary" @click="resetFilters"><FilterX class="h-4 w-4" />{{ t('search.clearFilters') }}</button>
       </div>
       <div v-if="indexing" class="h-1.5 overflow-hidden rounded-full bg-slate-100">
-        <div class="h-full rounded-full bg-blue-500 transition-all" :style="{ width: `${Math.max(8, indexProgress)}%` }" />
+        <div class="h-full rounded-full bg-[#F2F4F7]0 transition-all" :style="{ width: `${Math.max(8, indexProgress)}%` }" />
       </div>
     </div>
 
@@ -234,7 +234,7 @@ onUnmounted(() => {
         <span>{{ t('search.foundCount', { n: total }) }}</span>
         <span class="flex items-center gap-1"><Clock class="h-3.5 w-3.5" />{{ t('search.elapsed', { ms: elapsedMs.toFixed(1) }) }}</span>
       </div>
-      <div v-if="error" class="bg-red-50 px-5 py-3 text-sm text-red-700">{{ error }} <button class="ml-2 underline" @click="runSearch">{{ t('common.retry') }}</button></div>
+      <div v-if="error" class="bg-[#F2F4F7] px-5 py-3 text-sm text-red-700">{{ error }} <button class="ml-2 underline" @click="runSearch">{{ t('common.retry') }}</button></div>
       <HistoryList
         :records="results"
         :highlight-query="appliedKeyword"

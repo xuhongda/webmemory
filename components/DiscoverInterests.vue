@@ -143,11 +143,11 @@ defineExpose({ reload: load });
   >
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0 flex-1">
-        <h2 class="flex items-center gap-1.5 text-[13px] font-semibold text-[#1E293B]">
-          <Compass class="h-3.5 w-3.5 shrink-0 text-[#3B6EC9]" :stroke-width="1.8" />
+        <h2 class="flex items-center gap-1.5 text-[13px] font-semibold text-[#202733]">
+          <Compass class="h-3.5 w-3.5 shrink-0 text-[#3568D4]" :stroke-width="1.8" />
           {{ t('prefs.interestsTitle') }}
         </h2>
-        <p class="mt-1 text-[12px] leading-[1.6] text-[#94A3B8]">{{ t('prefs.interestsNote') }}</p>
+        <p class="mt-1 text-[12px] leading-[1.6] text-[#8A94A6]">{{ t('prefs.interestsNote') }}</p>
       </div>
       <form class="flex shrink-0 items-center gap-2" @submit.prevent="addCustomInterest">
         <input
@@ -163,7 +163,7 @@ defineExpose({ reload: load });
       </form>
     </div>
 
-    <div v-if="loading && !prefs" class="mt-2 h-6 animate-pulse rounded-full bg-[#F4F7FB]" aria-hidden="true"></div>
+    <div v-if="loading && !prefs" class="mt-2 h-6 animate-pulse rounded-full bg-[#F7F8FA]" aria-hidden="true"></div>
 
     <div v-else-if="prefs" class="mt-2.5 flex flex-wrap items-center gap-1.5">
       <template v-if="interestTopics.length">
@@ -171,7 +171,7 @@ defineExpose({ reload: load });
           v-for="topic in interestTopics"
           :key="topic.key"
           class="inline-flex max-w-full items-center gap-1 rounded-full py-1 pl-2.5 pr-1 text-[12px]"
-          :class="topic.blocked ? 'bg-[#F8FAFC] text-[#94A3B8]' : 'bg-[#F1F5FB] text-[#475569]'"
+          :class="topic.blocked ? 'bg-[#F8FAFC] text-[#8A94A6]' : 'bg-[#F7F8FA] text-[#5B6573]'"
           :data-interest-topic="topic.key"
           :title="topic.keywords.join(' · ')"
         >
@@ -179,26 +179,26 @@ defineExpose({ reload: load });
           <button
             type="button"
             class="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-white"
-            :class="topic.blocked ? 'text-[#3B6EC9]' : 'text-[#94A3B8] hover:text-[#1E293B]'"
+            :class="topic.blocked ? 'text-[#3568D4]' : 'text-[#8A94A6] hover:text-[#202733]'"
             :disabled="busyKey === `topic-${topic.key}`"
             :aria-label="topic.blocked ? `${t('prefs.restoreRec')} ${topic.title}` : `${t('prefs.lessRec')} ${topic.title}`"
             data-action="toggle-topic-block"
             @click="toggleBlocked(topic)"
           >{{ topic.blocked ? t('prefs.restoreRec') : t('prefs.lessRec') }}</button>
         </span>
-        <span v-if="hiddenTopicCount > 0" class="text-[11.5px] text-[#94A3B8]">{{ t('prefs.moreTopics', { n: hiddenTopicCount }) }}</span>
+        <span v-if="hiddenTopicCount > 0" class="text-[11.5px] text-[#8A94A6]">{{ t('prefs.moreTopics', { n: hiddenTopicCount }) }}</span>
       </template>
 
       <span
         v-for="item in prefs.customInterests"
         :key="item"
-        class="inline-flex max-w-full items-center gap-1 rounded-full bg-[#EBF3FE] py-1 pl-2.5 pr-1 text-[12px] text-[#2F5CB0]"
+        class="inline-flex max-w-full items-center gap-1 rounded-full bg-[#F2F4F7] py-1 pl-2.5 pr-1 text-[12px] text-[#2856B8]"
         data-custom-interest
       >
         <span class="max-w-[160px] truncate">{{ item }}</span>
         <button
           type="button"
-          class="shrink-0 rounded-full p-0.5 text-[#6E8FC4] transition-colors hover:bg-white hover:text-[#2F5CB0]"
+          class="shrink-0 rounded-full p-0.5 text-[#6E8FC4] transition-colors hover:bg-white hover:text-[#2856B8]"
           :aria-label="t('prefs.removeInterestAria', { item })"
           @click="removeCustomInterest(item)"
         >
@@ -206,7 +206,7 @@ defineExpose({ reload: load });
         </button>
       </span>
 
-      <span v-if="isEmpty" class="text-[12px] text-[#94A3B8]">{{ t('prefs.noInterests') }}</span>
+      <span v-if="isEmpty" class="text-[12px] text-[#8A94A6]">{{ t('prefs.noInterests') }}</span>
     </div>
   </section>
 </template>

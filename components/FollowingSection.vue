@@ -8,7 +8,6 @@ import {
   CheckCheck,
   Clock,
   AlertCircle,
-  ChevronRight,
   Sparkles,
 } from 'lucide-vue-next';
 import type { FollowingAddResult, FollowingItem, FollowingOverview, PageUpdateRecord } from '../types';
@@ -337,17 +336,17 @@ function formatRelative(ts: number): string {
 }
 
 function statusPillClass(status: FollowingItem['status']): string {
-  if (status === 'updated') return 'text-[#B7864E]';
-  if (status === 'ok') return 'text-[#56846B]';
-  if (status === 'error') return 'text-[#B65C55]';
-  if (status === 'pending') return 'text-[#475569]';
-  return 'text-[#64748B]';
+  if (status === 'updated') return 'text-[#B46A18]';
+  if (status === 'ok') return 'text-[#16835F]';
+  if (status === 'error') return 'text-[#C0524B]';
+  if (status === 'pending') return 'text-[#5B6573]';
+  return 'text-[#5B6573]';
 }
 
 function statusDotClass(status: FollowingItem['status']): string {
   if (status === 'updated') return 'bg-amber-500';
   if (status === 'ok') return 'bg-emerald-500';
-  if (status === 'error') return 'bg-red-500';
+  if (status === 'error') return 'bg-[#C0524B]';
   return 'bg-slate-300';
 }
 
@@ -362,7 +361,7 @@ defineExpose({ reload: load });
     <p class="text-xs leading-relaxed text-slate-500">{{ t('follow.intro') }}</p>
 
     <div class="space-y-5">
-      <form class="rounded-[12px] border border-[#E8EEF5] bg-white p-5" @submit.prevent="addFollow">
+      <form class="follow-add-form" @submit.prevent="addFollow">
         <div class="flex flex-wrap items-center gap-2.5">
           <input
             v-model="newUrl"
@@ -378,22 +377,22 @@ defineExpose({ reload: load });
         <div class="mt-3 space-y-1.5">
           <button
             type="button"
-            class="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#2F5CB0] transition-colors hover:text-[#1E293B]"
+            class="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#2856B8] transition-colors hover:text-[#202733]"
             :aria-expanded="showSources"
             data-action="toggle-source-market"
             @click="toggleSources"
           >
             <Sparkles class="h-3.5 w-3.5" :stroke-width="1.8" />{{ showSources ? t('follow.marketHide') : t('follow.marketShow') }}
           </button>
-          <p class="text-[12px] leading-relaxed text-[#64748B]">
+          <p class="text-[12px] leading-relaxed text-[#5B6573]">
             {{ t('follow.autoHint', { interval: defaultIntervalLabel }) }}
           </p>
         </div>
       </form>
 
-      <section v-if="showSources" class="rounded-[12px] border border-[#E8EEF5] bg-white p-4" data-source-market>
-        <p class="text-[12px] leading-relaxed text-[#64748B]">{{ t('follow.marketIntro') }}</p>
-        <ul v-if="candidateSources.length" class="mt-2 divide-y divide-[#E8EEF5]">
+      <section v-if="showSources" class="rounded-[12px] border border-[#E6EAF1] bg-white p-4" data-source-market>
+        <p class="text-[12px] leading-relaxed text-[#5B6573]">{{ t('follow.marketIntro') }}</p>
+        <ul v-if="candidateSources.length" class="mt-2 divide-y divide-[#E6EAF1]">
           <li
             v-for="entry in candidateSources"
             :key="entry.source.url"
@@ -401,10 +400,10 @@ defineExpose({ reload: load });
             data-source-candidate
           >
             <div class="min-w-0 flex-1">
-              <div class="truncate text-[13px] font-medium text-[#1E293B]">{{ entry.source.title }}</div>
-              <div class="truncate text-[11.5px] text-[#64748B]">{{ hostOf(entry.source.url) }}</div>
+              <div class="truncate text-[13px] font-medium text-[#202733]">{{ entry.source.title }}</div>
+              <div class="truncate text-[11.5px] text-[#5B6573]">{{ hostOf(entry.source.url) }}</div>
             </div>
-            <span v-if="entry.subscribed" class="shrink-0 text-[12px] text-[#94A3B8]">{{ t('follow.marketAdded') }}</span>
+            <span v-if="entry.subscribed" class="shrink-0 text-[12px] text-[#8A94A6]">{{ t('follow.marketAdded') }}</span>
             <button
               v-else
               type="button"
@@ -415,17 +414,17 @@ defineExpose({ reload: load });
             >{{ addingSourceUrl === entry.source.url ? t('follow.adding') : t('follow.marketAdd') }}</button>
           </li>
         </ul>
-        <p v-else class="mt-2 text-[12px] leading-relaxed text-[#64748B]">{{ t('follow.marketEmpty') }}</p>
+        <p v-else class="mt-2 text-[12px] leading-relaxed text-[#5B6573]">{{ t('follow.marketEmpty') }}</p>
       </section>
 
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="text-[13px] text-[#475569]">
+        <div class="text-[13px] text-[#5B6573]">
           {{ t('follow.followingCount', { n: overview?.items.length ?? 0 }) }}
         </div>
         <div v-if="overview?.items.length || overview?.unreadCount" class="flex flex-wrap gap-2">
           <button
             v-if="overview?.items.length"
-            class="btn-secondary"
+            class="btn-subtle"
             :disabled="checkingAll"
             data-action="check-tracked-due"
             @click="checkAllDue"
@@ -433,7 +432,7 @@ defineExpose({ reload: load });
             <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': checkingAll }" />
             {{ checkingAll ? t('follow.checking') : t('follow.checkDue') }}
           </button>
-          <button v-if="overview?.unreadCount" class="btn-secondary" data-action="mark-all-updates-read" @click="markAllRead">
+          <button v-if="overview?.unreadCount" class="btn-subtle" data-action="mark-all-updates-read" @click="markAllRead">
             <CheckCheck class="h-3.5 w-3.5" />{{ t('follow.markAllRead') }}
           </button>
         </div>
@@ -443,11 +442,11 @@ defineExpose({ reload: load });
         <div :class="hasRecentUpdates ? 'xl:col-span-3' : ''">
           <h2 class="mb-2.5 text-sm font-semibold text-slate-700">{{ t('follow.listTitle') }}</h2>
           <div v-if="loading && !overview" class="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">{{ t('follow.loadingList') }}</div>
-          <div v-else-if="overview?.items.length" class="border-b border-[#E8EEF5]">
+          <div v-else-if="overview?.items.length" class="border-b border-[#E6EAF1]">
             <div
               v-for="item in overview.items"
               :key="itemKey(item)"
-              class="border-t border-[#E8EEF5] py-4"
+              class="border-t border-[#E6EAF1] py-4"
               data-follow-item
               :data-follow-kind="item.kind"
               :data-tracked-page-row="item.kind === 'page' ? '' : undefined"
@@ -455,8 +454,8 @@ defineExpose({ reload: load });
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-2 text-[12px]">
-                    <span class="font-normal text-[#475569]">{{ sourceLabel(item) }}</span>
-                    <span class="text-[#64748B]">· {{ item.domain }}</span>
+                    <span class="font-normal text-[#5B6573]">{{ sourceLabel(item) }}</span>
+                    <span class="text-[#5B6573]">· {{ item.domain }}</span>
                   </div>
                   <button
                     class="mt-1.5 block max-w-full truncate text-left text-sm font-semibold text-slate-800 hover:text-blue-600"
@@ -494,7 +493,7 @@ defineExpose({ reload: load });
                       <select
                         :value="scheduleValue(item)"
                         :title="scheduleTitle(item)"
-                        class="max-w-[112px] rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] text-slate-600"
+                        class="pill-select follow-interval max-w-[112px]"
                         :aria-label="t('follow.intervalAria', { title: item.title })"
                         @change="changeSchedule(item, $event)"
                       >
@@ -525,19 +524,19 @@ defineExpose({ reload: load });
                   >
                     <span class="h-1.5 w-1.5 rounded-full" :class="statusDotClass(item.status)" />
                     <span v-if="item.status !== 'ok'">{{ statusText(item) }}</span>
-                    <span v-if="item.unreadUpdates > 0" class="font-medium text-[#3B6EC9]">({{ item.unreadUpdates }})</span>
+                    <span v-if="item.unreadUpdates > 0" class="font-medium text-[#3568D4]">({{ item.unreadUpdates }})</span>
                   </span>
-                  <div class="flex items-center gap-1">
+                  <div class="follow-row-actions flex items-center gap-1">
                     <button
                       v-if="item.kind === 'page'"
-                      class="btn-secondary !h-8 !px-2.5 !text-[12px]"
+                      class="btn-subtle follow-check-button !h-8 !px-2.5 !text-[12px]"
                       :disabled="checkingIds.includes(item.id)"
                       :aria-label="t('follow.checkNowAria', { title: item.title })"
                       data-action="check-follow-page"
                       @click="checkOne(item)"
                     >{{ checkingIds.includes(item.id) ? t('follow.checkingBtn') : t('follow.checkBtn') }}</button>
                     <button
-                      class="btn-icon !h-8 !w-8 hover:!text-[#B65C55]"
+                      class="btn-icon !h-8 !w-8 hover:!text-[#C0524B]"
                       :disabled="busyKeys.includes(itemKey(item))"
                       :aria-label="t('follow.removeAria', { title: item.title })"
                       data-action="remove-follow"
@@ -557,19 +556,19 @@ defineExpose({ reload: load });
 
         <aside v-if="hasRecentUpdates" class="xl:col-span-2">
           <h2 class="mb-2.5 text-sm font-semibold text-slate-700">{{ t('follow.recentTitle') }}</h2>
-          <div class="max-h-[480px] overflow-y-auto border-b border-[#E8EEF5]">
+          <div class="max-h-[480px] overflow-y-auto border-b border-[#E6EAF1]">
             <div
               v-for="update in overview?.updates ?? []"
               :key="update.id"
-              class="border-t border-[#E8EEF5] py-3.5"
+              class="border-t border-[#E6EAF1] py-3.5"
               data-page-update-item
             >
               <div class="flex items-center justify-between gap-2 text-[12px]">
-                <span :class="update.read ? 'text-[#64748B]' : 'text-[#3B6EC9]'">
+                <span :class="update.read ? 'text-[#5B6573]' : 'text-[#3568D4]'">
                   {{ update.read ? t('follow.read') : t('follow.newUpdate') }} · {{ formatRelative(update.changedAt) }}
                 </span>
                 <div class="flex items-center gap-3">
-                  <span class="text-[12px] text-[#64748B]">{{ update.important === false ? t('follow.normalUpdate') : t('follow.importantUpdate') }}</span>
+                  <span class="text-[12px] text-[#5B6573]">{{ update.important === false ? t('follow.normalUpdate') : t('follow.importantUpdate') }}</span>
                   <button v-if="!update.read" class="text-slate-400 hover:text-blue-600" data-action="mark-update-read" @click="markOneRead(update)">{{ t('follow.markRead') }}</button>
                   <ShareUrlButton
                     :url="update.url"
@@ -590,11 +589,6 @@ defineExpose({ reload: load });
                 @click="selectedUpdate = update"
               >{{ update.title }}</button>
               <p class="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-600">{{ update.summary }}</p>
-              <button
-                class="btn-soft mt-2 !h-7 !px-2.5 !text-[12px]"
-                :aria-label="t('follow.viewDiffAria', { title: update.title })"
-                @click="selectedUpdate = update"
-              >{{ t('follow.viewDiff') }}<ChevronRight class="h-3 w-3" /></button>
             </div>
           </div>
         </aside>

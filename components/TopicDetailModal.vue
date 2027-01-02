@@ -132,7 +132,7 @@ async function removeGrouping() {
                   v-for="option in statusOptions"
                   :key="option.value"
                   class="rounded-full border px-3 py-1 text-xs transition-colors"
-                  :class="bundle.topic.status === option.value ? 'border-[#3B6EC9] bg-[#EBF3FE] font-medium text-[#3B6EC9]' : 'border-slate-200 text-slate-600 hover:border-slate-300'"
+                  :class="bundle.topic.status === option.value ? 'border-[#3568D4] bg-[#F2F4F7] font-medium text-[#3568D4]' : 'border-slate-200 text-slate-600 hover:border-slate-300'"
                   :disabled="statusSaving !== null"
                   @click="setStatus(option.value)"
                 >{{ t(option.labelKey) }}</button>
@@ -158,7 +158,7 @@ async function removeGrouping() {
             <div v-if="bundle.topic.topQueries?.length" class="mt-3 space-y-1">
               <div class="text-xs font-medium text-slate-500">{{ t('topicModal.topQueries') }}</div>
               <div class="flex flex-wrap gap-1.5">
-                <span v-for="q in bundle.topic.topQueries" :key="q.query" class="rounded-md bg-blue-50 px-2 py-1 text-xs text-blue-700">{{ t('topicModal.queryTimes', { q: q.query, n: q.count }) }}</span>
+                <span v-for="q in bundle.topic.topQueries" :key="q.query" class="rounded-md bg-[#F2F4F7] px-2 py-1 text-xs text-blue-700">{{ t('topicModal.queryTimes', { q: q.query, n: q.count }) }}</span>
               </div>
             </div>
             <p class="mt-3 text-[11px] leading-relaxed text-slate-400">
@@ -194,7 +194,7 @@ async function removeGrouping() {
                   </button>
                   <button
                     class="rounded-lg p-1.5 transition"
-                    :class="feedbackMap[page.url] === 'down' ? 'bg-red-50 text-red-600' : 'text-slate-400 hover:bg-slate-100'"
+                    :class="feedbackMap[page.url] === 'down' ? 'bg-[#F2F4F7] text-red-600' : 'text-slate-400 hover:bg-slate-100'"
                     :title="t('topicModal.lessRec')"
                     :aria-label="`${t('topicModal.lessRec')} ${page.title}`"
                     @click="vote(page.url, 'down')"
@@ -211,7 +211,7 @@ async function removeGrouping() {
                     variant="sm"
                     class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                   />
-                  <button class="rounded-lg p-1.5 text-slate-400 hover:bg-blue-50 hover:text-blue-600" :aria-label="`${t('historyList.openAria')} ${page.title}`" @click="openOriginalUrl(page.url)">
+                  <button class="rounded-lg p-1.5 text-slate-400 hover:bg-[#F2F4F7] hover:text-blue-600" :aria-label="`${t('historyList.openAria')} ${page.title}`" @click="openOriginalUrl(page.url)">
                     <ExternalLink class="h-3.5 w-3.5" />
                   </button>
                 </div>

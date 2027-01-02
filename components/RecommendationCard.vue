@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { Bell, ExternalLink, Star, ThumbsDown, ThumbsUp } from 'lucide-vue-next';
 import type { DiscoverDisplayItem } from '../types';
 import { t } from '../i18n';
+import { toneFor } from '../utils/tone';
 import ShareUrlButton from './ShareUrlButton.vue';
 
 const props = defineProps<{
@@ -32,17 +33,17 @@ const emit = defineEmits<{
 
 <template>
   <article
-    class="group mb-3.5 break-inside-avoid rounded-[18px] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-900/[0.04] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_36px_rgba(15,23,42,0.10)] hover:ring-slate-900/[0.07]"
+    class="group mb-3.5 break-inside-avoid rounded-[18px] bg-white p-4 shadow-[0_1px_2px_rgba(24,33,48,0.04)] ring-1 ring-slate-900/[0.04] transition-[border-color,box-shadow] duration-200 hover:shadow-[0_10px_28px_-20px_rgba(24,33,48,0.24)] hover:ring-slate-900/[0.08]"
     data-recommendation-card
     :data-source-type="item.sourceType"
     :data-content-category="item.category"
   >
     <div class="flex items-center gap-2">
-      <span class="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#EEF4FC] text-[10.5px] font-bold uppercase text-[#2F5CB0]">
+      <span class="source-avatar flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#F2F4F7] text-[10.5px] font-bold uppercase" :data-tone="toneFor(item.sourceDomain || item.sourceTitle || 'W')">
         {{ (item.sourceDomain || item.sourceTitle || 'W').slice(0, 1) }}
       </span>
-      <span class="min-w-0 flex-1 truncate text-[12px] font-medium text-[#475569]">{{ item.sourceTitle || item.sourceDomain }}</span>
-      <span class="shrink-0 text-[11px] text-[#A3B1C2]">{{ timeLabel }}</span>
+      <span class="min-w-0 flex-1 truncate text-[12px] font-medium text-[#5B6573]">{{ item.sourceTitle || item.sourceDomain }}</span>
+      <span class="shrink-0 text-[11px] text-[#9AA4B4]">{{ timeLabel }}</span>
     </div>
 
     <img
@@ -58,13 +59,13 @@ const emit = defineEmits<{
     />
 
     <button
-      class="article-title mt-2.5 line-clamp-2 block w-full text-left !text-[16px] !font-semibold !leading-[1.45] !tracking-[-0.01em] text-[#0F172A] transition-colors duration-150 hover:text-[#3B6EC9]"
+      class="article-title mt-2.5 line-clamp-2 block w-full text-left !text-[16px] !font-semibold !leading-[1.45] !tracking-[-0.01em] text-[#0F172A] transition-colors duration-150 hover:text-[#3568D4]"
       :title="item.title"
       data-action="title-open"
       @click="emit('open')"
     >{{ item.title }}</button>
 
-    <p v-if="item.summary" class="mt-2 line-clamp-3 text-[13px] leading-[1.7] text-[#64748B]">{{ item.summary }}</p>
+    <p v-if="item.summary" class="mt-2 line-clamp-3 text-[13px] leading-[1.7] text-[#5B6573]">{{ item.summary }}</p>
 
     <p class="mt-2.5 line-clamp-2 text-[11.5px] leading-[1.6] text-[#9AA9BC]" data-natural-reason>
       {{ item.reasons[0] ?? t('discover.reasonFallback') }}
@@ -75,8 +76,8 @@ const emit = defineEmits<{
         <template v-if="item.original">
           <button
             type="button"
-            class="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#B0BECF] transition-colors hover:bg-[#F3F6FB] hover:text-[#475569]"
-            :class="item.original.feedback === 'up' ? '!bg-[#EBF3FE] !text-[#2F5CB0]' : ''"
+            class="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#A8B2C1] transition-colors hover:bg-[#F7F8FA] hover:text-[#5B6573]"
+            :class="item.original.feedback === 'up' ? '!bg-[#F2F4F7] !text-[#2856B8]' : ''"
             :title="t('discover.voteUpTitle')"
             :aria-label="t('discover.voteUpAria', { title: item.title })"
             :aria-pressed="item.original.feedback === 'up'"
@@ -87,8 +88,8 @@ const emit = defineEmits<{
           </button>
           <button
             type="button"
-            class="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#B0BECF] transition-colors hover:bg-[#F3F6FB] hover:text-[#475569]"
-            :class="{ '!bg-[#EBF3FE] !text-[#2F5CB0]': item.original.feedback === 'down' }"
+            class="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#A8B2C1] transition-colors hover:bg-[#F7F8FA] hover:text-[#5B6573]"
+            :class="{ '!bg-[#F2F4F7] !text-[#2856B8]': item.original.feedback === 'down' }"
             :title="t('discover.voteDownTitle')"
             :aria-label="t('discover.voteDownAria', { title: item.title })"
             :aria-pressed="item.original.feedback === 'down'"
@@ -102,8 +103,8 @@ const emit = defineEmits<{
       <div class="flex shrink-0 items-center gap-0.5">
         <button
           type="button"
-          class="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#B0BECF] transition-colors hover:bg-[#F3F6FB] hover:text-[#475569] disabled:opacity-40"
-          :class="item.isFavorite ? '!bg-[#FFF6E5] !text-[#D9930D]' : ''"
+          class="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#A8B2C1] transition-colors hover:bg-[#F7F8FA] hover:text-[#5B6573] disabled:opacity-40"
+          :class="item.isFavorite ? '!bg-[#F2F4F7] !text-[#B46A18]' : ''"
           :disabled="favoriteBusy"
           :title="item.isFavorite ? t('discover.unfavorite') : t('discover.favorite')"
           :aria-label="item.isFavorite ? t('discover.unfavoriteAria', { title: item.title }) : t('discover.favoriteAria', { title: item.title })"
@@ -116,7 +117,7 @@ const emit = defineEmits<{
         </button>
         <button
           type="button"
-          class="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#B0BECF] transition-colors hover:bg-[#F3F6FB] hover:text-[#475569]"
+          class="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#A8B2C1] transition-colors hover:bg-[#F7F8FA] hover:text-[#5B6573]"
           :title="t('discover.trackTitle')"
           :aria-label="t('discover.trackAria', { title: item.title })"
           data-action="follow-recommendation"
@@ -128,11 +129,11 @@ const emit = defineEmits<{
           :url="item.url"
           :title="item.title"
           data-action="share-recommendation"
-          class="h-7 w-7 shrink-0 rounded-full text-[#B0BECF] transition-colors hover:bg-[#F3F6FB] hover:text-[#475569]"
+          class="h-7 w-7 shrink-0 rounded-full text-[#A8B2C1] transition-colors hover:bg-[#F7F8FA] hover:text-[#5B6573]"
         />
         <button
           type="button"
-          class="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#3B6EC9] transition-colors hover:bg-[#EBF3FE]"
+          class="recommendation-open inline-flex h-7 w-7 items-center justify-center rounded-full text-[#98A2B3] transition-colors hover:bg-[#F2F4F7] hover:text-[#3568D4]"
           :title="t('discover.read')"
           :aria-label="t('discover.readAria', { title: item.title })"
           data-action="read-recommendation"

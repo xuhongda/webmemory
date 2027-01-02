@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { ExternalLink, Trash2, Bell } from 'lucide-vue-next';
 import type { HistoryRecord } from '../types';
 import { formatDateTime, formatShortDateTime, getDateGroupLabel } from '../utils/date';
+import { toneFor } from '../utils/tone';
 import { openOriginalUrl } from '../app/state';
 import { trackPageInteractively } from '../utils/trackPage';
 import { t } from '../i18n';
@@ -66,7 +67,7 @@ function groupChecked(items: HistoryRecord[]): boolean {
   </div>
   <div v-else class="divide-y divide-slate-100">
     <section v-for="group in groups" :key="group.label || 'all'">
-      <div v-if="showGroupHeader" class="flex items-center justify-between border-t border-[#E8EEF5] bg-transparent px-4 py-2.5 text-[12px] font-medium text-[#475569] first:border-t-0 sm:px-5">
+      <div v-if="showGroupHeader" class="flex items-center justify-between border-t border-[#E6EAF1] bg-transparent px-4 py-2.5 text-[12px] font-medium text-[#5B6573] first:border-t-0 sm:px-5">
         <label class="flex cursor-pointer items-center gap-2.5">
           <input
             v-if="selectable"
@@ -84,47 +85,51 @@ function groupChecked(items: HistoryRecord[]): boolean {
       <article
         v-for="record in group.items"
         :key="record.id ?? record.url"
-        class="group flex cursor-pointer items-start gap-3 border-t border-[#E8EEF5] px-4 py-4 transition-colors duration-120 hover:bg-[#F3F6FB] sm:px-5"
-        :class="record.id !== undefined && selectedIds.includes(record.id) ? '!bg-[#EBF3FE]' : ''"
+        data-tracked-page-row
+        class="group flex cursor-pointer items-start gap-3 border-t border-[#E6EAF1] px-4 py-4 transition-colors duration-120 hover:bg-[#F7F8FA] sm:px-5"
+        :class="record.id !== undefined && selectedIds.includes(record.id) ? '!bg-[#F2F4F7]' : ''"
         @click="openOriginalUrl(record.url)"
       >
         <input
           v-if="selectable"
           type="checkbox"
-          class="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-[#3B6EC9]"
+          class="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-[#3568D4]"
           :checked="record.id !== undefined && selectedIds.includes(record.id)"
           :aria-label="t('historyList.selectRecord')"
           @click.stop
           @change="record.id !== undefined && emit('toggle', record.id)"
         />
 
+        <span class="history-favicon" :data-tone="toneFor(record.domain)" aria-hidden="true">
+          {{ record.domain.charAt(0).toUpperCase() }}
+        </span>
         <div class="min-w-0 flex-1">
-          <h4 class="truncate text-[14px] font-medium leading-[1.5] text-[#1E293B] group-hover:text-[#3B6EC9]" :title="record.title"><HighlightText :text="record.title" :query="highlightQuery" /></h4>
+          <h4 class="truncate text-[14px] font-medium leading-[1.5] text-[#202733] group-hover:text-[#3568D4]" :title="record.title"><HighlightText :text="record.title" :query="highlightQuery" /></h4>
           <a
             :href="record.url"
             target="_blank"
             rel="noopener noreferrer"
-            class="mt-0.5 block truncate text-[12px] text-[#64748B] hover:text-[#3B6EC9] hover:underline hover:underline-offset-2"
+            class="mt-0.5 block truncate text-[12px] text-[#5B6573] hover:text-[#3568D4] hover:underline hover:underline-offset-2"
             :title="record.url"
             @click.stop.prevent="openOriginalUrl(record.url)"
           >
             <HighlightText :text="record.url" :query="highlightQuery" />
           </a>
-          <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#64748B]">
-            <span class="text-[#475569]"><HighlightText :text="record.domain" :query="highlightQuery" /></span>
+          <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[#5B6573]">
+            <span class="text-[#5B6573]"><HighlightText :text="record.domain" :query="highlightQuery" /></span>
             <span>·</span>
             <span :title="t('historyList.lastVisitTitle')">{{ t('historyList.lastVisit', { time: formatShortDateTime(record.lastVisitTime) }) }}</span>
             <span :title="t('historyList.visitCountTitle')">{{ t('historyList.visitCount', { n: record.visitCount }) }}</span>
             <span
               v-if="variantCount(record) > 1"
-              class="rounded bg-[#F3F6FB] px-1.5 py-0.5 text-[11px] text-[#475569]"
+              class="rounded bg-[#F7F8FA] px-1.5 py-0.5 text-[11px] text-[#5B6573]"
               :title="t('historyList.variantsTitle')"
             >{{ t('historyList.variants', { n: variantCount(record) - 1 }) }}</span>
             <span class="hidden sm:inline" :title="formatDateTime(record.lastVisitTime)">{{ t('historyList.firstRecorded', { time: formatDateTime(record.firstVisitTime) }) }}</span>
           </div>
         </div>
 
-        <div class="flex shrink-0 items-center gap-1 pt-0.5">
+        <div class="row-actions flex shrink-0 items-center gap-1 pt-0.5">
           <button
             class="rounded-lg p-2 text-slate-400 transition hover:bg-amber-50 hover:text-amber-600"
             :title="t('historyList.trackTitle')"
@@ -140,7 +145,7 @@ function groupChecked(items: HistoryRecord[]): boolean {
             class="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
           />
           <button
-            class="rounded-lg p-2 text-slate-400 transition hover:bg-blue-50 hover:text-blue-600"
+            class="rounded-lg p-2 text-slate-400 transition hover:bg-[#F2F4F7] hover:text-blue-600"
             :title="t('historyList.openTitle')"
             :aria-label="t('historyList.openAria')"
             @click.stop="openOriginalUrl(record.url)"
@@ -149,7 +154,7 @@ function groupChecked(items: HistoryRecord[]): boolean {
           </button>
           <button
             v-if="deletable"
-            class="rounded-lg p-2 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+            class="rounded-lg p-2 text-slate-400 transition hover:bg-[#F2F4F7] hover:text-red-600"
             :title="t('historyList.deleteTitle')"
             :aria-label="t('historyList.deleteAria')"
             @click.stop="emit('delete', record)"

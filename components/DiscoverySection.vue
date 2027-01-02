@@ -581,7 +581,7 @@ defineExpose({ reload: load });
           <button
             v-if="overview && summaryText === t('discover.summaryReady')"
             type="button"
-            class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#B6C2D2] transition-colors hover:bg-white hover:text-[#64748B]"
+            class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#B6C2D2] transition-colors hover:bg-white hover:text-[#5B6573]"
             :title="t('discover.metaToggle')"
             :aria-label="t('discover.metaToggle')"
             :aria-expanded="showFeedMeta"
@@ -591,7 +591,7 @@ defineExpose({ reload: load });
             <Info class="h-3.5 w-3.5" :stroke-width="2" />
           </button>
         </div>
-        <div v-if="showFeedMeta && overview" class="mt-1.5 max-w-[560px] space-y-1 text-[12px] leading-[1.7] text-[#94A3B8]" data-discovery-meta>
+        <div v-if="showFeedMeta && overview" class="mt-1.5 max-w-[560px] space-y-1 text-[12px] leading-[1.7] text-[#8A94A6]" data-discovery-meta>
           <p class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span v-if="sourceLine" data-discovery-sources>{{ sourceLine }}</span>
             <span v-if="sourceLine && hasFreshToday" class="text-[#DDE5EE]">·</span>
@@ -602,7 +602,7 @@ defineExpose({ reload: load });
       </div>
       <div v-if="hasPermission" class="flex items-center gap-2">
         <button
-          class="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#64748B] transition-colors hover:bg-white hover:text-[#1E293B] hover:shadow-sm"
+          class="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#5B6573] transition-colors hover:bg-white hover:text-[#202733] hover:shadow-sm"
           :title="t('discover.searchMore')"
           :aria-label="t('discover.searchMore')"
           data-action="open-search-panel"
@@ -610,7 +610,7 @@ defineExpose({ reload: load });
         >
           <Search class="h-4 w-4" :stroke-width="1.9" />
         </button>
-        <button class="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#1E293B] px-4 text-[13px] font-medium text-white shadow-[0_4px_14px_rgba(15,23,42,0.16)] transition-colors hover:bg-[#0F172A] disabled:opacity-60" :disabled="refreshing" data-action="refresh-discovery" @click="refreshAll">
+        <button class="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#3568D4] px-4 text-[13px] font-medium text-white shadow-[0_2px_8px_rgba(62,92,135,0.18)] transition-colors hover:bg-[#2856B8] disabled:opacity-60" :disabled="refreshing" data-action="refresh-discovery" @click="refreshAll">
           <RefreshCw class="h-3.5 w-3.5" :stroke-width="2" :class="{ 'animate-spin': refreshing }" />
           {{ refreshing ? t('discover.refreshing') : t('discover.refresh') }}
         </button>
@@ -619,18 +619,18 @@ defineExpose({ reload: load });
 
     <div
       v-if="overview?.latestUnreadUpdate && overview.stats.unreadUpdates > 0"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#F1F6FE] px-3.5 py-2.5"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#F7F8FA] px-3.5 py-2.5"
       data-update-hint
     >
       <span class="min-w-0 flex-1 truncate text-[12.5px] text-[#41567A]">{{ t('discover.unreadHint', { title: overview.latestUnreadUpdate.title }) }}</span>
-      <button class="shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#2F5CB0] transition-colors hover:bg-white" @click="emit('openFollowing')">{{ t('discover.view') }}</button>
+      <button class="shrink-0 rounded-full px-2.5 py-1 text-[12px] font-medium text-[#2856B8] transition-colors hover:bg-white" @click="emit('openFollowing')">{{ t('discover.view') }}</button>
     </div>
 
     <div v-if="showSearchPanel" class="rounded-[18px] bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.06)] ring-1 ring-slate-900/[0.04]" role="region" :aria-label="t('discover.searchPanelAria')">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <h3 class="text-[15px] font-semibold text-[#1E293B]">{{ t('discover.searchPanelTitle') }}</h3>
-          <p class="mt-1 text-[12px] text-[#475569]">{{ t('discover.searchPanelDesc') }}</p>
+          <h3 class="text-[15px] font-semibold text-[#202733]">{{ t('discover.searchPanelTitle') }}</h3>
+          <p class="mt-1 text-[12px] text-[#5B6573]">{{ t('discover.searchPanelDesc') }}</p>
         </div>
         <button class="btn-secondary !h-7 !px-2.5 !text-[12px]" @click="showSearchPanel = false">{{ t('common.close') }}</button>
       </div>
@@ -639,15 +639,15 @@ defineExpose({ reload: load });
           v-for="q in overview?.suggestedQueries ?? []"
           :key="q"
           class="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-[12px] transition-colors"
-          :class="searchSelected.includes(q) ? 'border-[#BFD2EB] bg-[#F4F8FE] text-[#1E293B]' : 'border-[#E8EEF5] bg-white text-[#475569] hover:border-[#D6E0EC]'"
+          :class="searchSelected.includes(q) ? 'border-[#D5DCE7] bg-[#F8FAFC] text-[#202733]' : 'border-[#E6EAF1] bg-white text-[#5B6573] hover:border-[#D5DCE7]'"
         >
-          <input v-model="searchSelected" type="checkbox" :value="q" class="accent-[#3B6EC9]" />{{ q }}
+          <input v-model="searchSelected" type="checkbox" :value="q" class="accent-[#3568D4]" />{{ q }}
         </label>
-        <span v-if="!overview?.suggestedQueries.length" class="text-[12px] text-[#64748B]">{{ t('discover.noSuggestedQueries') }}</span>
+        <span v-if="!overview?.suggestedQueries.length" class="text-[12px] text-[#5B6573]">{{ t('discover.noSuggestedQueries') }}</span>
       </div>
-      <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF3F8] pt-4">
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#EDF0F5] pt-4">
         <div class="min-w-0">
-          <label class="flex items-center gap-2 text-[12px] text-[#475569]">
+          <label class="flex items-center gap-2 text-[12px] text-[#5B6573]">
             {{ t('discover.searchSource') }}
             <select v-model="searchEngine" class="input !w-auto !min-h-8 !py-1 !text-[12px]" :aria-label="t('discover.searchSourceAria')">
               <option value="baidu">百度（中文内容）</option>
@@ -655,14 +655,14 @@ defineExpose({ reload: load });
               <option value="duckduckgo">DuckDuckGo（海外网络）</option>
             </select>
           </label>
-          <p class="mt-1.5 max-w-[430px] text-[11px] leading-relaxed text-[#64748B]">{{ t('discover.engineHint') }}</p>
+          <p class="mt-1.5 max-w-[430px] text-[11px] leading-relaxed text-[#5B6573]">{{ t('discover.engineHint') }}</p>
         </div>
         <button class="btn-primary" :disabled="searching || !searchSelected.length" data-action="run-confirmed-search" @click="runSearch">
           <Search class="h-3.5 w-3.5" :stroke-width="1.75" />
           {{ searching ? t('discover.searching') : t('discover.searchSelected', { n: searchSelected.length }) }}
         </button>
       </div>
-      <ul v-if="lastSearchMessages.length" class="mt-3 space-y-1 rounded-lg bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#475569]">
+      <ul v-if="lastSearchMessages.length" class="mt-3 space-y-1 rounded-lg bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#5B6573]">
         <li v-for="(msg, idx) in lastSearchMessages" :key="idx">{{ msg }}</li>
       </ul>
     </div>
@@ -674,7 +674,7 @@ defineExpose({ reload: load });
           :key="chip.id"
           type="button"
           class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-150"
-          :class="activeCategory === chip.id ? 'bg-[#1E293B] text-white shadow-[0_2px_8px_rgba(15,23,42,0.16)]' : 'text-[#64748B] hover:bg-white hover:text-[#1E293B]'"
+          :class="activeCategory === chip.id ? 'bg-[#3568D4] text-white shadow-[0_2px_8px_rgba(62,92,135,0.18)]' : 'text-[#5B6573] hover:bg-white hover:text-[#202733]'"
           :aria-pressed="activeCategory === chip.id"
           :data-category="chip.id"
           @click="activeCategory = chip.id"
@@ -685,7 +685,7 @@ defineExpose({ reload: load });
       <div class="flex flex-wrap items-center gap-3">
         <select
           :value="sortMode"
-          class="h-8 cursor-pointer rounded-full bg-white/70 px-2.5 text-[12px] text-[#64748B] ring-1 ring-[#E6EBF2] transition-colors hover:text-[#1E293B] focus:outline-none focus:ring-[#CBD5E1]"
+          class="h-8 cursor-pointer rounded-full bg-white/70 px-2.5 text-[12px] text-[#5B6573] ring-1 ring-[#E6EAF1] transition-colors hover:text-[#202733] focus:outline-none focus:ring-[#D5DCE7]"
           :aria-label="t('discover.sortAria')"
           @change="sortMode = ($event.target as HTMLSelectElement).value as DiscoverSortMode"
         >
@@ -693,11 +693,11 @@ defineExpose({ reload: load });
           <option value="latest">{{ t('discover.sortLatest') }}</option>
           <option value="relevance">{{ t('discover.sortRelevance') }}</option>
         </select>
-        <div class="inline-flex items-center rounded-full bg-[#EEF2F7] p-0.5" role="group" :aria-label="t('discover.viewModeAria')">
+        <div class="inline-flex items-center rounded-full bg-[#EEF1F6] p-0.5" role="group" :aria-label="t('discover.viewModeAria')">
           <button
             type="button"
             class="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-all"
-            :class="viewMode === 'card' ? 'bg-white text-[#1E293B] shadow-sm' : 'text-[#64748B] hover:text-[#1E293B]'"
+            :class="viewMode === 'card' ? 'bg-white text-[#202733] shadow-sm' : 'text-[#5B6573] hover:text-[#202733]'"
             :aria-label="t('discover.cardViewAria')"
             :aria-pressed="viewMode === 'card'"
             data-action="set-card-view"
@@ -709,7 +709,7 @@ defineExpose({ reload: load });
           <button
             type="button"
             class="inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-all"
-            :class="viewMode === 'list' ? 'bg-white text-[#1E293B] shadow-sm' : 'text-[#64748B] hover:text-[#1E293B]'"
+            :class="viewMode === 'list' ? 'bg-white text-[#202733] shadow-sm' : 'text-[#5B6573] hover:text-[#202733]'"
             :aria-label="t('discover.listViewAria')"
             :aria-pressed="viewMode === 'list'"
             data-action="set-list-view"
@@ -722,7 +722,7 @@ defineExpose({ reload: load });
       </div>
     </div>
 
-    <div v-if="loading" class="rounded-[18px] bg-white py-16 text-center text-[13px] text-[#94A3B8] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">{{ t('discover.loading') }}</div>
+    <div v-if="loading" class="rounded-[18px] bg-white py-16 text-center text-[13px] text-[#8A94A6] shadow-[0_1px_2px_rgba(15,23,42,0.04)]">{{ t('discover.loading') }}</div>
 
     <div
       v-if="!loading && items.length"
@@ -754,7 +754,7 @@ defineExpose({ reload: load });
 
     <div v-if="!loading && items.length" class="mt-2">
       <div ref="feedSentinel" class="h-px w-full" aria-hidden="true"></div>
-      <p v-if="!hasMore" class="py-8 text-center text-[13px] leading-[1.8] text-[#94A3B8]">
+      <p v-if="!hasMore" class="py-8 text-center text-[13px] leading-[1.8] text-[#8A94A6]">
         {{ t('discover.feedEndTitle') }}<br />
         <span class="text-[12px]">{{ t('discover.feedEndHint') }}</span>
       </p>
@@ -765,12 +765,12 @@ defineExpose({ reload: load });
       class="flex flex-col items-center rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center"
       data-discovery-bootstrap
     >
-      <RefreshCw class="h-5 w-5 animate-spin text-[#3B6EC9]" :stroke-width="1.9" />
-      <p class="mt-3 text-[14px] font-medium text-[#1E293B]">{{ t('discover.bootstrapTitle') }}</p>
-      <p class="mt-1.5 max-w-md text-[12.5px] leading-[1.8] text-[#94A3B8]">{{ t('discover.bootstrapDesc') }}</p>
+      <RefreshCw class="h-5 w-5 animate-spin text-[#3568D4]" :stroke-width="1.9" />
+      <p class="mt-3 text-[14px] font-medium text-[#202733]">{{ t('discover.bootstrapTitle') }}</p>
+      <p class="mt-1.5 max-w-md text-[12.5px] leading-[1.8] text-[#8A94A6]">{{ t('discover.bootstrapDesc') }}</p>
     </div>
 
-    <div v-else-if="!loading && !items.length" class="rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center text-[14px] leading-[1.8] text-[#64748B]">
+    <div v-else-if="!loading && !items.length" class="rounded-[18px] border border-dashed border-[#DDE5EE] bg-white/60 px-4 py-14 text-center text-[14px] leading-[1.8] text-[#5B6573]">
       <p class="mx-auto max-w-md">{{ emptyMessage }}</p>
       <div class="mt-5 flex flex-wrap justify-center gap-3">
         <button v-if="activeCategory !== 'all'" class="btn-secondary" @click="activeCategory = 'all'">{{ t('discover.viewAll') }}</button>

@@ -25,7 +25,7 @@ async function runAction(toast: ToastItem): Promise<void> {
         <div class="flex-1 leading-relaxed text-slate-700">{{ toast.message }}</div>
         <button
           v-if="toast.action"
-          class="shrink-0 rounded-md border border-slate-200 px-2 py-0.5 text-xs font-medium text-[#3B6EC9] transition-colors hover:bg-[#EBF3FE]"
+          class="shrink-0 rounded-md border border-slate-200 px-2 py-0.5 text-xs font-medium text-[#3568D4] transition-colors hover:bg-[#F2F4F7]"
           @click="runAction(toast)"
         >{{ toast.action.label }}</button>
         <button class="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" :aria-label="t('common.close')" @click="removeToast(toast.id)">

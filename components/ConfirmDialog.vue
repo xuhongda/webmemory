@@ -23,7 +23,7 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>();
     <div v-if="open" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-4 backdrop-blur-[1px]" @click.self="!loading && emit('cancel')">
       <div role="dialog" aria-modal="true" :aria-label="title" class="card w-full max-w-md p-6 shadow-xl">
         <div class="flex items-start gap-3">
-          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" :class="danger ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600'">
+          <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" :class="danger ? 'bg-[#F2F4F7] text-red-600' : 'bg-[#F2F4F7] text-blue-600'">
             <AlertTriangle class="h-5 w-5" />
           </div>
           <div>

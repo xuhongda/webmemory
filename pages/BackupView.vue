@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { FileJson, FileArchive, Database, ShieldCheck, Upload, AlertCircle, CheckCircle2, RotateCcw, Info } from 'lucide-vue-next';
+import { FileJson, FileArchive, Database, Upload, AlertCircle, CheckCircle2, RotateCcw, Info } from 'lucide-vue-next';
 import type { ExportProgress, ImportMode, ImportResult, ValidatedImport } from '../types';
 import { historyService } from '../services/historyService';
 import { exportService } from '../services/exportService';
@@ -146,19 +146,18 @@ async function executeImport() {
 </script>
 
 <template>
-  <div :class="embedded ? 'space-y-4' : 'space-y-6'">
+  <div :class="['settings-backup', embedded ? 'space-y-4' : 'space-y-6']">
     <div v-if="!embedded">
       <h1 class="page-title">{{ t('backup.title') }}</h1>
       <p class="muted mt-1">{{ t('backup.subtitle') }}</p>
     </div>
 
-    <div v-else class="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-2.5">
+    <div v-else class="backup-heading">
       <h2 class="text-base font-semibold text-slate-900">{{ t('backup.title') }}</h2>
-      <span class="text-xs text-slate-400">{{ t('backup.summary', { n: formatNumber(count) }) }}</span>
     </div>
 
     <div v-if="!embedded" class="card flex flex-wrap items-center gap-4 p-5">
-      <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><Database class="h-5 w-5" /></div>
+      <div class="backup-icon flex h-11 w-11 items-center justify-center rounded-xl bg-[#F4F5F7] text-slate-500"><Database class="h-5 w-5" /></div>
       <div class="flex-1">
         <div class="font-semibold text-slate-900">{{ t('settings.dbTitle') }}</div>
         <div class="text-sm text-slate-500">{{ t('backup.dbSummary', { n: formatNumber(count) }) }}</div>
@@ -168,18 +167,13 @@ async function executeImport() {
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <div class="card p-6">
         <div class="flex items-start gap-3">
-          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600"><FileJson class="h-5 w-5" /></div>
+          <div class="backup-icon flex h-10 w-10 items-center justify-center rounded-xl bg-[#F4F5F7] text-slate-500"><FileJson class="h-5 w-5" /></div>
           <div>
             <h2 class="text-base font-semibold text-slate-900">{{ t('backup.jsonTitle') }}</h2>
             <p class="mt-1 text-sm leading-relaxed text-slate-500">{{ t('backup.jsonDesc') }}</p>
           </div>
         </div>
-        <ul class="mt-4 space-y-1.5 text-xs text-slate-500">
-          <li>{{ t('backup.jsonNote1') }}</li>
-          <li>{{ t('backup.jsonNote2') }}</li>
-          <li>{{ t('backup.jsonNote3') }}</li>
-        </ul>
-        <button class="btn-primary mt-5 w-full" :disabled="exportingJson || exportingZip" @click="exportJson">
+        <button class="btn-secondary export-button mt-5 w-full" :disabled="exportingJson || exportingZip" @click="exportJson">
           <FileJson class="h-4 w-4" />
           {{ exportingJson ? t('backup.exportingJson') : t('backup.exportJson') }}
         </button>
@@ -188,18 +182,13 @@ async function executeImport() {
 
       <div class="card p-6">
         <div class="flex items-start gap-3">
-          <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-violet-600"><FileArchive class="h-5 w-5" /></div>
+          <div class="backup-icon flex h-10 w-10 items-center justify-center rounded-xl bg-[#F4F5F7] text-slate-500"><FileArchive class="h-5 w-5" /></div>
           <div>
             <h2 class="text-base font-semibold text-slate-900">{{ t('backup.zipTitle') }}</h2>
             <p class="mt-1 text-sm leading-relaxed text-slate-500">{{ t('backup.zipDesc') }}</p>
           </div>
         </div>
-        <ul class="mt-4 space-y-1.5 text-xs text-slate-500">
-          <li class="flex items-center gap-1.5"><ShieldCheck class="h-3.5 w-3.5 text-emerald-500" />{{ t('backup.zipNote1') }}</li>
-          <li>{{ t('backup.zipNote2') }}</li>
-          <li>{{ t('backup.zipNote3') }}</li>
-        </ul>
-        <button class="btn-primary mt-5 w-full" :disabled="exportingZip || exportingJson" @click="exportZip">
+        <button class="btn-secondary export-button mt-5 w-full" :disabled="exportingZip || exportingJson" @click="exportZip">
           <FileArchive class="h-4 w-4" />
           {{ exportingZip ? t('backup.exportingZip') : t('backup.exportZip') }}
         </button>
@@ -210,7 +199,7 @@ async function executeImport() {
     <section ref="importSection" id="import-section" class="card space-y-5 p-6">
       <div>
         <div class="flex items-center gap-2.5">
-          <Upload class="h-5 w-5 text-blue-600" />
+          <Upload class="h-5 w-5 text-slate-500" />
           <h2 class="text-base font-semibold text-slate-900">{{ t('backup.importTitle') }}</h2>
         </div>
         <p class="mt-1.5 text-sm text-slate-500">{{ t('backup.importDesc') }}</p>
@@ -218,8 +207,8 @@ async function executeImport() {
 
       <input ref="fileInput" type="file" accept=".json,.zip,application/json,application/zip" class="hidden" @change="onFileInput" />
       <div
-        class="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition"
-        :class="isDragging ? 'border-blue-500 bg-blue-50' : 'border-slate-200 bg-slate-50/70 hover:border-blue-300 hover:bg-blue-50/30'"
+        class="backup-dropzone flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-10 text-center transition"
+        :class="isDragging ? 'is-dragging' : ''"
         role="button"
         tabindex="0"
         :aria-label="t('backup.dropAria')"
@@ -230,29 +219,29 @@ async function executeImport() {
         @dragleave.prevent="isDragging = false"
         @drop.prevent="onDrop"
       >
-        <Upload class="h-8 w-8 text-blue-500" />
+        <Upload class="h-8 w-8 text-slate-400" />
         <div class="mt-3 text-sm font-semibold text-slate-800">{{ previewing ? t('backup.validating') : t('backup.dropHint') }}</div>
         <div class="mt-1 text-xs text-slate-500">{{ t('backup.dropSub') }}</div>
       </div>
 
-      <div v-if="previewError" class="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+      <div v-if="previewError" class="backup-alert backup-alert-error flex items-start gap-3 rounded-xl p-4 text-sm">
         <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />
         <div class="flex-1"><strong>{{ t('backup.precheckFailed') }}</strong><p class="mt-1">{{ previewError }}</p></div>
         <button class="text-xs font-medium underline" @click="previewError = ''">{{ t('common.close') }}</button>
       </div>
 
-      <div v-if="previewData" class="space-y-5 rounded-2xl border border-blue-200 bg-blue-50/30 p-5">
+      <div v-if="previewData" class="backup-preview space-y-5 rounded-2xl border p-5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2 font-semibold text-slate-900">
-            <Info class="h-4 w-4 text-blue-600" />
+            <Info class="h-4 w-4 text-slate-500" />
             {{ t('backup.precheckOk', { name: previewData.preview.fileName }) }}
           </div>
-          <span class="rounded-lg bg-white px-2.5 py-1 text-xs font-medium uppercase text-blue-700 ring-1 ring-blue-100">{{ previewData.preview.format }}</span>
+          <span class="backup-format rounded-lg px-2.5 py-1 text-xs font-medium uppercase">{{ previewData.preview.format }}</span>
         </div>
 
         <dl class="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-4">
           <div><dt class="text-xs text-slate-500">{{ t('backup.fileRecords') }}</dt><dd class="mt-1 text-lg font-semibold text-slate-800">{{ formatNumber(previewData.preview.recordCount) }}</dd></div>
-          <div><dt class="text-xs text-slate-500">{{ t('backup.validRecords') }}</dt><dd class="mt-1 text-lg font-semibold text-blue-700">{{ formatNumber(previewData.preview.validRecordCount) }}</dd></div>
+          <div><dt class="text-xs text-slate-500">{{ t('backup.validRecords') }}</dt><dd class="mt-1 text-lg font-semibold text-slate-800">{{ formatNumber(previewData.preview.validRecordCount) }}</dd></div>
           <div><dt class="text-xs text-slate-500">{{ t('backup.overlap') }}</dt><dd class="mt-1 text-lg font-semibold text-slate-700">{{ formatNumber(previewData.preview.overlapWithExisting ?? 0) }}</dd></div>
           <div><dt class="text-xs text-slate-500">{{ t('backup.skippedDup') }}</dt><dd class="mt-1 text-sm font-medium text-slate-700">{{ previewData.preview.duplicateCount }} / {{ previewData.preview.invalidRecordCount }}</dd></div>
         </dl>
@@ -262,7 +251,7 @@ async function executeImport() {
           <span>{{ t('backup.totalVisits', { n: formatNumber(previewData.preview.totalVisits) }) }}</span>
         </div>
 
-        <div v-if="previewData.discover" class="flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-white px-3.5 py-2.5 text-xs text-slate-600 ring-1 ring-blue-100">
+        <div v-if="previewData.discover" class="backup-attached flex flex-wrap gap-x-4 gap-y-1 rounded-xl px-3.5 py-2.5 text-xs text-slate-600">
           <span class="font-medium text-slate-700">{{ t('backup.attachedData') }}</span>
           <span>{{ t('backup.favCount', { n: previewData.discover.favorites.length }) }}</span>
           <span>{{ t('backup.feedCount', { n: previewData.discover.feeds.length }) }}</span>
@@ -300,13 +289,13 @@ async function executeImport() {
         </div>
       </div>
 
-      <div v-if="importResult" class="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+      <div v-if="importResult" class="backup-alert backup-alert-success flex items-start gap-3 rounded-xl p-4 text-sm">
         <CheckCircle2 class="mt-0.5 h-4 w-4 shrink-0" />
         <div class="flex-1">
           <strong>{{ importResult.mode === 'replace' ? t('backup.replaceDone') : t('backup.mergeDone') }}</strong>
           <p class="mt-1 text-xs">{{ t('backup.resultDetail', { imported: importResult.imported, merged: importResult.merged, skipped: importResult.skipped }) }}</p>
         </div>
-        <button class="rounded-lg p-1 text-emerald-700 hover:bg-emerald-100" :title="t('backup.importAnother')" :aria-label="t('backup.resetAria')" @click="importResult = null"><RotateCcw class="h-4 w-4" /></button>
+        <button class="backup-alert-close rounded-lg p-1" :title="t('backup.importAnother')" :aria-label="t('backup.resetAria')" @click="importResult = null"><RotateCcw class="h-4 w-4" /></button>
       </div>
     </section>
 

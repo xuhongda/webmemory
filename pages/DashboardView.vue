@@ -11,6 +11,7 @@ import { discoveryService } from '../services/discoveryService';
 import { followingService } from '../services/followingService';
 import { openOriginalUrl, pushToast, refreshTick } from '../app/state';
 import { formatDuration } from '../utils/format';
+import { toneFor } from '../utils/tone';
 import { intlLocale, t } from '../i18n';
 import InsightCard from '../components/InsightCard.vue';
 import ProgressBar from '../components/ProgressBar.vue';
@@ -102,13 +103,13 @@ const reviewPages = computed(() => {
   return pages;
 });
 
-function trendText(key: string): { text: string; color: string } {
+function trendText(key: string): { text: string; tone: string } {
   const shift = shiftByKey.value.get(key);
-  if (!shift) return { text: t('dash.trendKeep'), color: 'text-[#64748B]' };
-  if (shift.direction === 'new') return { text: t('dash.trendNew'), color: 'text-[#3B6EC9]' };
-  if (shift.direction === 'rising') return { text: t('dash.trendRising'), color: 'text-[#56846B]' };
-  if (shift.direction === 'cooling') return { text: t('dash.trendCooling'), color: 'text-[#64748B]' };
-  return { text: t('dash.trendKeep'), color: 'text-[#475569]' };
+  if (!shift) return { text: t('dash.trendKeep'), tone: 'tone-neutral' };
+  if (shift.direction === 'new') return { text: t('dash.trendNew'), tone: 'tone-blue' };
+  if (shift.direction === 'rising') return { text: t('dash.trendRising'), tone: 'tone-green' };
+  if (shift.direction === 'cooling') return { text: t('dash.trendCooling'), tone: 'tone-neutral' };
+  return { text: t('dash.trendKeep'), tone: 'tone-neutral' };
 }
 
 function formatLastVisit(ts: number): string {
@@ -210,149 +211,162 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="space-y-[36px]">
-    <header class="flex flex-wrap items-end justify-between gap-4">
+  <div class="dashboard-shell">
+    <header class="dashboard-head">
       <div>
         <h1 class="page-title">{{ t('dash.title') }}</h1>
-        <p class="mt-2 text-[14px] leading-[1.8] text-[#475569]">{{ t('dash.subtitle', { greeting, date: dateLabel }) }}</p>
+        <p class="dashboard-subtitle">{{ t('dash.subtitle', { greeting, date: dateLabel }) }}</p>
       </div>
-      <div class="flex items-center gap-3">
+      <div class="dashboard-head-actions">
         <button class="btn-secondary" :disabled="rebuilding" @click="load(true)">
           <RefreshCw class="h-3.5 w-3.5" :stroke-width="1.75" :class="{ 'animate-spin': rebuilding }" />
           {{ rebuilding ? t('dash.analyzing') : t('dash.reanalyze') }}
         </button>
-        <button class="btn-secondary" @click="importModalOpen = true; importResultText = ''">
+        <button class="btn-primary" @click="importModalOpen = true; importResultText = ''">
           <Upload class="h-3.5 w-3.5" :stroke-width="1.75" />{{ t('dash.importHistory') }}
         </button>
       </div>
     </header>
 
-    <div v-if="loading && !data" class="py-16 text-center text-[14px] text-[#64748B]">{{ t('dash.loadingFootprints') }}</div>
+    <div v-if="loading && !data" class="py-16 text-center text-[14px] text-[#5B6573]">{{ t('dash.loadingFootprints') }}</div>
 
     <template v-if="data">
-      <section class="card !p-6" :aria-label="t('dash.overviewAria')" data-activity-brief>
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <p class="max-w-3xl text-[15px] leading-[1.8] text-[#1E293B]">{{ data.activity.headline }}</p>
-          <span v-if="data.stale" class="tag-muted">{{ t('dash.staleResult') }}</span>
-        </div>
+      <section class="hero-memory" :aria-label="t('dash.overviewAria')" data-activity-brief>
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <div class="hero-kicker-row">
+              <span class="hero-kicker">{{ t('dash.todayMemory') }}</span>
+              <span v-if="data.stale" class="tag-muted">{{ t('dash.staleResult') }}</span>
+            </div>
+            <p class="hero-text">{{ data.activity.headline }}</p>
+            <div class="hero-actions">
+              <RouterLink to="/discover" class="btn-primary btn-sm" data-link="open-discover">
+                {{ t('dash.continueResearch') }}
+                <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.8" />
+              </RouterLink>
+              <button class="btn-secondary btn-sm" :aria-expanded="showFullDigest" data-action="toggle-digest-detail" @click="showFullDigest = !showFullDigest">
+                {{ showFullDigest ? t('dash.hideDigest') : t('dash.showDigest') }}
+              </button>
+            </div>
+            <p v-if="showFullDigest" class="hero-digest whitespace-pre-line">{{ data.digest.summary }}</p>
+            <p class="hero-summary">
+              {{ t('dash.summaryLine', { topics: data.metrics.topicCount, pages: data.metrics.nonSearchCanonicalCount ?? data.metrics.canonicalPageCount }) }}
+            </p>
+          </div>
 
-        <dl class="mt-5 flex flex-wrap gap-x-14 gap-y-4">
-          <div>
-            <dt class="text-[12px] text-[#475569]">{{ t('dash.todayBrowsing') }}</dt>
-            <dd class="mt-1 text-[26px] leading-[1.3] font-semibold text-[#1E293B]" style="font-variant-numeric: tabular-nums">
-              {{ data.activity.todayPageCount }} <span class="text-[12px] font-normal text-[#475569]">{{ t('dash.pagesUnit') }}</span>
-            </dd>
-          </div>
-          <div>
-            <dt class="text-[12px] text-[#475569]">{{ t('dash.todayDwell') }}</dt>
-            <dd
-              class="mt-1 text-[26px] leading-[1.3] font-semibold text-[#1E293B]"
-              :title="dwellSummary.hint"
-            >
-              {{ dwellSummary.value }}
-            </dd>
-            <p class="mt-1 max-w-[230px] text-[11px] leading-4 text-[#94A3B8]">{{ dwellSummary.hint }}</p>
-          </div>
-          <div>
-            <dt class="text-[12px] text-[#475569]">{{ t('dash.activeTopics7d') }}</dt>
-            <dd class="mt-1 text-[26px] leading-[1.3] font-semibold text-[#1E293B]" style="font-variant-numeric: tabular-nums">
-              {{ data.activity.activeTopicCount }} <span class="text-[12px] font-normal text-[#475569]">{{ t('dash.topicUnit') }}</span>
-            </dd>
-          </div>
-        </dl>
-
-        <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF3F8] pt-4 text-[12px] text-[#64748B]">
-          <span>{{ t('dash.summaryLine', { topics: data.metrics.topicCount, pages: data.metrics.nonSearchCanonicalCount ?? data.metrics.canonicalPageCount }) }}</span>
-          <button class="btn-secondary !h-7 !text-[12px]" :aria-expanded="showFullDigest" data-action="toggle-digest-detail" @click="showFullDigest = !showFullDigest">
-            {{ showFullDigest ? t('dash.hideDigest') : t('dash.showDigest') }}
-          </button>
+          <dl class="metric-stack">
+            <div class="metric">
+              <dt>{{ t('dash.todayBrowsing') }}</dt>
+              <dd>
+                <b>{{ data.activity.todayPageCount }}</b>
+                <small>{{ t('dash.pagesUnit') }}</small>
+              </dd>
+            </div>
+            <div class="metric" :title="dwellSummary.hint">
+              <dt>{{ t('dash.todayDwell') }}</dt>
+              <dd><b>{{ dwellSummary.value }}</b></dd>
+            </div>
+            <div class="metric">
+              <dt>{{ t('dash.activeTopics7d') }}</dt>
+              <dd>
+                <b>{{ data.activity.activeTopicCount }}</b>
+                <small>{{ t('dash.topicUnit') }}</small>
+              </dd>
+            </div>
+          </dl>
         </div>
-        <p v-if="showFullDigest" class="mt-3 max-w-3xl whitespace-pre-line rounded-lg bg-[#F8FAFC] px-4 py-3 text-[13px] leading-[1.8] text-[#475569]">{{ data.digest.summary }}</p>
       </section>
 
-      <section class="space-y-4" :aria-label="t('dash.topicsAria')">
-        <div class="flex flex-wrap items-center justify-between gap-4">
-          <h2 class="section-title">{{ t('dash.recentTopics') }}</h2>
-          <RouterLink :to="{ path: '/history', query: { mode: 'topic' } }" class="btn-secondary !h-8 !text-[12px]">{{ t('dash.allTopics') }}</RouterLink>
+      <div class="dash-columns">
+        <div class="dash-main">
+      <section class="dashboard-panel dashboard-topics" :aria-label="t('dash.topicsAria')">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">{{ t('dash.recentTopics') }}</h2>
+            <p class="panel-sub">{{ t('dash.topicSub') }}</p>
+          </div>
+          <RouterLink :to="{ path: '/history', query: { mode: 'topic' } }" class="btn-secondary btn-sm">{{ t('dash.allTopics') }}</RouterLink>
         </div>
 
-        <div v-if="data.topics.length" class="divide-y divide-[#E8EEF5] rounded-[12px] border border-[#E8EEF5] bg-white px-5">
+        <div v-if="data.topics.length" class="topic-list">
           <div
             v-for="bundle in data.topics.slice(0, 4)"
             :key="bundle.topic.key"
-            class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4"
+            class="topic-row"
             data-topic-card
             data-interest-shift
           >
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h3 class="article-title">{{ bundle.topic.title }}</h3>
-                <span class="text-[12px]" :class="trendText(bundle.topic.key).color">{{ trendText(bundle.topic.key).text }}</span>
+            <div class="topic-copy">
+              <div class="topic-title-line">
+                <h3 class="topic-title">{{ bundle.topic.title }}</h3>
+                <span class="trend-pill" :class="trendText(bundle.topic.key).tone">{{ trendText(bundle.topic.key).text }}</span>
               </div>
-              <p class="mt-1 text-[12px] text-[#64748B]">
+              <p class="topic-meta">
                 {{ t('dash.topicPages', { n: bundle.pages.length }) }} · {{ bundle.topic.keywords.slice(0, 4).join(' / ') }}
               </p>
             </div>
-            <button class="btn-soft shrink-0 !h-8 !text-[12px]" :aria-label="t('topicCard.detail')" @click="openTopic(bundle)">{{ t('dash.topicDetail') }}</button>
+            <button class="btn-secondary btn-sm" :aria-label="t('topicCard.detail')" @click="openTopic(bundle)">{{ t('dash.topicDetail') }}</button>
           </div>
         </div>
-        <div v-else class="border-t border-b border-[#E8EEF5] py-10 text-center text-[14px] text-[#475569]">
+        <div v-else class="empty-panel">
           <p>{{ t('dash.noTopics') }}</p>
-          <button class="btn-secondary mt-4" @click="importModalOpen = true">{{ t('dash.importBrowserHistory') }}</button>
+          <button class="btn-secondary btn-sm" @click="importModalOpen = true">{{ t('dash.importBrowserHistory') }}</button>
         </div>
 
-        <p v-if="dismissedCount > 0" class="text-[12px] text-[#64748B]">
+        <p v-if="dismissedCount > 0" class="dismissed-line">
           {{ t('dash.reducedCount', { n: dismissedCount }) }} ·
-          <button class="text-[#3B6EC9] hover:underline" @click="restoreDismissed">{{ t('dash.restoreAll') }}</button>
+          <button class="text-link" @click="restoreDismissed">{{ t('dash.restoreAll') }}</button>
         </p>
       </section>
-
-      <section v-if="leadCards.length" class="space-y-5" :aria-label="t('dash.leadsTitle')">
-        <div class="flex items-baseline justify-between gap-4">
-          <h2 class="section-title">{{ t('dash.leadsTitle') }}</h2>
-          <span class="text-[12px] text-[#64748B]">{{ t('dash.leadsSub') }}</span>
         </div>
-        <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
+
+        <aside class="dash-side">
+      <section v-if="leadCards.length" class="dashboard-panel dashboard-leads" :aria-label="t('dash.leadsTitleLong')">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">{{ t('dash.leadsTitle') }}</h2>
+            <p class="panel-sub">{{ t('dash.leadsSub') }}</p>
+          </div>
+        </div>
+        <div class="dashboard-insights">
           <InsightCard v-for="card in leadCards" :key="card.type" :card="card" @action="onCardAction" @changed="load(false)" />
         </div>
       </section>
 
-      <section v-if="reviewPages.length" class="space-y-4" :aria-label="t('dash.reviewTitle')">
-        <h2 class="section-title">{{ t('dash.reviewTitle') }}</h2>
-        <div class="rounded-[12px] border border-[#E8EEF5] bg-white px-5">
-          <ul class="divide-y divide-[#E8EEF5]">
-            <li v-for="page in reviewPages" :key="page.url" class="flex items-center gap-2">
-              <button
-                class="group flex min-w-0 flex-1 items-center justify-between gap-6 py-3.5 text-left"
-                :title="page.url"
-                @click="openOriginalUrl(page.url)"
-              >
-                <div class="min-w-0">
-                  <div class="truncate text-[14px] text-[#1E293B] transition-colors group-hover:text-[#3B6EC9]">{{ page.title }}</div>
-                  <div class="mt-0.5 text-[12px] text-[#64748B]">{{ page.domain }}</div>
-                </div>
-                <span class="shrink-0 text-[12px] text-[#64748B]">{{ formatLastVisit(page.lastVisitTime) }}</span>
-              </button>
-              <ShareUrlButton
-                :url="page.url"
-                :title="page.title"
-                :domain="page.domain"
-                variant="sm"
-                class="h-8 w-8 shrink-0 rounded-lg text-[#94A3B8] transition-colors hover:bg-[#F1F5F9] hover:text-[#475569]"
-              />
-            </li>
-          </ul>
+      <section v-if="reviewPages.length" class="dashboard-panel dashboard-review" :aria-label="t('dash.reviewTitleLong')">
+        <div class="panel-head">
+          <h2 class="panel-title">{{ t('dash.reviewTitle') }}</h2>
+          <RouterLink to="/history" class="text-link" data-link="open-history">{{ t('dash.allRecords') }}</RouterLink>
         </div>
+        <ul class="recent-list">
+          <li v-for="page in reviewPages" :key="page.url" class="recent-row">
+            <span class="recent-favicon" :data-tone="toneFor(page.domain)" aria-hidden="true">{{ page.domain.charAt(0).toUpperCase() }}</span>
+            <button class="recent-main" :title="page.url" @click="openOriginalUrl(page.url)">
+              <span class="recent-title">{{ page.title }}</span>
+              <span class="recent-meta">{{ page.domain }}</span>
+            </button>
+            <span class="recent-time">{{ formatLastVisit(page.lastVisitTime) }}</span>
+            <ShareUrlButton
+              :url="page.url"
+              :title="page.title"
+              :domain="page.domain"
+              variant="sm"
+              class="recent-share"
+            />
+          </li>
+        </ul>
       </section>
+        </aside>
+      </div>
 
-      <footer class="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-[#DCE8FC] bg-[#F4F8FE] px-5 py-4" data-discovery-entry>
+      <footer class="discovery-banner" data-discovery-entry>
         <div>
-          <p class="text-[14px] font-medium text-[#1E293B]">{{ t('dash.footerTitle') }}</p>
-          <p class="mt-0.5 text-[12px] text-[#64748B]">{{ t('dash.footerStats', { follow: followingCount }) }}</p>
+          <h3>{{ t('dash.footerTitle') }}</h3>
+          <p>{{ t('dash.footerStats', { follow: followingCount }) }}</p>
         </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <RouterLink :to="{ path: '/discover', query: { tab: 'following' } }" class="btn-secondary" data-link="open-following">{{ t('dash.followingUpdates') }}</RouterLink>
-          <RouterLink to="/discover" class="btn-primary" data-link="open-discover">
+        <div class="banner-actions">
+          <RouterLink :to="{ path: '/discover', query: { tab: 'following' } }" class="btn-secondary btn-sm" data-link="open-following">{{ t('dash.followingUpdates') }}</RouterLink>
+          <RouterLink to="/discover" class="btn-primary btn-sm" data-link="open-discover">
             {{ t('dash.goDiscover') }} <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.75" />
           </RouterLink>
         </div>
@@ -362,9 +376,9 @@ onUnmounted(() => {
     <TopicDetailModal v-if="selectedBundle" :bundle="selectedBundle" @close="selectedBundle = null" @changed="load(true)" />
 
     <div v-if="importModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/20 p-4" role="dialog" aria-modal="true" :aria-label="t('dash.importBrowserHistory')">
-      <div class="w-full max-w-md rounded-[10px] border border-[#E8EEF5] bg-white p-6" style="box-shadow: 0 12px 32px rgba(37,37,37,0.08)">
+      <div class="w-full max-w-md rounded-[10px] border border-[#E6EAF1] bg-white p-6" style="box-shadow: 0 12px 32px rgba(37,37,37,0.08)">
         <h3 class="section-title">{{ t('dash.importModalTitle') }}</h3>
-        <p class="mt-2 text-[13px] leading-[1.8] text-[#475569]">
+        <p class="mt-2 text-[13px] leading-[1.8] text-[#5B6573]">
           {{ t('dash.importModalDesc') }}
         </p>
         <div class="mt-4">
@@ -374,7 +388,7 @@ onUnmounted(() => {
               v-for="option in importRangeOptions"
               :key="String(option)"
               class="rounded-full border px-3 py-1 text-[12px] transition-colors"
-              :class="importDays === option ? 'border-[#3B6EC9] bg-[#EBF3FE] text-[#3B6EC9]' : 'border-[#E8EEF5] text-[#475569] hover:border-[#BBD0EE]'"
+              :class="importDays === option ? 'border-[#3568D4] bg-[#F2F4F7] text-[#3568D4]' : 'border-[#E6EAF1] text-[#5B6573] hover:border-[#C9D5E5]'"
               :disabled="importing"
               @click="importDays = option"
             >{{ option === null ? t('dash.importRangeAll') : t('dash.importRangeDays', { n: option }) }}</button>
@@ -386,7 +400,7 @@ onUnmounted(() => {
           :percent="importProgress.percent"
           :message="importProgress.phase === 'search' ? t('dash.importPhaseSearch') : t('dash.importPhaseWrite', { done: importProgress.processed, total: importProgress.total })"
         />
-        <p v-if="importResultText" class="mt-3 rounded-md bg-[#F3F6FB] px-3 py-2 text-[12px] leading-[1.8] text-[#5E5D56]" role="status">{{ importResultText }}</p>
+        <p v-if="importResultText" class="mt-3 rounded-md bg-[#F7F8FA] px-3 py-2 text-[12px] leading-[1.8] text-[#59616D]" role="status">{{ importResultText }}</p>
         <div class="mt-6 flex justify-end gap-2">
           <button v-if="importing" class="btn-secondary" @click="cancelImport">{{ t('dash.cancelImport') }}</button>
           <button v-else class="btn-secondary" @click="importModalOpen = false">{{ t('common.close') }}</button>

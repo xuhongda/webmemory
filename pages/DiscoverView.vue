@@ -101,11 +101,11 @@ onMounted(loadSummary);
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="discover-shell space-y-6">
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="page-title !text-[24px]">{{ t('disc.title') }}</h1>
-        <p class="mt-1.5 text-[13px] leading-[1.7] text-[#64748B]">{{ t('disc.subtitle') }}</p>
+        <p class="mt-1.5 text-[13px] leading-[1.7] text-[#5B6573]">{{ t('disc.subtitle') }}</p>
       </div>
       <RouterLink to="/dashboard" class="btn-secondary">
         <ArrowLeft class="h-3.5 w-3.5" :stroke-width="1.75" />
@@ -113,25 +113,25 @@ onMounted(loadSummary);
       </RouterLink>
     </header>
 
-    <div v-if="!hasPermission" class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#F4F7FB] px-4 py-3">
+    <div v-if="!hasPermission" class="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#F7F8FA] px-4 py-3">
       <div class="flex min-w-0 flex-1 items-start gap-2.5">
-        <Compass class="mt-0.5 h-4 w-4 shrink-0 text-[#64748B]" :stroke-width="1.8" />
-        <p class="min-w-0 text-[12.5px] leading-[1.7] text-[#64748B]">
-          <span class="font-medium text-[#1E293B]">{{ t('disc.permTitle') }}</span>
-          <span class="mx-1.5 text-[#CBD5E1]">·</span>{{ t('disc.permDesc') }}
+        <Compass class="mt-0.5 h-4 w-4 shrink-0 text-[#5B6573]" :stroke-width="1.8" />
+        <p class="min-w-0 text-[12.5px] leading-[1.7] text-[#5B6573]">
+          <span class="font-medium text-[#202733]">{{ t('disc.permTitle') }}</span>
+          <span class="mx-1.5 text-[#D5DCE7]">·</span>{{ t('disc.permDesc') }}
         </p>
       </div>
-      <button class="inline-flex h-8 shrink-0 items-center rounded-full bg-[#1E293B] px-3.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#0F172A] disabled:opacity-60" :disabled="enablingPermission" data-action="enable-discovery" @click="enablePermissionAndDiscover">
+      <button class="inline-flex h-8 shrink-0 items-center rounded-full bg-[#3568D4] px-3.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#2856B8] disabled:opacity-60" :disabled="enablingPermission" data-action="enable-discovery" @click="enablePermissionAndDiscover">
         {{ enablingPermission ? t('disc.permBusy') : t('disc.permAction') }}
       </button>
     </div>
 
-    <div class="flex max-w-full items-center gap-1 overflow-x-auto border-b border-[#E8EEF5]" role="tablist" :aria-label="t('disc.tabsAria')">
+    <div class="flex max-w-full items-center gap-1 overflow-x-auto border-b border-[#E6EAF1]" role="tablist" :aria-label="t('disc.tabsAria')">
       <button
         role="tab"
         :aria-selected="activeTab === 'discover'"
         class="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-medium transition-colors"
-        :class="activeTab === 'discover' ? 'border-[#3B6EC9] text-[#1E293B]' : 'border-transparent text-[#64748B] hover:text-[#1E293B]'"
+        :class="activeTab === 'discover' ? 'border-[#3568D4] text-[#202733]' : 'border-transparent text-[#5B6573] hover:text-[#202733]'"
         @click="switchTab('discover')"
       >
         {{ t('disc.tabRecommend') }}
@@ -140,14 +140,14 @@ onMounted(loadSummary);
         role="tab"
         :aria-selected="activeTab === 'following'"
         class="relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-[14px] font-medium transition-colors"
-        :class="activeTab === 'following' ? 'border-[#3B6EC9] text-[#1E293B]' : 'border-transparent text-[#64748B] hover:text-[#1E293B]'"
+        :class="activeTab === 'following' ? 'border-[#3568D4] text-[#202733]' : 'border-transparent text-[#5B6573] hover:text-[#202733]'"
         @click="switchTab('following')"
       >
         {{ t('disc.tabFollowing') }}
         <span
           v-if="unreadCount > 0"
           class="rounded-full px-1.5 py-0.5 text-[11px] leading-none"
-          :class="activeTab === 'following' ? 'bg-[#EBF3FE] text-[#2F5CB0]' : 'bg-[#D8E6F7] text-[#2F5CB0]'"
+          :class="activeTab === 'following' ? 'bg-[#F2F4F7] text-[#2856B8]' : 'bg-[#E4EAF3] text-[#2856B8]'"
         >{{ unreadCount }}</span>
       </button>
     </div>
@@ -162,7 +162,7 @@ onMounted(loadSummary);
         @open-following="switchTab('following')"
       />
 
-      <section class="rounded-[12px] border border-[#E8EEF5] bg-white">
+      <section class="rounded-[12px] border border-[#E6EAF1] bg-white">
         <button
           type="button"
           class="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
@@ -172,12 +172,12 @@ onMounted(loadSummary);
           @click="showPreferences = !showPreferences"
         >
           <span class="min-w-0">
-            <span class="block text-[13px] font-medium text-[#1E293B]">{{ t('disc.preferencesToggle') }}</span>
-            <span class="mt-0.5 block text-[12px] text-[#64748B]">{{ t('disc.preferencesDesc') }}</span>
+            <span class="block text-[13px] font-medium text-[#202733]">{{ t('disc.preferencesToggle') }}</span>
+            <span class="mt-0.5 block text-[12px] text-[#5B6573]">{{ t('disc.preferencesDesc') }}</span>
           </span>
-          <ChevronDown class="h-4 w-4 shrink-0 text-[#94A3B8] transition-transform" :class="{ 'rotate-180': showPreferences }" />
+          <ChevronDown class="h-4 w-4 shrink-0 text-[#8A94A6] transition-transform" :class="{ 'rotate-180': showPreferences }" />
         </button>
-        <div v-if="showPreferences" id="discover-preferences-panel" class="border-t border-[#E8EEF5] px-5 pb-5 pt-4">
+        <div v-if="showPreferences" id="discover-preferences-panel" class="border-t border-[#E6EAF1] px-5 pb-5 pt-4">
           <DiscoverPreferences @changed="handlePreferencesChanged" />
         </div>
       </section>
