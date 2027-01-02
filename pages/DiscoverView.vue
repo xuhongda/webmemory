@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ChevronDown, Compass } from 'lucide-vue-next';
+import { Compass } from 'lucide-vue-next';
 import { discoveryService } from '../services/discoveryService';
 import { followingService } from '../services/followingService';
 import { requestCrawlPermissions } from '../services/permissionService';
@@ -10,7 +10,6 @@ import { t } from '../i18n';
 import DiscoverySection from '../components/DiscoverySection.vue';
 import FollowingSection from '../components/FollowingSection.vue';
 import DiscoverInterests from '../components/DiscoverInterests.vue';
-import DiscoverPreferences from '../components/DiscoverPreferences.vue';
 
 /**
  * 只保留两个一级入口：推荐内容、关注与订阅。
@@ -36,7 +35,6 @@ const unreadCount = ref(0);
 const followingDefaultInterval = ref(360);
 const discoveryRefreshKey = ref(0);
 const enablingPermission = ref(false);
-const showPreferences = ref(false);
 
 async function loadSummary() {
   try {
@@ -106,15 +104,15 @@ onMounted(loadSummary);
       <h1 class="page-title !text-[22px]">{{ t('disc.title') }}</h1>
     </header>
 
-    <div v-if="!hasPermission" class="discover-permission-banner flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-[#F7F8FA] px-4 py-3">
+    <div v-if="!hasPermission" class="discover-permission-banner flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#E7DECF] bg-gradient-to-b from-[#FFFDF8] to-[#F8EFE3] px-4 py-3 shadow-[0_2px_8px_-5px_rgba(83,62,32,0.35),inset_0_1px_0_rgba(255,255,255,0.9)]">
       <div class="flex min-w-0 flex-1 items-start gap-2.5">
-        <Compass class="mt-0.5 h-4 w-4 shrink-0 text-[#5B6573]" :stroke-width="1.8" />
-        <p class="min-w-0 text-[12.5px] leading-[1.7] text-[#5B6573]">
-          <span class="font-medium text-[#202733]">{{ t('disc.permTitle') }}</span>
-          <span class="mx-1.5 text-[#D5DCE7]">·</span>{{ t('disc.permDesc') }}
+        <Compass class="mt-0.5 h-4 w-4 shrink-0 text-[#948775]" :stroke-width="1.8" />
+        <p class="min-w-0 text-[12.5px] leading-[1.7] text-[#62584B]">
+          <span class="font-bold text-[#29231B]">{{ t('disc.permTitle') }}</span>
+          <span class="mx-1.5 text-[#DCCDB8]">·</span>{{ t('disc.permDesc') }}
         </p>
       </div>
-      <button class="inline-flex h-8 shrink-0 items-center rounded-full bg-[#3568D4] px-3.5 text-[12.5px] font-medium text-white transition-colors hover:bg-[#2856B8] disabled:opacity-60" :disabled="enablingPermission" data-action="enable-discovery" @click="enablePermissionAndDiscover">
+      <button class="inline-flex h-8 shrink-0 items-center rounded-full border border-[#D1DDF6] bg-gradient-to-b from-[#F5F8FF] to-[#E5EEFD] px-3.5 text-[12.5px] font-bold text-[#2856B8] shadow-[0_3px_9px_-5px_rgba(47,86,184,0.45),inset_0_1px_0_#fff] transition-all hover:border-[#B9CBF1] hover:shadow-[0_7px_15px_-8px_rgba(47,86,184,0.55),inset_0_1px_0_#fff] disabled:opacity-60" :disabled="enablingPermission" data-action="enable-discovery" @click="enablePermissionAndDiscover">
         {{ enablingPermission ? t('disc.permBusy') : t('disc.permAction') }}
       </button>
     </div>
@@ -140,8 +138,7 @@ onMounted(loadSummary);
           {{ t('disc.tabFollowing') }}
           <span
             v-if="unreadCount > 0"
-            class="rounded-full px-1.5 py-0.5 text-[11px] leading-none"
-            :class="activeTab === 'following' ? 'bg-[#F2F4F7] text-[#2856B8]' : 'bg-[#E4EAF3] text-[#2856B8]'"
+            class="rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none text-[#2856B8]"
           >{{ unreadCount }}</span>
         </button>
       </div>
@@ -161,25 +158,6 @@ onMounted(loadSummary);
         @open-following="switchTab('following')"
       />
 
-      <section class="discover-preferences-card rounded-[12px] border border-[#E6EAF1] bg-white">
-        <button
-          type="button"
-          class="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-          :aria-expanded="showPreferences"
-          aria-controls="discover-preferences-panel"
-          data-action="toggle-discover-preferences"
-          @click="showPreferences = !showPreferences"
-        >
-          <span class="min-w-0">
-            <span class="block text-[13px] font-medium text-[#202733]">{{ t('disc.preferencesToggle') }}</span>
-            <span class="mt-0.5 block text-[12px] text-[#5B6573]">{{ t('disc.preferencesDesc') }}</span>
-          </span>
-          <ChevronDown class="h-4 w-4 shrink-0 text-[#8A94A6] transition-transform" :class="{ 'rotate-180': showPreferences }" />
-        </button>
-        <div v-if="showPreferences" id="discover-preferences-panel" class="border-t border-[#E6EAF1] px-4 pb-4 pt-3">
-          <DiscoverPreferences @changed="handlePreferencesChanged" />
-        </div>
-      </section>
     </div>
 
     <FollowingSection

@@ -85,6 +85,18 @@ function parseDiscoverFavorites(raw: unknown): FavoriteRecord[] {
     seen.add(externalId);
     const domain = getDomainFromUrl(url) || boundedText(item.sourceDomain, 200);
     const matchedTopicTitle = boundedText(item.matchedTopicTitle, 120);
+    const hotPlatform =
+      item.sourceType === 'hot' &&
+      (item.hotPlatform === 'zhihu' || item.hotPlatform === 'weibo' || item.hotPlatform === 'douyin')
+        ? item.hotPlatform
+        : undefined;
+    const hotRank =
+      typeof item.hotRank === 'number' &&
+      Number.isInteger(item.hotRank) &&
+      item.hotRank > 0 &&
+      item.hotRank <= 999
+        ? item.hotRank
+        : undefined;
     result.push({
       externalId,
       url,
@@ -98,6 +110,8 @@ function parseDiscoverFavorites(raw: unknown): FavoriteRecord[] {
           ? item.sourceType
           : 'rss',
       ...(matchedTopicTitle ? { matchedTopicTitle } : {}),
+      ...(hotPlatform ? { hotPlatform } : {}),
+      ...(hotRank ? { hotRank } : {}),
       savedAt: finitePositive(item.savedAt, Date.now()),
     });
   }

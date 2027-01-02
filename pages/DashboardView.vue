@@ -8,7 +8,6 @@ import { importBrowserHistory } from '../services/browserImportService';
 import type { ImportProgress } from '../collectors/historyCollector';
 import { isOperationCancelled } from '../utils/abort';
 import { discoveryService } from '../services/discoveryService';
-import { followingService } from '../services/followingService';
 import { openOriginalUrl, pushToast, refreshTick } from '../app/state';
 import { formatDuration } from '../utils/format';
 import { toneFor } from '../utils/tone';
@@ -23,7 +22,6 @@ const data = ref<DashboardInsightData | null>(null);
 const loading = ref(true);
 const rebuilding = ref(false);
 const dismissedCount = ref(0);
-const showFullDigest = ref(false);
 
 const importModalOpen = ref(false);
 const importing = ref(false);
@@ -31,8 +29,6 @@ const importResultText = ref('');
 const importProgress = ref<ImportProgress | null>(null);
 let importController: AbortController | null = null;
 const selectedBundle = ref<TopicBundle | null>(null);
-
-const followingCount = ref(0);
 
 const greeting = computed(() => {
   const h = new Date().getHours();
@@ -46,6 +42,11 @@ const greeting = computed(() => {
 const dateLabel = computed(() =>
   new Intl.DateTimeFormat(intlLocale.value, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }).format(new Date()),
 );
+
+const hasDwellMetric = computed(() => {
+  const activity = data.value?.activity;
+  return Boolean(activity && (activity.todayDwellMs > 0 || activity.todayDwellSource === 'daily'));
+});
 
 const dwellSummary = computed(() => {
   const activity = data.value?.activity;
@@ -141,14 +142,6 @@ async function load(forceRebuild = false) {
       rebuilding.value = false;
     }
   }
-
-  try {
-    const followingOverview = await followingService.getOverview(1);
-    if (current !== requestId) return;
-    followingCount.value = followingOverview.items.filter((item) => item.enabled).length;
-  } catch {
-    // 轻量摘要计数失败不影响核心简报。
-  }
 }
 
 function openTopic(bundle: TopicBundle) {
@@ -241,11 +234,7 @@ onUnmounted(() => {
                 {{ t('dash.continueResearch') }}
                 <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.8" />
               </RouterLink>
-              <button class="hero-action is-muted" :aria-expanded="showFullDigest" data-action="toggle-digest-detail" @click="showFullDigest = !showFullDigest">
-                {{ showFullDigest ? t('dash.hideDigest') : t('dash.showDigest') }}
-              </button>
             </div>
-            <p v-if="showFullDigest" class="hero-digest whitespace-pre-line">{{ data.digest.summary }}</p>
             <p class="hero-summary">
               {{ t('dash.summaryLine', { topics: data.metrics.topicCount, pages: data.metrics.nonSearchCanonicalCount ?? data.metrics.canonicalPageCount }) }}
             </p>
@@ -259,7 +248,7 @@ onUnmounted(() => {
                 <small>{{ t('dash.pagesUnit') }}</small>
               </dd>
             </div>
-            <div class="metric" :title="dwellSummary.hint">
+            <div v-if="hasDwellMetric" class="metric" :title="dwellSummary.hint">
               <dt>{{ t('dash.todayDwell') }}</dt>
               <dd><b>{{ dwellSummary.value }}</b></dd>
             </div>
@@ -362,18 +351,6 @@ onUnmounted(() => {
         </aside>
       </div>
 
-      <footer class="discovery-banner" data-discovery-entry>
-        <div>
-          <h3>{{ t('dash.footerTitle') }}</h3>
-          <p>{{ t('dash.footerStats', { follow: followingCount }) }}</p>
-        </div>
-        <div class="banner-actions">
-          <RouterLink :to="{ path: '/discover', query: { tab: 'following' } }" class="btn-subtle btn-sm" data-link="open-following">{{ t('dash.followingUpdates') }}</RouterLink>
-          <RouterLink to="/discover" class="btn-secondary btn-sm" data-link="open-discover">
-            {{ t('dash.goDiscover') }} <ArrowUpRight class="h-3.5 w-3.5" :stroke-width="1.75" />
-          </RouterLink>
-        </div>
-      </footer>
     </template>
 
     <TopicDetailModal v-if="selectedBundle" :bundle="selectedBundle" @close="selectedBundle = null" @changed="load(true)" />

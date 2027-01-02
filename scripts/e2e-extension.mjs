@@ -354,16 +354,16 @@ try {
   await managerPage.locator('[data-topic-card]').first().waitFor({ state: 'visible', timeout: 15_000 });
   console.log('[E2E] ✓ History topic aggregation view verified (including direct reload)');
 
-  // Slim Dashboard entry + Discover tabs: recommended / following & sources.
+  // Dashboard keeps the reading summary compact; Discover is a dedicated page.
   await managerPage.goto(`${managerUrl}#/dashboard`);
-  await managerPage.locator('[data-discovery-entry]').waitFor({ state: 'visible', timeout: 15_000 });
+  await managerPage.locator('[data-activity-brief]').waitFor({ state: 'visible', timeout: 15_000 });
   assert.equal(await managerPage.locator('[data-recommendation-card]').count(), 0, '首页不应铺开外部推荐列表');
-  await managerPage.locator('[data-link="open-discover"]').click();
+  await managerPage.getByRole('link', { name: /为你发现/ }).first().click();
   await managerPage.waitForURL(/#\/discover/, { timeout: 10_000 });
   await managerPage.getByRole('heading', { name: '为你发现' }).waitFor({ state: 'visible', timeout: 15_000 });
   assert.equal(await managerPage.locator('nav a').count(), 3, '左侧导航仍应保持 3 个高频内容入口');
   assert.equal(await managerPage.getByRole('tablist', { name: '为你发现子模块' }).getByRole('tab').count(), 2, '为你发现应只包含推荐内容/关注与订阅两个子入口');
-  console.log(`[E2E:${browserLabel}] ✓ Slim Dashboard links cleanly to dedicated Discover page with 2 tabs`);
+  console.log(`[E2E:${browserLabel}] ✓ Compact Dashboard links cleanly to dedicated Discover page with 2 tabs`);
 
   const enableDiscoveryBtn = managerPage.locator('[data-action="enable-discovery"]');
   if (await enableDiscoveryBtn.isVisible()) {
@@ -431,16 +431,15 @@ try {
   await managerPage.locator('[data-custom-interest]').filter({ hasText: '向量数据库' }).waitFor({ state: 'visible', timeout: 10_000 });
   console.log(`[E2E:${browserLabel}] ✓ Interest editor sits above the feed and accepts new topics`);
 
-  await managerPage.locator('[data-action="toggle-discover-preferences"]').click();
-  await managerPage.locator('#discover-preferences-panel').waitFor({ state: 'visible', timeout: 10_000 });
+  await managerPage.goto(`${managerUrl}#/settings`);
+  await managerPage.locator('[data-settings-section="discovery-preferences"]').waitFor({ state: 'visible', timeout: 10_000 });
   assert.equal(
     await managerPage.locator('[role="switch"][data-setting]').count(),
     0,
-    '偏好设置不应再提供推荐/自动发现/通知开关',
+    '发现偏好不应提供推荐/自动发现/通知开关',
   );
-  await managerPage.locator('[data-action="toggle-advanced-preferences"]').click();
   await managerPage.locator('[data-action="clear-recommendation-cache"]').waitFor({ state: 'visible', timeout: 10_000 });
-  console.log(`[E2E:${browserLabel}] ✓ Discover preferences carry no feature switches, advanced settings still collapsed by default`);
+  console.log(`[E2E:${browserLabel}] ✓ Discover preferences live in Settings and carry no feature switches`);
 
   await managerPage.getByRole('tab', { name: /^关注/ }).click();
   await followInput.waitFor({ state: 'visible', timeout: 10_000 });

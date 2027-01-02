@@ -23,7 +23,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="flex min-h-screen bg-[#FAFBFD] text-[#1E293B]">
+  <div class="flex min-h-screen bg-[#F5EFE5] text-[#29231B]">
     <SidebarNav :mobile-open="mobileOpen" @close="mobileOpen = false" />
     <div class="flex min-w-0 flex-1 flex-col">
       <TopBar @open-menu="mobileOpen = true" />

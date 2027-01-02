@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Bell, ExternalLink, Star, ThumbsDown, ThumbsUp } from 'lucide-vue-next';
+import { Bell, ExternalLink, Flame, Star, ThumbsDown, ThumbsUp } from 'lucide-vue-next';
 import type { DiscoverDisplayItem } from '../types';
 import { t } from '../i18n';
+import { isTopHotRecommendation } from '../analysis/hotSelection';
 import { toneFor } from '../utils/tone';
 import ShareUrlButton from './ShareUrlButton.vue';
 
@@ -15,6 +16,12 @@ const props = defineProps<{
 /** 封面来自订阅源条目本身；加载失败就整块撤掉，不留空框。 */
 const coverFailed = ref(false);
 const cover = computed(() => (coverFailed.value ? '' : props.item.imageUrl ?? ''));
+const isHot = computed(() => isTopHotRecommendation(props.item));
+const hotTitle = computed(() =>
+  typeof props.item.hotRank === 'number'
+    ? t('discover.hotRankTitle', { rank: props.item.hotRank })
+    : t('discover.hotBadge'),
+);
 // 同一条记录被复用渲染时（收藏态切换等）允许新封面重新尝试一次。
 watch(
   () => props.item.imageUrl,
@@ -43,6 +50,10 @@ const emit = defineEmits<{
         {{ (item.sourceDomain || item.sourceTitle || 'W').slice(0, 1) }}
       </span>
       <span class="min-w-0 flex-1 truncate text-[12px] font-medium text-[#5B6573]">{{ item.sourceTitle || item.sourceDomain }}</span>
+      <span v-if="isHot" class="hot-rank-badge" :title="hotTitle" :aria-label="hotTitle">
+        <Flame :stroke-width="2.2" fill="currentColor" aria-hidden="true" />
+        {{ t('discover.hotBadge') }}
+      </span>
       <span class="shrink-0 text-[11px] text-[#9AA4B4]">{{ timeLabel }}</span>
     </div>
 

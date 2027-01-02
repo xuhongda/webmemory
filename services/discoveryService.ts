@@ -421,6 +421,8 @@ export class DiscoveryService {
         sourceType: item.sourceType,
         ...(item.matchedTopicTitle ? { matchedTopicTitle: item.matchedTopicTitle } : {}),
         ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
+        ...(item.hotPlatform ? { hotPlatform: item.hotPlatform } : {}),
+        ...(typeof item.hotRank === 'number' ? { hotRank: item.hotRank } : {}),
       },
       saved,
     );

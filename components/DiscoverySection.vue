@@ -91,6 +91,8 @@ function toDisplayFromRecommendation(rec: RecommendationRecord, isFavorite: bool
     isFavorite,
     category: classifyContentCategory(rec.title, rec.summary, rec.matchedTopicTitle ?? rec.sourceTitle),
     ...(rec.imageUrl ? { imageUrl: rec.imageUrl } : {}),
+    ...(rec.hotPlatform ? { hotPlatform: rec.hotPlatform } : {}),
+    ...(typeof rec.hotRank === 'number' ? { hotRank: rec.hotRank } : {}),
     original: rec,
   };
 }
@@ -113,6 +115,8 @@ function toDisplayFromFavorite(fav: FavoriteRecord): DisplayItem {
     isFavorite: true,
     category: classifyContentCategory(fav.title, fav.summary, fav.matchedTopicTitle ?? fav.sourceTitle),
     ...(fav.imageUrl ? { imageUrl: fav.imageUrl } : {}),
+    ...(fav.hotPlatform ? { hotPlatform: fav.hotPlatform } : {}),
+    ...(typeof fav.hotRank === 'number' ? { hotRank: fav.hotRank } : {}),
     original: null,
   };
 }
@@ -535,7 +539,9 @@ async function toggleFavorite(item: DisplayItem) {
         publishedAt: item.publishedAt,
         sourceType: item.sourceType,
         ...(item.matchedTopicTitle ? { matchedTopicTitle: item.matchedTopicTitle } : {}),
-        ...(item.original?.imageUrl ? { imageUrl: item.original.imageUrl } : {}),
+        ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
+        ...(item.hotPlatform ? { hotPlatform: item.hotPlatform } : {}),
+        ...(typeof item.hotRank === 'number' ? { hotRank: item.hotRank } : {}),
       },
       !item.isFavorite,
     );
@@ -716,8 +722,8 @@ defineExpose({ reload: load });
           v-for="chip in categoryChips"
           :key="chip.id"
           type="button"
-          class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-150"
-          :class="activeCategory === chip.id ? 'bg-[#3568D4] text-white shadow-[0_2px_8px_rgba(62,92,135,0.18)]' : 'text-[#5B6573] hover:bg-white hover:text-[#202733]'"
+          class="discover-category-chip inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-all duration-150"
+          :class="activeCategory === chip.id ? 'is-active' : 'text-[#62584B]'"
           :aria-pressed="activeCategory === chip.id"
           :data-category="chip.id"
           @click="activeCategory = chip.id"

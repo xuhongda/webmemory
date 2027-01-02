@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { LayoutDashboard, History, Compass, X, ShieldCheck } from 'lucide-vue-next';
+import { LayoutDashboard, History, Compass, X } from 'lucide-vue-next';
 import { trackingService } from '../services/trackingService';
 import { refreshTick } from '../app/state';
 import { t } from '../i18n';
@@ -36,7 +36,7 @@ const isActive = (path: string) => route.path === path;
 <template>
   <div v-if="mobileOpen" class="fixed inset-0 z-30 bg-black/15 lg:hidden" @click="emit('close')" />
   <aside
-    class="fixed inset-y-0 left-0 z-40 flex w-[216px] shrink-0 flex-col border-r border-[#E6EAF1] bg-white px-5 pt-7 pb-6 transition-transform duration-200 lg:sticky lg:top-0 lg:bottom-auto lg:h-screen lg:self-start lg:translate-x-0 lg:overflow-y-auto"
+    class="fixed inset-y-0 left-0 z-40 flex w-[216px] shrink-0 flex-col border-r border-[#E7DECF] bg-[#FBF6EC]/95 px-5 pt-7 pb-6 shadow-[8px_0_28px_-24px_rgba(83,62,32,0.45)] backdrop-blur-xl transition-transform duration-200 lg:sticky lg:top-0 lg:bottom-auto lg:h-screen lg:self-start lg:translate-x-0 lg:overflow-y-auto"
     :class="mobileOpen ? 'translate-x-0' : '-translate-x-full'"
   >
     <div class="flex items-center justify-between pb-8">
@@ -54,26 +54,20 @@ const isActive = (path: string) => route.path === path;
         v-for="item in navItems"
         :key="item.to"
         :to="item.to"
-        class="flex h-[42px] items-center gap-2.5 rounded-[8px] px-3 text-[13px] font-medium transition-colors duration-120"
-        :class="isActive(item.to) ? 'bg-[#F2F4F7] text-[#3568D4]' : 'text-[#59616D] hover:bg-[#F7F8FA] hover:text-[#202733]'"
+        class="flex h-[42px] items-center gap-2.5 rounded-[11px] px-3 text-[13px] font-semibold transition-all duration-150"
+        :class="isActive(item.to)
+          ? 'bg-[#FFFDF8] text-[#2856B8] shadow-[0_9px_20px_-15px_rgba(83,62,32,0.65),inset_0_0_0_1px_#E8DDCC,inset_3px_0_0_#3B66C9]'
+          : 'text-[#62584B] hover:bg-[rgba(255,253,248,0.78)] hover:text-[#29231B] hover:shadow-[inset_0_0_0_1px_#ECE1D1]'"
         @click="emit('close')"
       >
         <component :is="item.icon" class="h-[17px] w-[17px] shrink-0" :stroke-width="1.75" />
         <span class="flex-1">{{ item.label }}</span>
         <span
           v-if="item.to === '/discover' && unreadUpdates > 0"
-          class="rounded px-1.5 text-[11px] font-medium leading-5 text-[#3568D4] bg-[#F2F4F7]"
+          class="rounded-full px-1.5 text-[11px] font-bold leading-5 text-[#2856B8]"
           :title="t('nav.unreadUpdates')"
         >{{ unreadUpdates > 99 ? '99+' : unreadUpdates }}</span>
       </RouterLink>
     </nav>
-
-    <div class="border-t border-[#E6EAF1] pt-4">
-      <div class="flex items-center gap-1.5 whitespace-nowrap text-[12px] font-medium text-[#202733]">
-        <ShieldCheck class="h-4 w-4 shrink-0 text-[#3568D4]" :stroke-width="1.75" />
-        <span>{{ t('nav.privacyBadge') }}</span>
-      </div>
-      <p class="mt-1 whitespace-nowrap pl-[22px] text-[11px] text-[#5B6573]">{{ t('nav.privacySub') }}</p>
-    </div>
   </aside>
 </template>

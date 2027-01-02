@@ -15,6 +15,7 @@ import { toneFor } from '../utils/tone';
 import { t } from '../i18n';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ProgressBar from '../components/ProgressBar.vue';
+import DiscoverPreferences from '../components/DiscoverPreferences.vue';
 import BackupView from './BackupView.vue';
 
 const route = useRoute();
@@ -302,6 +303,8 @@ watch(refreshTick, () => void loadStats());
         </div>
       </div>
     </section>
+
+    <DiscoverPreferences @changed="refreshData" />
 
     <div ref="backupAnchor" class="settings-backup-anchor">
       <BackupView class="settings-backup" embedded />
