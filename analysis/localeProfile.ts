@@ -20,7 +20,12 @@ export interface LocaleProfile {
   cjk: boolean;
   /**
    * 相关性门槛的缩放系数：1 = 中文基线。
-   * 分词召回弱于中文的语言可以把门槛压低一点，避免「相关文档算不到门槛」被整批滤掉。
+   *
+   * 实测结论（tests/gateCalibration.test.ts）：这个系数在 0.3–1.0 之间对「进池条数」零影响，
+   * 因为真正的关卡是总分下限（minScoreSearch / minScoreDefault，量级 10–20），
+   * 而 relevance 门槛（0.06–0.14）只在高分候选里做兜底剔除。
+   * 所以它不是调参杠杆，两种语言都保持 1；哪天供给形态变了（例如整页只给正文摘要），
+   * 先重跑那个扫描，再决定动不动它。
    */
   relevanceGateScale: number;
 }
@@ -56,9 +61,10 @@ export const LOCALE_PROFILES: Record<LocaleId, LocaleProfile> = {
     segmenterLocale: 'en',
     stopwords: EN_STOPWORDS,
     cjk: false,
-    // 英文没有 CJK 二元组兜底，同一篇相关文档算出的余弦普遍偏低，
-    // 门槛先按七折起，等 tests/rankingBaseline.test.ts 的英文场景给出证据再定。
-    relevanceGateScale: 0.7,
+    // 原打算七折（"英文没有 CJK 二元组兜底、余弦偏低"），扫描后不成立：
+    // 门槛系数降到 0.3 也没有多放进一条，英文真正的短板在词形与同义召回，
+    // 那是词袋模型的边界，不在门槛上。所以与中文同为 1，不再留无依据的旋钮。
+    relevanceGateScale: 1,
   },
 };
 

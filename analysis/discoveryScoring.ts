@@ -3,7 +3,7 @@ import { buildRawTermCounts, cosineSimilarity, normalizeVector, tokenizeWeighted
 import { cosineMatchProfile, type InterestProfile, type TopicInterestVector } from './interestProfile';
 import { isSafePublicHttpUrl } from '../utils/urlSafety';
 import type { HotPlatformId, RecommendationSourceType } from '../types';
-import { RANKING_PROFILE, resolveGateThresholds } from './rankingProfile';
+import { RANKING_PROFILE, resolveGateThresholds, type GateThresholds } from './rankingProfile';
 import type { LocaleId } from './localeProfile';
 
 const S = RANKING_PROFILE.scoring;
@@ -211,8 +211,9 @@ export function scoreCandidates(
   now = Date.now(),
   /** 相关性门槛随语言微调：分词召回弱的语言门槛更低，避免整批被滤空。 */
   locale: LocaleId = 'zh-CN',
+  /** 门槛显式传入：调用方拥有策略，评测可以拿它做参数扫描。 */
+  gate: GateThresholds = resolveGateThresholds(locale),
 ): ScoredCandidate[] {
-  const gate = resolveGateThresholds(locale);
   const internal: InternalScored[] = [];
   const fallbackPool: Array<{
     item: RawCandidateItem;
