@@ -43,7 +43,12 @@ export interface HotCollectResult {
   notes: string[];
 }
 
-const PLATFORMS: HotPlatformId[] = ['zhihu', 'weibo'];
+/**
+ * 目标准则只有一条：点开之后用户能看到东西。
+ * 知乎、微博给的是可读正文，抖音给的只是话题词——所以抖音的文案必须说清「点开后在站内看」，
+ * 不能让它看起来像一条已经准备好的内容。
+ */
+const PLATFORMS: HotPlatformId[] = ['zhihu', 'weibo', 'douyin'];
 
 function clampScore(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
@@ -51,6 +56,8 @@ function clampScore(value: number): number {
 
 function hotReason(platform: HotPlatformId, relevance: number, confidence: number): string {
   const name = HOT_PLATFORM_LABELS[platform];
+  // 抖音只有话题词、没有作品，卡片必须提前说明「点开是在站内自己挑」。
+  if (platform === 'douyin') return `${name}上正在被讨论的话题，点开后在站内自己挑`;
   if (relevance >= 0.12) return `${name}上正在讨论的话题，跟你最近关注的方向接近`;
   if (confidence < 0.25) return `${name}上比较广谱的话题，先看看合不合口味`;
   return `${name}上正在被讨论，方向和你略有交集`;

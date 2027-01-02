@@ -39,6 +39,20 @@ export function classifyConsumption(input: ConsumptionInput): Consumption {
   return 'skip';
 }
 
+/**
+ * 「上次打开的那一篇，还值得再推一次吗」——这是本地采集（local 候选）唯一要回答的问题。
+ * 注意它和 classifyConsumption 的区别：那边判「兴趣有多强」，这边判「该不该再出现在信息流里」。
+ * 读完的再推等于重复，秒退的再推等于骚扰，只有中间那一档才是真的「没读完」。
+ */
+export type ReturningInterest = 'finished' | 'skipped' | 'unfinished';
+
+export function classifyReturningInterest(dwellMs: number): ReturningInterest {
+  const dwell = Number.isFinite(dwellMs) ? Math.max(0, dwellMs) : 0;
+  if (dwell >= DEEP_DWELL_MS) return 'finished';
+  if (dwell < SHALLOW_DWELL_MS) return 'skipped';
+  return 'unfinished';
+}
+
 export interface AffinityUpdate {
   weight: number;
   /** 降权带 TTL，到期自动回中性，避免一次误点永久拉黑一个题材。 */

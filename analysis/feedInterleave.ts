@@ -9,11 +9,13 @@ export interface InterleaveOptions<T> {
   /** 每批最多掺几条热点；默认按 share 算出。 */
   maxHotPerBatch?: number;
   /**
-   * 每批同一平台最多几条；默认取热点额度的**一半**——
-   * 任何单个平台都不该占掉这批热点的大半。只有两个平台而 share 为 0.5 时，
-   * 「一半」正好让两家各占 3 条，冷启动的五成热点才真的能落地。
+   * 每批同一平台最多几条；默认两个上限取小：
+   * 额度的一半（任何单平台都不该占掉半批），以及额度按「池内实际平台数」摊平后的份额。
+   * 三家平台同时有货时单平台自动降到三分之一，两家时仍然是各半。
    */
   maxPerPlatformPerBatch?: number;
+  /** 池里总共有几个平台；缺省按实际出现的平台数推断。 */
+  platformSlots?: number;
   platformOf?: (item: T) => string | undefined;
 }
 
@@ -61,11 +63,13 @@ export function interleaveFeed<T>(
 ): T[] {
   const batchSize = options.batchSize ?? RANKING_PROFILE.interleave.batchSize;
   const budget = Math.max(0, options.maxHotPerBatch ?? resolveHotBudget(batchSize, share));
-  const platformCap = Math.max(
-    1,
-    options.maxPerPlatformPerBatch ?? Math.ceil(budget * RANKING_PROFILE.interleave.platformCapRatio),
-  );
   const platformOf = options.platformOf ?? (() => undefined);
+  const slots =
+    options.platformSlots ??
+    new Set(hot.map((item) => platformOf(item)).filter((id): id is string => Boolean(id))).size;
+  const halfCap = Math.ceil(budget * RANKING_PROFILE.interleave.platformCapRatio);
+  const evenCap = Math.ceil(budget / Math.max(1, slots));
+  const platformCap = Math.max(1, options.maxPerPlatformPerBatch ?? Math.min(halfCap, evenCap));
 
   const pool = [...hot];
   const takeForBatch = (): T[] => {

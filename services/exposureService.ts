@@ -12,7 +12,7 @@ import { database, type WebMemoryDatabase } from '../database/db';
 import { hasCrawlPermissions } from './permissionService';
 import { getDomainFromUrl } from '../utils/url';
 import { getLocalDayKey } from '../utils/date';
-import { DEEP_DWELL_MS } from '../analysis/consumption';
+import { classifyReturningInterest } from '../analysis/consumption';
 
 /**
  * 本地采集：用户真正打开过的平台内容，只在他访问时抓一次公开元信息（og 卡片），
@@ -25,6 +25,10 @@ const LOGIN_WALL_WINDOW_MS = 7 * 86_400_000;
 const RETENTION_MS = 90 * 86_400_000;
 const LOCAL_CANDIDATE_WINDOW_MS = 14 * 86_400_000;
 const LOCAL_CANDIDATE_LIMIT = 12;
+/** 秒退的内容 7 天内不再推：当时不对口味，不等于永远不感兴趣。 */
+const SKIPPED_RETRY_MS = 7 * 86_400_000;
+/** 现取真实停留时要扫的浏览记录条数上限。 */
+const LOCAL_HISTORY_SCAN = 5_000;
 
 const DAILY_COUNTER_KEY = 'exposureDailyCounterV1';
 
@@ -188,6 +192,22 @@ export class ExposureService {
     return record?.totalDwellMs ?? 0;
   }
 
+  /**
+   * 一次性把近期浏览记录的停留时长读成 canonical → ms 的映射。
+   * 页面曝光表里存的是「入库那一刻」的快照（那时通常还是 0），
+   * 真实阅读结果要等注意力心跳结算才写进浏览记录，所以判定时必须现取。
+   */
+  private async readLiveDwell(sinceTs: number, scanLimit: number): Promise<Map<string, number>> {
+    const map = new Map<string, number>();
+    const records = await this.history.getRecentSince(sinceTs, scanLimit);
+    for (const record of records) {
+      const key = canonicalizeUrl(record.url);
+      const dwell = record.totalDwellMs ?? 0;
+      if (dwell > (map.get(key) ?? 0)) map.set(key, dwell);
+    }
+    return map;
+  }
+
   private async collect(url: string, platform: PlatformExplorationId, fallbackTitle: string): Promise<void> {
     if (!(await hasCrawlPermissions())) return;
     const now = Date.now();
@@ -247,7 +267,9 @@ export class ExposureService {
 
   /**
    * 「上次没读完」的本地候选：这类内容用户已经用点击证明过兴趣，
-   * 因此不再套相关性门槛，只做去重、限量。读完的不再重复推荐，避免和「历史」重复。
+   * 因此不再套相关性门槛，只做去重、限量。
+   * 三档判定：读完的不再推（重复），秒退的 7 天内不推（骚扰），
+   * 只有中间那一档是真的「没读完」，也就是用户会愿意接着看的那一批。
    */
   async listLocalCandidates(
     profile: InterestProfile,
@@ -255,11 +277,17 @@ export class ExposureService {
     now = Date.now(),
   ): Promise<ScoredCandidate[]> {
     const rows = await this.exposures.listRecent(now - LOCAL_CANDIDATE_WINDOW_MS, 200);
+    const liveDwell = await this.readLiveDwell(now - LOCAL_CANDIDATE_WINDOW_MS, LOCAL_HISTORY_SCAN).catch(
+      () => new Map<string, number>(),
+    );
     const picked: ScoredCandidate[] = [];
     for (const row of rows) {
       if (row.status !== 'ok') continue;
       if (!row.title || row.title.length < 6) continue;
-      if (row.dwellMs >= DEEP_DWELL_MS) continue;
+      const dwellMs = Math.max(row.dwellMs, liveDwell.get(canonicalizeUrl(row.url)) ?? 0);
+      const interest = classifyReturningInterest(dwellMs);
+      if (interest === 'finished') continue;
+      if (interest === 'skipped' && now - row.lastSeenAt < SKIPPED_RETRY_MS) continue;
       const relevance = Math.max(0, Math.min(1, scoreTextRelevance(row.title, row.summary, profile)));
       picked.push({
         externalId: `local_${row.canonicalUrl.length}_${row.id ?? 0}`,

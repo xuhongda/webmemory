@@ -225,7 +225,9 @@ export function scoreCandidates(
   const seenTitleKeys: string[] = [];
 
   for (const item of items) {
-    if (!item.url || isSearchEngineUrl(item.url)) continue;
+    // 热点条目的链接本来就是「话题指向站内搜索」，不该被搜索页过滤器整批扣掉；
+    // 其余来源仍按老规矩：搜索页不是内容，不进候选。
+    if (!item.url || (item.sourceType !== 'hot' && isSearchEngineUrl(item.url))) continue;
     if (!isSafePublicHttpUrl(item.url)) continue;
     if (isLowQualityCandidate(item)) continue;
     const canonical = canonicalOf(item.url);
@@ -352,7 +354,11 @@ export function rerankStoredCandidates<T extends StoredCandidateInput>(
   const result: Array<T & { score: number; relevance: number; reasons: string[] }> = [];
 
   for (const item of items) {
-    if (!item.url || isSearchEngineUrl(item.url) || !isSafePublicHttpUrl(item.url)) continue;
+    if (
+      !item.url
+      || (item.sourceType !== 'hot' && isSearchEngineUrl(item.url))
+      || !isSafePublicHttpUrl(item.url)
+    ) continue;
     const canonical = canonicalOf(item.url);
     if (!canonical || knownCanonicalUrls.has(canonical) || seenCanonical.has(canonical)) continue;
     seenCanonical.add(canonical);
